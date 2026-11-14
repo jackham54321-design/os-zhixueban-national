@@ -1,0 +1,11 @@
+packages:
+  - "."
+
+overrides:
+  undici@8.9.0: 8.10.2
+  brace-expansion@2.1.4: 2.1.7
+  source-map-js@1.2.1: 1.2.2
+  "nanoid@": 3.3.18
+
+allowBuilds:
+  esbuild: true

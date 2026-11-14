@@ -1,0 +1,170 @@
+/* The public homepage's C+ material, carried into the learning workspaces. */
+.system-fusion .access-page :is(.learning-link-primary, .fusion-begin-reading) {
+  border: 1px solid var(--ink);
+  border-radius: 11px;
+  box-shadow: 2px 3px 0 var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+.system-fusion .access-page .learning-page-heading { border-bottom: 2px solid var(--ink); margin-bottom: 28px; padding-bottom: 22px; }
+.system-fusion .learning-page-heading h2 { max-width: 100%; }
+.system-fusion .access-page .learning-page-heading p { color: var(--muted); }
+.system-fusion .access-page .learning-breadcrumb a { color: var(--accent); }
+.system-fusion .access-page .learning-page-heading h2::after { content: ''; display: block; width: 48px; height: 7px; border-radius: 5px; background: var(--coral); margin-top: 14px; }
+.system-fusion .access-page .learning-page-heading > button { min-height: 44px; border: 1px solid var(--ink); background: var(--panel); color: var(--accent); box-shadow: 2px 2px 0 var(--ink); }
+.system-fusion .access-page .learning-page-heading > button:disabled { box-shadow: none; background: var(--tint); border-color: var(--line); color: var(--muted); }
+.system-fusion .access-page input:is([type='radio'], [type='checkbox']) { accent-color: var(--accent); }
+
+/* Navigation is a compact course map, with the same three route colors. */
+.system-fusion .fusion-service-nav a, .system-fusion .fusion-path-nav a { min-height: 44px; padding: 11px 12px; border: 1px solid transparent; border-radius: 10px; }
+.system-fusion .fusion-service-nav a.router-link-exact-active { border-color: var(--ink); background: var(--lime); color: var(--ink); box-shadow: 2px 3px 0 var(--ink); }
+.system-fusion .fusion-path-nav a.router-link-exact-active { border-color: var(--ink); background: var(--lavender); color: var(--ink); box-shadow: 2px 3px 0 var(--ink); }
+.system-fusion :is(.fusion-service-nav, .fusion-path-nav) a:hover { color: var(--ink); background: var(--tint); }
+.system-fusion .fusion-path-nav a.router-link-exact-active[href*='/beginner'] { background: var(--lime); }
+.system-fusion .fusion-path-nav a.router-link-exact-active[href*='/final'] { background: var(--coral); }
+.system-fusion .fusion-path-nav a.router-link-exact-active[href*='/408'] { background: var(--lavender); }
+.system-fusion .fusion-chapter > summary { border-bottom: 1px solid var(--line); }
+.system-fusion .fusion-chapter a[aria-current='page'] { border-radius: 0 9px 9px 0; background: var(--lime-soft); color: var(--ink); }
+
+/* One prominent next task; supporting routes remain easy to scan. */
+.system-fusion .learning-home > .continue-panel { display: grid; grid-template-columns: minmax(0, 1fr) 176px; grid-template-areas: 'copy character' 'description character' 'action character'; gap: 16px 26px; position: relative; padding: 30px 34px; margin-block: 28px 38px; background: var(--accent); border: 1px solid var(--ink); border-radius: 24px; box-shadow: 5px 6px 0 var(--ink); color: var(--panel); }
+.system-fusion .learning-home .continue-copy { grid-area: copy; min-width: 0; }
+.system-fusion .learning-home .continue-copy > .route-kicker { display: inline-block; margin: 0 0 14px; padding: 5px 11px; border: 1px solid var(--ink); border-radius: 7px; color: var(--ink); background: var(--lime); font-size: 12px; font-weight: 750; }
+.system-fusion .learning-home .continue-copy h3 { color: var(--panel); margin: 0 0 10px; font-size: clamp(27px, 3vw, 38px); line-height: 1.4; }
+.system-fusion .learning-home .continue-description { grid-area: description; color: var(--panel); margin: 0; max-width: 580px; line-height: 1.85; }
+.system-fusion .learning-home .continue-character { grid-area: character; width: 176px; height: 168px; align-self: center; justify-self: center; }
+.system-fusion .learning-home > .continue-panel > .learning-link-primary { grid-area: action; justify-self: start; color: var(--ink); background: var(--lime); padding: 12px 20px; }
+.system-fusion .learning-home > .continue-panel > .learning-link-primary:hover { background: var(--panel); color: var(--ink); }
+.system-fusion .access-page .route-card { border: 1px solid var(--line); border-radius: 15px; }
+.system-fusion .access-page .route-card-link { transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease; }
+.system-fusion .access-page .route-card-link:is(:hover, :focus-visible) { border-color: var(--ink); background: var(--lime-soft); box-shadow: 3px 4px 0 var(--ink); }
+.system-fusion .access-page [data-path-entry] { --path-color: var(--lime); background: var(--path-color); border-color: var(--ink); box-shadow: 3px 4px 0 var(--ink); padding: 24px; }
+.system-fusion .access-page [data-path-entry='final_review'] { --path-color: var(--coral); }
+.system-fusion .access-page [data-path-entry='exam_408'] { --path-color: var(--lavender); }
+.system-fusion .access-page [data-path-entry] :is(.route-index, h3, p, .route-card-arrow) { color: var(--ink); }
+.system-fusion .access-page [data-path-entry] .route-index { display: grid; place-items: center; align-self: center; width: 48px; height: 48px; background: var(--panel); border: 1px solid var(--ink); border-radius: 13px; box-shadow: 2px 2px 0 var(--ink); }
+.system-fusion .access-page [data-path-entry]:is(:hover, :focus-visible) { background: var(--path-color); box-shadow: 5px 6px 0 var(--ink); }
+.system-fusion .access-page .route-card-arrow { color: var(--accent); font-weight: 700; }
+.system-fusion .access-page .fold-count { padding: 3px 8px; border-radius: 6px; background: var(--lavender-soft); color: var(--ink); }
+.system-fusion .access-page .fold-summary { color: var(--ink); }
+.system-fusion .access-page details[data-fold-section] > .fold-summary::marker { color: var(--accent); }
+
+/* Chapter markers carry color; actual lesson text keeps its reading surface. */
+.system-fusion .access-page .beginner-chapter { --chapter-color: var(--lime); margin-block: 20px; border: 1px solid var(--ink); border-radius: 18px; background: var(--panel); overflow: clip; }
+.system-fusion .access-page .beginner-chapter:nth-of-type(3n + 2) { --chapter-color: var(--coral); }
+.system-fusion .access-page .beginner-chapter:nth-of-type(3n) { --chapter-color: var(--lavender); }
+.system-fusion .access-page .beginner-chapter-summary { padding: 19px 22px; margin: 0; background: var(--chapter-color); border-bottom: 1px solid transparent; }
+.system-fusion .access-page .beginner-chapter[open] > summary { border-bottom-color: var(--ink); }
+.system-fusion .access-page .beginner-chapter-summary .route-index { color: var(--ink); }
+.system-fusion .access-page .beginner-chapter-summary small { color: var(--ink); }
+.system-fusion .access-page .beginner-chapter > .macro-route-list { padding: 22px; }
+.system-fusion .access-page .stage-meta { color: var(--accent); }
+.system-fusion .access-page .learning-objective-card { padding: 20px 22px; border: 1px solid var(--ink); border-radius: 15px; background: var(--lime-soft); }
+.system-fusion .access-page .learning-objective-card h3 { margin-top: 0; }
+.system-fusion .access-page .learning-objective-card p:last-child { margin-bottom: 0; }
+.system-fusion .access-page .fusion-lesson-hero { position: relative; }
+.system-fusion .access-page .fusion-lesson-intro { padding-right: 150px; min-height: 130px; }
+.system-fusion .access-page .fusion-lesson-hero > .lesson-character { position: absolute; right: 6px; top: 5px; width: 124px; height: 122px; font-size: 26px; }
+.system-fusion .access-page .fusion-lesson-intro > .eyebrow { display: inline-block; color: var(--ink); background: var(--lavender); border: 1px solid var(--ink); border-radius: 7px; padding: 5px 10px; }
+.system-fusion .access-page .fusion-section-title { border-bottom: 2px solid var(--ink); }
+.system-fusion .access-page .fusion-section-title > span { flex: none; color: var(--ink); border: 1px solid var(--ink); border-radius: 9px; background: var(--lime); box-shadow: 2px 2px 0 var(--ink); }
+.system-fusion .access-page .fusion-reading-section:nth-of-type(2) .fusion-section-title > span { background: var(--coral); }
+.system-fusion .access-page .fusion-reading-section:nth-of-type(3) .fusion-section-title > span { background: var(--lavender); }
+.system-fusion .access-page .fusion-hero-object { border-color: var(--ink); background: var(--lavender-soft); }
+.system-fusion .access-page .editorial-lesson-card { border-color: var(--ink); box-shadow: 3px 4px 0 var(--ink); }
+.system-fusion .access-page .editorial-reader-bar { border-bottom-color: var(--ink); background: var(--lavender-soft); }
+.system-fusion .access-page .editorial-prose .teaching-block-definition { border-left: 4px solid var(--lime); padding-left: 18px; }
+.system-fusion .access-page .editorial-lesson-card .editorial-lab { background: var(--coral-soft); }
+.system-fusion .access-page .editorial-checkpoints > .fusion-section-title { color: var(--ink); }
+.system-fusion .access-page .editorial-checkpoints .checkpoint-option.is-selected { color: var(--ink); background: var(--lime-soft); border-color: var(--ink); box-shadow: 2px 3px 0 var(--ink); }
+.system-fusion .access-page .editorial-checkpoints .checkpoint-feedback { background: var(--lavender-soft); border-color: var(--accent); }
+
+/* Practice, status and records reuse the same vocabulary without coloring prose. */
+.system-fusion .access-page .record-summary { border-color: var(--ink); padding: 24px; box-shadow: var(--brand-shadow); }
+.system-fusion .access-page .record-summary-grid { gap: 14px; }
+.system-fusion .access-page .record-summary-grid > p { border: 1px solid var(--ink); border-radius: 12px; padding: 18px; background: var(--lime); text-wrap: balance; }
+.system-fusion .access-page .record-summary-grid > p:nth-child(3n + 2) { background: var(--coral); }
+.system-fusion .access-page .record-summary-grid > p:nth-child(3n) { background: var(--lavender); }
+.system-fusion .access-page .record-summary-grid :is(strong, p) { color: var(--ink); }
+.system-fusion .access-page :is(.learning-state, .position-state) { border-radius: 11px; }
+.system-fusion .access-page .position-state { background: var(--lime-soft); color: var(--success-ink); }
+.system-fusion .access-page .learning-state { background: var(--lavender-soft); color: var(--ink); padding: 18px 20px; border-color: var(--line); }
+.system-fusion .access-page .learning-state-error, .system-fusion .access-page .inline-error { background: var(--coral-soft); color: var(--danger-ink); border: 1px solid var(--danger-ink); }
+.system-fusion .access-page :is(.checkpoint-option, .option-list label) { transition: border-color 140ms ease, background-color 140ms ease; }
+.system-fusion .access-page :is(.checkpoint-option, .option-list label):has(input:checked) { background: var(--lime-soft); border-color: var(--ink); color: var(--ink); }
+.system-fusion .access-page .evaluation-card { background: var(--lavender-soft); border-color: var(--ink); border-radius: 15px; }
+.system-fusion .access-page .mistake-filters { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--lavender-soft); }
+.system-fusion .access-page .mistake-card { border-color: var(--ink); border-radius: 15px; background: var(--panel); }
+.system-fusion .access-page .teacher-course-tab-count { color: var(--ink); background: var(--coral); border: 1px solid var(--ink); }
+.system-fusion .access-page .teacher-course-tabs button.active { background: var(--lime); color: var(--ink); border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.system-fusion .access-page .admin-roles-form { border-color: var(--ink); border-radius: 18px; box-shadow: var(--brand-shadow); }
+.system-fusion .access-page .admin-roles > .eyebrow { display: inline-block; padding: 5px 10px; border: 1px solid var(--ink); border-radius: 7px; color: var(--ink); background: var(--lavender); }
+
+/* The school review stays inside the teacher's existing content and scope. */
+.system-fusion .access-page .school-start { position: relative; padding: 24px 0 0; }
+.system-fusion .access-page .school-character { float: right; width: 120px; height: 120px; margin: 0 0 12px 24px; }
+.system-fusion .access-page .school-start > .route-kicker { display: inline-block; padding: 6px 11px; background: var(--coral); color: var(--ink); border: 1px solid var(--ink); border-radius: 7px; }
+.system-fusion .access-page .school-steps { clear: both; }
+.system-fusion .access-page .school-step-number { color: var(--ink); background: var(--lime); border: 1px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.system-fusion .access-page .school-steps li:nth-child(2) .school-step-number { background: var(--coral); }
+.system-fusion .access-page .school-steps li:nth-child(3) .school-step-number { background: var(--lavender); }
+.system-fusion .access-page .school-practice-link { background: var(--coral); color: var(--ink); border-color: var(--ink); box-shadow: var(--brand-shadow); }
+.system-fusion .access-page .school-topic-grid .route-card { border-left: 6px solid var(--lime); }
+.system-fusion .access-page .school-topic-grid .route-card:nth-child(3n + 2) { border-left-color: var(--coral); }
+.system-fusion .access-page .school-topic-grid .route-card:nth-child(3n) { border-left-color: var(--lavender); }
+.system-fusion .access-page .school-final-home .learning-section > .route-card { margin-top: 12px; }
+.system-fusion .access-page .school-topic-grid .route-card > span { color: var(--accent); font-size: 13px; }
+.system-fusion .access-page .school-practice [data-school-question] { padding: 24px; border: 1px solid var(--ink); border-top: 5px solid var(--lavender); border-radius: 17px; background: var(--panel); }
+.system-fusion .access-page .school-practice .school-option.is-selected { color: var(--ink); background: var(--lime-soft); border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.system-fusion .access-page .school-practice .school-answer { background: var(--coral-soft); color: var(--ink); border: 1px solid var(--ink); }
+.system-fusion .access-page .school-practice .school-answer.is-correct { background: var(--lime-soft); }
+.system-fusion .access-page .school-practice .school-answer.is-written { background: var(--lavender-soft); }
+.system-fusion .access-page .school-practice [data-school-question] > button { min-height: 44px; border: 1px solid var(--ink); border-radius: 10px; box-shadow: 2px 3px 0 var(--ink); }
+.system-fusion .access-page .school-practice [data-school-question] > button:disabled { box-shadow: none; border-color: var(--line); }
+
+.system-fusion .access-page .exam408-course-summary { border: 1px solid var(--ink); border-radius: 12px; background: var(--lavender-soft); color: var(--ink); padding: 16px 20px; }
+.system-fusion .access-page .exam408-course-summary strong { color: var(--ink); }
+.system-fusion .access-page .exam408-module-jump a { border: 1px solid var(--ink); border-radius: 11px; background: var(--panel); color: var(--ink); }
+.system-fusion .access-page .exam408-module-jump a span { color: var(--accent); }
+.system-fusion .access-page .exam408-module-jump a:is(:hover, :focus-visible, [aria-current]) { background: var(--lavender); box-shadow: 2px 3px 0 var(--ink); }
+.system-fusion .access-page .exam408-module-jump a:is(:hover, :focus-visible, [aria-current]) span { color: var(--ink); }
+.system-fusion .access-page .exam408-chapter { --chapter-color: var(--lavender); border: 1px solid var(--ink); border-radius: 17px; background: var(--panel); overflow: clip; margin-block: 20px; }
+.system-fusion .access-page .exam408-chapter:nth-child(3n + 2) { --chapter-color: var(--lime); }
+.system-fusion .access-page .exam408-chapter:nth-child(3n) { --chapter-color: var(--coral); }
+.system-fusion .access-page .exam408-chapter > .exam408-chapter-toggle { padding: 18px 20px; color: var(--ink); background: var(--chapter-color); }
+.system-fusion .access-page .exam408-chapter[open] > .exam408-chapter-toggle { border-bottom: 1px solid var(--ink); margin-bottom: 0; }
+.system-fusion .access-page .exam408-chapter-toggle :is(.exam408-module-number, small) { color: var(--ink); }
+.system-fusion .access-page .exam408-stage-list { padding: 20px; }
+.system-fusion .access-page .exam408-stage { border-color: var(--line); border-radius: 13px; background: var(--panel); }
+.system-fusion .access-page .roadmap-point-card { border: 1px solid var(--line); border-left: 5px solid var(--lavender); border-radius: 11px; background: var(--panel); }
+.system-fusion .access-page .roadmap-point-card:is(:hover, :focus-visible) { color: var(--ink); background: var(--lavender-soft); border-color: var(--ink); }
+.system-fusion .access-page .exam408-year-picker button[aria-pressed='true'] { color: var(--ink); background: var(--lime); border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.system-fusion .access-page .exam408-year-picker button[aria-pressed='true'] small { color: var(--ink); }
+.system-fusion .access-page .exam408-index-available { border-color: var(--line); background: var(--lavender-soft); }
+
+@media (max-width: 900px) {
+  .system-fusion .learning-home > .continue-panel { grid-template-columns: minmax(0, 1fr) 132px; padding: 26px; gap: 18px; }
+  .system-fusion .learning-home .continue-character { width: 132px; height: 132px; font-size: 28px; }
+}
+@media (max-width: 620px) {
+  .system-fusion .learning-home > .continue-panel { grid-template-columns: minmax(0, 1fr) 100px; grid-template-areas: 'copy character' 'description description' 'action action'; gap: 20px 8px; padding: 24px 20px; }
+  .system-fusion .learning-home .continue-character { width: 100px; height: 112px; align-self: start; margin-top: 22px; font-size: 24px; }
+  .system-fusion .learning-home .continue-copy h3 { font-size: 27px; }
+  .system-fusion .learning-home > .continue-panel > .learning-link-primary { justify-self: stretch; justify-content: center; }
+  .system-fusion .access-page [data-path-entry] { padding: 20px 18px; }
+  .system-fusion .access-page .beginner-chapter-summary { padding: 16px; gap: 14px; }
+  .system-fusion .access-page .beginner-chapter > .macro-route-list { padding: 16px; }
+  .system-fusion .access-page .fusion-lesson-intro { padding-right: 94px; min-height: 100px; }
+  .system-fusion .access-page .fusion-lesson-hero > .lesson-character { width: 82px; height: 86px; top: 14px; right: 0; font-size: 18px; }
+  .system-fusion .access-page .school-character { width: 88px; height: 90px; margin-left: 12px; }
+  .system-fusion .access-page .record-summary-grid > p { padding: 14px; }
+  .system-fusion .access-page .exam408-stage-list { padding: 16px; }
+  .system-fusion .access-page .school-practice [data-school-question] { padding: 18px; }
+  .system-fusion .access-page .learning-page-heading { margin-bottom: 24px; }
+}
+.system-fusion .exam408-focused .lesson-character { display: none; }
+.system-fusion .exam408-focused .fusion-lesson-intro { min-height: 0; padding-right: 0; }
+.system-fusion[data-motion='off'] .access-page .route-card-link { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .system-fusion .access-page :is(.route-card-link, .checkpoint-option, .option-list label) { transition: none; }
+}

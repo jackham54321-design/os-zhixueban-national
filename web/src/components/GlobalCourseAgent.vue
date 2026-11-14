@@ -1,0 +1,620 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
+import { ApiError } from "../api";
+import { ASSESSMENT_INTENT_EVENT, assessmentRoute, pendingAssessments, type AssessmentIntent } from "../assessmentIntent";
+import recoveryCopy from "../data/assessmentRecoveryCopy.json";
+import {
+  agentAnswerHistory, agentAsk, agentConsent, agentConversation, agentConversations,
+  agentCourses, agentEditMemory, agentForgetConversation, agentForgetMemory, agentMemories, agentPolicy, agentRequestStatus,
+  type AgentAskPayload, type AgentConversation, type AgentMemory, type AgentPolicy, type AgentReply, type AgentTurn
+} from "../courseAgentApi";
+import type { AgentPage, AgentPageContribution } from "../courseAgentContext";
+import { readAgentDraft, writeAgentDraft, type AgentDraft } from "../courseAgentDraft";
+import QaAnswerText from "./QaAnswerText.vue";
+import CourseCharacter from "./CourseCharacter.vue";
+
+const props = defineProps<{ accessToken: string; userId: string; suspended?: boolean; context: AgentPageContribution | null }>();
+const emit = defineEmits<{ dock: [active: boolean] }>();
+const route = useRoute();
+const router = useRouter();
+const open = ref(false), expanded = ref(false), available = ref<boolean | null>(null);
+const courses = ref<{ id: string; title: string }[]>([]), chosenCourse = ref("");
+const policy = ref<AgentPolicy | null>(null), loading = ref(false), busy = ref(false);
+const error = ref(""), storageWarning = ref(false), pageChanged = ref(false);
+const draft = ref(""), conversationId = ref<string | null>(null), pending = ref<AgentDraft["pending"]>();
+const receipt = ref<AgentDraft["receipt"]>();
+const turns = ref<AgentTurn[]>([]), conversationList = ref<AgentConversation[]>([]), memories = ref<AgentMemory[]>([]);
+const nextConversations = ref<number | null>(null), nextMemories = ref<number | null>(null), nextTurns = ref<number | null>(null);
+const view = ref<"chat" | "history" | "memory" | "readback">("chat"), memoryEditId = ref<string | null>(null), memoryEditText = ref("");
+const useMyAnswer = ref(false), historyIds = ref<string[]>([]);
+const answerHistory = ref<{ id: string; question: string; attempted_at: string }[]>([]);
+const explanation = ref<"hint" | "full">("hint");
+const assessmentHistoryHidden = "正式测评期间，测评前保存的助教回答暂不显示；测评结束并离开测评页面后，重新打开对话即可查看，原内容仍保留。";
+const trigger = ref<HTMLButtonElement | null>(null), panel = ref<HTMLElement | null>(null), input = ref<HTMLTextAreaElement | null>(null);
+const threadBody = ref<HTMLElement | null>(null);
+const media = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 1099px)") : null;
+const compact = ref(media?.matches ?? false);
+const onMedia = () => { compact.value = media?.matches ?? false; };
+media?.addEventListener("change", onMedia);
+let assessmentChannel: BroadcastChannel | null = null;
+const assessmentRequestPending = ref(false);
+const storedAssessments = ref<AssessmentIntent[]>([]);
+let assessmentStorageUnavailable = false;
+let legacyAssessmentPending = false;
+let generation = 0;
+let conversationReadSequence = 0, statusReadSequence = 0;
+let controller: AbortController | null = null;
+let visibilityController: AbortController | null = null;
+let visibilityTimeout: number | null = null;
+let draftScope = "";
+let showEarlierTurns = false;
+const courseId = computed(() => props.context?.page.course_id || (typeof route.query.courseId === "string" ? route.query.courseId : chosenCourse.value));
+const page = computed<AgentPage | null>(() => {
+  if (!courseId.value) return null;
+  if (props.context?.page.course_id === courseId.value) return props.context.page;
+  const name = String(route.name ?? "");
+  const path = route.query.pathType === "exam_408" || name.startsWith("exam-408") ? "exam_408"
+    : route.query.pathType === "final_review" || name.includes("final") ? "final_review" : "beginner";
+  return { course_id: courseId.value, path_type: path,
+    ...(name === "knowledge-point" ? { point_source_id: String(route.params.pointId), stage_source_id: String(route.query.stageId ?? "") } : {}),
+    ...(name === "practice" ? { formal_assessment: true, stage_source_id: String(route.params.stageId) } : {}) };
+});
+const pageLabel = computed(() => props.context?.label || ({ beginner: "初学路线", exam_408: "408学习", final_review: "本校期末" }[page.value?.path_type ?? "beginner"]));
+const signature = computed(() => JSON.stringify(page.value));
+const modal = computed(() => compact.value || expanded.value);
+const effectivePage = (): AgentPage => {
+  if (!page.value) throw new Error("missing_course");
+  return { ...page.value,
+    content_version_id: page.value.content_version_id ?? policy.value?.content_version_id,
+    course_path_binding_id: page.value.course_path_binding_id ?? policy.value?.binding_id };
+};
+const canSend = computed(() => Boolean(policy.value?.consented && draft.value.trim() && !busy.value && !loading.value && !props.suspended && !assessmentRequestPending.value));
+const memoryLabels: Record<string, string> = { preference: "讲解偏好", learning_goal: "学习目标", open_question: "待解疑问", conversation_summary: "讨论记录" };
+
+function paragraphCitations(reply: AgentReply, ids: string[]) {
+  return reply.citations.map((citation, index) => ({ ...citation, number: index + 1 }))
+    .filter(citation => ids.includes(citation.id));
+}
+function citationTarget(turnId: string, citationId: string): string {
+  return `agent-source-${encodeURIComponent(turnId)}-${encodeURIComponent(citationId)}`;
+}
+function revealCitation(turnId: string, citationId: string): void {
+  const target = document.getElementById(citationTarget(turnId, citationId));
+  if (!(target instanceof HTMLDetailsElement)) return;
+  target.open = true;
+  target.querySelector('summary')?.focus();
+  target.scrollIntoView({ block: "nearest" });
+}
+
+function message(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return "请先恢复登录。提问草稿已保留。";
+    if (error.code === "global_qa_assessment_hints_only") return "这次正式测评只开放概念提示，请关闭完整解析和作答共享后继续。";
+    if (error.code === "global_qa_budget_exhausted") return "当前助教调用额度不足，提问草稿已保留。";
+    if (error.code === "global_qa_memory_changed") return "记忆已更新，刚才的回答未采用。提问保留，请按当前记忆重新发送。";
+    if (error.code === "global_qa_request_in_progress") return "刚才的问题仍在处理，提问已保留。稍后可恢复对话或重试。";
+    if (error.status === 409) return "课程或对话状态已变化。提问已保留，请重新确认当前上下文后发送。";
+    if (error.status === 403) return "当前账号或助教同意状态已变化，请重新确认后继续。提问已保留。";
+  }
+  return "暂时无法完成请求，提问草稿已保留。可以稍后重试。";
+}
+function saveDraft(): void {
+  if (!draftScope || draftScope !== `${props.userId}:${courseId.value}`) return;
+  storageWarning.value = !writeAgentDraft(props.userId, courseId.value, {
+    text: draft.value, conversationId: conversationId.value, pending: pending.value, receipt: receipt.value
+  });
+}
+watch([draft, conversationId, pending, receipt], saveDraft, { deep: true });
+async function initialize(): Promise<void> {
+  if (assessmentRequestPending.value) { turns.value = []; return; }
+  const current = ++generation;
+  controller?.abort(); controller = new AbortController();
+  busy.value = false; loading.value = true; error.value = ""; policy.value = null;
+  useMyAnswer.value = false; historyIds.value = []; answerHistory.value = [];
+  if (pending.value?.payload.use_my_answer) { pending.value = undefined; saveDraft(); }
+  if (!props.accessToken || props.userId === "anonymous") { available.value = false; loading.value = false; return; }
+  const nextScope = `${props.userId}:${courseId.value}`;
+  if (draftScope !== nextScope) {
+    draftScope = ""; turns.value = []; memories.value = []; conversationList.value = [];
+    const restored = readAgentDraft(props.userId, courseId.value);
+    draft.value = restored.text; conversationId.value = restored.conversationId; pending.value = restored.pending; receipt.value = restored.receipt;
+    draftScope = nextScope; pageChanged.value = false;
+  } else if (draft.value) pageChanged.value = true;
+  try {
+    if (!page.value) {
+      const result = await agentCourses(props.accessToken);
+      if (current !== generation) return;
+      courses.value = result.items;
+      if (result.items.length) chosenCourse.value = result.items[0].id;
+      else available.value = false;
+      return;
+    }
+    const result = await agentPolicy(props.accessToken, page.value, controller.signal);
+    if (current !== generation) return;
+    if (!/^[0-9a-f]{64}$/.test(result.visibility_revision ?? "")) throw new Error("missing_visibility_revision");
+    policy.value = result; available.value = result.enabled;
+    if (pending.value) error.value = '上次提问尚未完成，草稿已保留。可以重试原问题或读取上次进度。';
+    if (open.value && result.consented && conversationId.value) await restoreConversation(conversationId.value);
+  } catch (failure) {
+    if (current !== generation) return;
+    if (failure instanceof ApiError && failure.code === "global_qa_not_enabled") available.value = false;
+    else { available.value = true; error.value = message(failure); }
+  } finally { if (current === generation) loading.value = false; }
+}
+watch(() => [props.userId, props.accessToken, signature.value] as const, (next, previous) => {
+  if (previous && next[2] !== previous[2]) turns.value = [];
+  if (previous && next[0] !== previous[0]) legacyAssessmentPending = false;
+  if (refreshStoredAssessments(true)) return;
+  void initialize();
+}, { immediate: true });
+function clearVisibleHistory(): void {
+  generation++; conversationReadSequence++; statusReadSequence++;
+  controller?.abort(); busy.value = false; loading.value = false;
+  turns.value = []; conversationList.value = []; memories.value = []; answerHistory.value = [];
+  nextTurns.value = null; nextConversations.value = null; nextMemories.value = null;
+  memoryEditId.value = null; memoryEditText.value = ""; useMyAnswer.value = false; historyIds.value = [];
+}
+async function recheckVisibleState(): Promise<void> {
+  if (visibilityController || !open.value || document.visibilityState === "hidden" || props.suspended
+      || !page.value || !policy.value || assessmentRequestPending.value
+      || !(turns.value.length || conversationList.value.length || memories.value.length || answerHistory.value.length || busy.value)) return;
+  const current = generation, currentSignature = signature.value, currentUser = props.userId, currentToken = props.accessToken;
+  const previous = policy.value.visibility_revision;
+  const probe = new AbortController(); visibilityController = probe;
+  const stillCurrent = () => current === generation && currentSignature === signature.value
+    && currentUser === props.userId && currentToken === props.accessToken && open.value
+    && document.visibilityState !== "hidden" && policy.value?.visibility_revision === previous;
+  try {
+    const deadline = new Promise<never>((_resolve, reject) => {
+      visibilityTimeout = window.setTimeout(() => { probe.abort(); reject(new Error("visibility_timeout")); }, 5000);
+    });
+    const latest = await Promise.race([agentPolicy(currentToken, page.value, probe.signal), deadline]);
+    if (!stillCurrent()) return;
+    if (!/^[0-9a-f]{64}$/.test(latest.visibility_revision ?? "")) throw new Error("missing_visibility_revision");
+    if (latest.visibility_revision !== previous || !latest.enabled || latest.consented !== policy.value?.consented) {
+      clearVisibleHistory(); view.value = "chat";
+      void initialize();
+    }
+  } catch (failure) {
+    if (!stillCurrent()) return;
+    clearVisibleHistory(); policy.value = null; view.value = "chat"; error.value = message(failure);
+  } finally {
+    if (visibilityTimeout !== null) window.clearTimeout(visibilityTimeout);
+    visibilityTimeout = null;
+    if (visibilityController === probe) visibilityController = null;
+  }
+}
+const visibilityInterval = window.setInterval(() => { void recheckVisibleState(); }, 15000);
+function refreshStoredAssessments(interrupted = false): boolean {
+  if (!props.userId || props.userId === "anonymous") {
+    storedAssessments.value = []; assessmentStorageUnavailable = false;
+    assessmentRequestPending.value = false;
+    return false;
+  }
+  try {
+    storedAssessments.value = pendingAssessments(props.userId);
+    assessmentStorageUnavailable = false;
+  } catch {
+    storedAssessments.value = [];
+    assessmentStorageUnavailable = true;
+  }
+  if (storedAssessments.value.length || assessmentStorageUnavailable) {
+    available.value = true;
+    assessmentRequestPending.value = true;
+    clearVisibleHistory();
+    error.value = assessmentStorageUnavailable ? recoveryCopy.recovery_error
+      : interrupted ? recoveryCopy.pending_message
+      : "课程或对话状态已变化。提问已保留，请重新确认当前上下文后发送。";
+    return true;
+  }
+  assessmentRequestPending.value = legacyAssessmentPending;
+  return false;
+}
+function onAssessmentPending(): void {
+  if (refreshStoredAssessments()) return;
+  legacyAssessmentPending = true;
+  assessmentRequestPending.value = true; clearVisibleHistory();
+  error.value = "课程或对话状态已变化。提问已保留，请重新确认当前上下文后发送。";
+}
+function onAssessmentUncertain(): void {
+  if (refreshStoredAssessments(true)) return;
+  legacyAssessmentPending = true;
+  assessmentRequestPending.value = true; clearVisibleHistory();
+  error.value = "课程或对话状态已变化。提问已保留，请重新确认当前上下文后发送。";
+}
+function invalidateVisibleHistory(): void {
+  if (refreshStoredAssessments()) return;
+  legacyAssessmentPending = false;
+  assessmentRequestPending.value = false; clearVisibleHistory();
+  if (open.value && document.visibilityState !== "hidden") void initialize();
+  else error.value = "";
+}
+function onVisibilityChange(): void {
+  if (document.visibilityState === "hidden") {
+    clearVisibleHistory();
+  } else if (refreshStoredAssessments(true)) {
+    return;
+  } else if (!assessmentRequestPending.value && open.value) {
+    void initialize();
+  }
+}
+function onWindowFocus(): void {
+  if (refreshStoredAssessments(true)) return;
+  if (!assessmentRequestPending.value && open.value) invalidateVisibleHistory();
+}
+function onAssessmentIntentChange(): void {
+  if (refreshStoredAssessments()) return;
+  if (legacyAssessmentPending) return;
+  invalidateVisibleHistory();
+}
+function onAssessmentStorage(event: StorageEvent): void {
+  if (event.key === null || event.key.startsWith("os-agent:assessment-intent:v1:")) onAssessmentIntentChange();
+}
+window.addEventListener("os-agent:assessment-started", invalidateVisibleHistory);
+window.addEventListener("os-agent:assessment-pending", onAssessmentPending);
+window.addEventListener("os-agent:assessment-uncertain", onAssessmentUncertain);
+window.addEventListener("focus", onWindowFocus);
+window.addEventListener(ASSESSMENT_INTENT_EVENT, onAssessmentIntentChange);
+window.addEventListener("storage", onAssessmentStorage);
+document.addEventListener("visibilitychange", onVisibilityChange);
+try {
+  if (typeof BroadcastChannel !== "undefined") {
+    assessmentChannel = new BroadcastChannel("os-agent:assessment-started");
+    assessmentChannel.onmessage = (event) => {
+      if (event.data === "pending") onAssessmentPending();
+      else if (event.data === "uncertain") onAssessmentUncertain();
+      else if (event.data === "started") invalidateVisibleHistory();
+    };
+  }
+} catch { assessmentChannel = null; }
+watch(() => props.suspended, value => { if (value) { generation++; controller?.abort(); busy.value = false; saveDraft(); } else void initialize(); });
+watch([open, modal, available], async () => {
+  emit("dock", open.value && !modal.value && available.value === true);
+  if (!open.value) return;
+  await nextTick();
+  const element = panel.value;
+  if (modal.value && element instanceof HTMLDialogElement && !element.open) {
+    if (typeof element.showModal === "function") element.showModal(); else element.setAttribute("open", "");
+  }
+});
+watch([turns, view, open, modal, loading], async () => {
+  await nextTick();
+  if (threadBody.value) threadBody.value.scrollTop = showEarlierTurns ? 0 : threadBody.value.scrollHeight;
+  showEarlierTurns = false;
+});
+async function openPanel(): Promise<void> {
+  open.value = true; clearVisibleHistory(); view.value = "chat";
+  if (assessmentRequestPending.value) return;
+  await initialize();
+  if (policy.value?.consented && receipt.value) await recoverRequest();
+  await nextTick(); input.value?.focus();
+}
+async function recoverRequest(): Promise<void> {
+  if (!receipt.value || !page.value || busy.value || assessmentRequestPending.value) return;
+  const current = generation; const sequence = ++statusReadSequence; const remembered = receipt.value;
+  try {
+    const result = await agentRequestStatus(props.accessToken, page.value, remembered.id);
+    if (current !== generation || sequence !== statusReadSequence || receipt.value?.id !== remembered.id) return;
+    if (result.conversation_id) conversationId.value = result.conversation_id;
+    if (result.turn?.response) {
+      turns.value = [...turns.value.filter(t => t.id !== result.turn!.id), result.turn];
+      if (draft.value.trim() === result.turn.question) draft.value = '';
+      pending.value = undefined; receipt.value = undefined; error.value = '';
+    } else if (result.status === 'assessment_restricted') {
+      error.value = assessmentHistoryHidden;
+    } else if (result.status === 'processing') {
+      error.value = '上次提问仍在处理，草稿已保留。可稍后再次读取进度。';
+    } else if (!pending.value) {
+      error.value = '上次提问尚未完成，问题已保留。作答共享已关闭；如需参考原作答，请重新勾选后发送。';
+      receipt.value = undefined;
+    }
+    saveDraft();
+  } catch (failure) { if (current === generation && sequence === statusReadSequence) error.value = message(failure); }
+}
+function closePanel(): void { saveDraft(); open.value = false; void nextTick(() => trigger.value?.focus()); }
+function confirmStatus(): void {
+  if (refreshStoredAssessments(true)) return;
+  legacyAssessmentPending = false; assessmentRequestPending.value = false; void initialize();
+}
+function resumeAssessment(): void {
+  const intent = storedAssessments.value[0];
+  if (!intent) return;
+  const destination = assessmentRoute(intent);
+  if (router.resolve(destination).fullPath === route.fullPath)
+    window.dispatchEvent(new Event("os-agent:resume-assessment"));
+  else void router.push(destination);
+}
+function followResource(): void { if (modal.value) closePanel(); }
+function cancelPanel(event: Event): void { event.preventDefault(); if (expanded.value) expanded.value = false; else closePanel(); }
+async function consent(granted: boolean): Promise<void> {
+  if (!page.value || !policy.value || busy.value || props.suspended) return;
+  const current = generation; busy.value = true; error.value = "";
+  try {
+    await agentConsent(props.accessToken, page.value, policy.value.notice_sha256, granted);
+    if (current !== generation) return;
+    policy.value = { ...policy.value, consented: granted }; view.value = "chat";
+  } catch (failure) { if (current === generation) error.value = message(failure); }
+  finally { if (current === generation) busy.value = false; }
+}
+async function send(retry = false): Promise<void> {
+  if (assessmentRequestPending.value || (!canSend.value && !retry) || busy.value || props.suspended || !policy.value?.consented) return;
+  if (retry && pending.value?.payload.use_my_answer && !useMyAnswer.value) {
+    pending.value = undefined; error.value = '作答共享已关闭。问题仍保留，请按当前共享范围重新发送。'; saveDraft(); return;
+  }
+  let payload: AgentAskPayload;
+  let requestId: string;
+  if (retry && pending.value) { payload = pending.value.payload; requestId = pending.value.id; }
+  else {
+    payload = { page: effectivePage(), conversation_id: conversationId.value, message: draft.value.trim(),
+      explanation: explanation.value, use_my_answer: useMyAnswer.value,
+      shared_answer: useMyAnswer.value ? props.context?.getSharedAnswer?.() || null : null,
+      history_attempt_ids: useMyAnswer.value ? [...historyIds.value] : [] };
+    requestId = pending.value && JSON.stringify(pending.value.payload) === JSON.stringify(payload)
+      ? pending.value.id : `gqa:${crypto.randomUUID()}`;
+  }
+  const current = generation; busy.value = true; error.value = ""; view.value = "chat";
+  pending.value = { id: requestId, payload }; receipt.value = { id: requestId, page: payload.page }; saveDraft();
+  const controllerForAsk = new AbortController(); controller = controllerForAsk;
+  try {
+    const result = await agentAsk(props.accessToken, payload, requestId, controllerForAsk.signal);
+    if (current !== generation) return;
+    conversationId.value = result.conversation_id;
+    const turn = { id: result.turn_id, question: payload.message, status: "completed", response: result };
+    turns.value = [...turns.value.filter(t => t.id !== turn.id), turn];
+    if (draft.value.trim() === payload.message) draft.value = "";
+    pending.value = undefined; receipt.value = undefined; pageChanged.value = false; saveDraft();
+  } catch (failure) {
+    if (current !== generation) return;
+    error.value = message(failure);
+    if (failure instanceof ApiError && ["global_qa_memory_changed", "content_generation_changed", "content_version_changed", "client_request_id_conflict", "global_qa_retry_limit"].includes(failure.code)) pending.value = undefined;
+    saveDraft();
+  } finally { if (current === generation) busy.value = false; }
+}
+async function restoreConversation(id: string, earlier = false): Promise<void> {
+  if (!page.value || assessmentRequestPending.value) return;
+  const current = generation; const sequence = ++conversationReadSequence;
+  try {
+    const result = await agentConversation(props.accessToken, page.value, id, earlier ? nextTurns.value ?? 0 : 0);
+    if (current !== generation || sequence !== conversationReadSequence) return;
+    showEarlierTurns = earlier;
+    conversationId.value = result.id; turns.value = earlier ? [...result.turns, ...turns.value] : result.turns;
+    nextTurns.value = result.next_offset ?? null;
+    view.value = policy.value?.consented ? "chat" : "readback"; saveDraft();
+  } catch (failure) {
+    if (current !== generation || sequence !== conversationReadSequence) return;
+    if (failure instanceof ApiError && failure.code === "global_qa_item_not_found") {
+      conversationId.value = null; nextTurns.value = null;
+      error.value = "课程或对话状态已变化。提问已保留，请重新确认当前上下文后发送。";
+      saveDraft();
+    } else error.value = message(failure);
+  }
+}
+function newConversation(): void {
+  if (busy.value || assessmentRequestPending.value) return;
+  conversationId.value = null; turns.value = []; pending.value = undefined; receipt.value = undefined; view.value = "chat"; error.value = ""; saveDraft();
+}
+async function showView(target: "history" | "memory", more = false): Promise<void> {
+  if (!page.value || busy.value) return;
+  const current = generation; view.value = target;
+  if (!assessmentRequestPending.value) error.value = "";
+  try {
+    if (target === "history") {
+      const result = await agentConversations(props.accessToken, page.value, more ? nextConversations.value ?? 0 : 0);
+      if (current === generation) { conversationList.value = more ? [...conversationList.value, ...result.items] : result.items; nextConversations.value = result.next_offset ?? null; }
+    } else {
+      const result = await agentMemories(props.accessToken, page.value, more ? nextMemories.value ?? 0 : 0);
+      if (current === generation) { memories.value = more ? [...memories.value, ...result.items] : result.items; nextMemories.value = result.next_offset ?? null; }
+    }
+  } catch (failure) { if (current === generation) error.value = message(failure); }
+}
+async function shareChanged(): Promise<void> {
+  historyIds.value = [];
+  if (pending.value?.payload.use_my_answer) { pending.value = undefined; saveDraft(); }
+  if (!useMyAnswer.value || !page.value) return;
+  const current = generation;
+  try { const result = await agentAnswerHistory(props.accessToken, page.value); if (current === generation && useMyAnswer.value) answerHistory.value = result.items; }
+  catch (failure) { if (current === generation) error.value = message(failure); }
+}
+watch(historyIds, ids => {
+  if (pending.value?.payload.use_my_answer && JSON.stringify(ids) !== JSON.stringify(pending.value.payload.history_attempt_ids)) {
+    pending.value = undefined; saveDraft();
+  }
+}, { deep: true });
+async function changeMemory(item: AgentMemory, forget = false): Promise<void> {
+  if (!page.value || busy.value) return;
+  if (forget && !window.confirm("遗忘这条记忆后，助教不会再引用它。原对话仍可单独回看。继续遗忘？")) return;
+  const current = generation; busy.value = true;
+  try {
+    if (forget) await agentForgetMemory(props.accessToken, page.value, item.id);
+    else await agentEditMemory(props.accessToken, page.value, item.id, memoryEditText.value.trim());
+    if (current !== generation) return;
+    memoryEditId.value = null; pending.value = undefined;
+    const refreshed = await agentMemories(props.accessToken, page.value);
+    if (current === generation) { memories.value = refreshed.items; nextMemories.value = refreshed.next_offset ?? null; }
+  } catch (failure) { if (current === generation) error.value = message(failure); }
+  finally { if (current === generation) busy.value = false; }
+}
+async function forgetConversation(item: AgentConversation): Promise<void> {
+  if (!page.value || busy.value || !window.confirm("删除这段对话及由它生成的记忆？课程作答不会改变。")) return;
+  const current = generation; busy.value = true;
+  try {
+    await agentForgetConversation(props.accessToken, page.value, item.id);
+    if (current !== generation) return;
+    conversationList.value = conversationList.value.filter(c => c.id !== item.id);
+    if (conversationId.value === item.id) { conversationId.value = null; turns.value = []; pending.value = undefined; saveDraft(); }
+  } catch (failure) { if (current === generation) error.value = message(failure); }
+  finally { if (current === generation) busy.value = false; }
+}
+function safeHref(url: string): string | null {
+  try {
+    const parsed = new URL(url, window.location.origin);
+    return url.startsWith("/learn/") && !url.includes("\\") && parsed.origin === window.location.origin
+      ? parsed.pathname + parsed.search + parsed.hash : null;
+  } catch { return null; }
+}
+function suggest(text: string): void { draft.value = text; input.value?.focus(); }
+onBeforeUnmount(() => {
+  saveDraft(); generation++; controller?.abort(); media?.removeEventListener("change", onMedia);
+  window.clearInterval(visibilityInterval); visibilityController?.abort();
+  if (visibilityTimeout !== null) window.clearTimeout(visibilityTimeout);
+  window.removeEventListener("os-agent:assessment-started", invalidateVisibleHistory);
+  window.removeEventListener("os-agent:assessment-pending", onAssessmentPending);
+  window.removeEventListener("os-agent:assessment-uncertain", onAssessmentUncertain);
+  window.removeEventListener("focus", onWindowFocus);
+  window.removeEventListener(ASSESSMENT_INTENT_EVENT, onAssessmentIntentChange);
+  window.removeEventListener("storage", onAssessmentStorage);
+  document.removeEventListener("visibilitychange", onVisibilityChange);
+  assessmentChannel?.close(); emit("dock", false);
+});
+</script>
+
+<template>
+  <template v-if="available !== false">
+    <button v-if="!open && available" ref="trigger" class="agent-trigger" type="button" :disabled="suspended" @click="openPanel"><CourseCharacter mini />课程助教 <span aria-hidden="true">↗</span></button>
+    <component :is="modal ? 'dialog' : 'aside'" v-if="open" ref="panel" class="agent-panel" :class="{ 'agent-expanded': modal }" aria-labelledby="agent-title" @cancel="cancelPanel" @keydown.esc="!modal && closePanel()">
+      <header class="agent-header"><div class="agent-identity"><CourseCharacter mini /><h2 id="agent-title">课程助教</h2></div><div><button v-if="!compact" type="button" @click="expanded = !expanded">{{ expanded ? '收起' : '展开' }}</button><button type="button" aria-label="关闭课程助教" @click="closePanel">关闭</button></div></header>
+      <div class="agent-context"><strong>{{ pageLabel }}</strong><span>当前课程资料 · 默认结合相关学习摘要</span><span>{{ useMyAnswer ? '本次已启用作答参考' : '作答正文未共享' }}</span></div>
+      <div v-if="courses.length > 1" class="agent-course"><label>课程 <select v-model="chosenCourse"><option v-for="course in courses" :key="course.id" :value="course.id">{{ course.title }}</option></select></label></div>
+      <p v-if="suspended" class="agent-notice" role="status">请先恢复登录状态，提问草稿仍保留。</p>
+      <div v-if="error" class="agent-notice" role="alert"><p>{{ error }}</p><button v-if="storedAssessments.length && !busy" type="button" :disabled="suspended" @click="resumeAssessment">{{ recoveryCopy.resume_label }}</button><button v-else-if="pending && !busy && policy?.consented && !assessmentRequestPending" type="button" :disabled="suspended" @click="send(true)">重试刚才的问题</button><button v-else-if="!busy" type="button" :disabled="suspended" @click="confirmStatus">重新确认状态</button></div>
+      <button v-if="receipt && !busy && policy?.consented" type="button" :disabled="suspended" @click="recoverRequest">读取上次提问进度</button>
+      <p v-if="loading" class="agent-status" role="status">正在确认课程与助教状态…</p>
+      <section v-else-if="policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><QaAnswerText :text="policy.notice"/><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">同意并开启课程助教</button><button type="button" @click="closePanel">暂不开启</button><button type="button" @click="showView('history')">管理已保存对话</button><button type="button" @click="showView('memory')">管理已保存记忆</button></section>
+      <template v-else-if="policy && (policy.consented || view !== 'chat')">
+        <nav class="agent-tabs" aria-label="助教功能"><button type="button" :aria-current="view === 'chat' ? 'page' : undefined" @click="view = 'chat'">对话</button><button type="button" :disabled="busy" :aria-current="view === 'history' ? 'page' : undefined" @click="showView('history')">历史对话</button><button type="button" :disabled="busy" :aria-current="view === 'memory' ? 'page' : undefined" @click="showView('memory')">我的记忆</button><button type="button" :disabled="busy || assessmentRequestPending" @click="newConversation">新对话</button></nav>
+        <section v-if="view === 'history'" class="agent-history"><p v-if="!conversationList.length">还没有保存的对话。</p><article v-for="item in conversationList" :key="item.id"><button type="button" :disabled="busy || suspended" @click="restoreConversation(item.id)">{{ item.title }}</button><button type="button" class="agent-subtle" :disabled="busy || suspended" @click="forgetConversation(item)">删除</button></article></section>
+        <section v-else-if="view === 'memory'" class="agent-memory"><p>记忆帮助衔接疑问和调整讲法，不代表正式掌握度。</p><p v-if="!memories.length">目前没有可用记忆。助教会从你明确表达的偏好、目标和疑问中逐步整理。</p><article v-for="item in memories" :key="item.id"><span class="agent-tag">{{ memoryLabels[item.kind] ?? '讨论记录' }}{{ item.manual ? ' · 你已纠正' : '' }}</span><template v-if="memoryEditId === item.id"><label :for="`memory-${item.id}`">修改记忆</label><textarea :id="`memory-${item.id}`" v-model="memoryEditText" maxlength="240"/><button type="button" :disabled="busy || suspended || !memoryEditText.trim()" @click="changeMemory(item)">保存修改</button><button type="button" @click="memoryEditId = null">取消</button></template><template v-else><p>{{ item.text }}</p><button type="button" :disabled="busy || suspended" @click="memoryEditId = item.id; memoryEditText = item.text">纠正</button><button type="button" :disabled="busy || suspended" @click="changeMemory(item, true)">遗忘</button></template></article><details><summary>关闭助教</summary><p>停止使用个人答疑上下文。对话与记忆可单独删除，课程作答保持原样。</p><button type="button" :disabled="busy || suspended" @click="consent(false)">关闭课程助教</button></details></section>
+        <section v-else ref="threadBody" class="agent-thread" aria-label="答疑对话" aria-live="polite">
+          <div v-if="!turns.length" class="agent-empty"><h3>这里哪里还没想明白？</h3><p>可以问概念、追问当前步骤，也可以让我带你回到相关图解。</p><button type="button" @click="suggest('请用一个具体例子解释当前知识点。')">先用例子讲一遍</button></div>
+          <article v-for="turn in turns" :key="turn.id" class="agent-turn">
+            <p class="agent-question">{{ turn.question }}</p>
+            <template v-if="turn.response">
+              <div v-for="(part,index) in turn.response.paragraphs" :key="index" class="agent-paragraph">
+                <span class="agent-tag">{{ part.kind === 'course' ? '课程资料解读' : part.kind === 'supplement' ? '通用补充 / 自行推导' : '需要确认' }}</span>
+                <QaAnswerText :text="part.text" tables/>
+                <div v-if="part.evidence_ids.length" class="agent-citation-refs" aria-label="本段引用">
+                  <button v-for="citation in paragraphCitations(turn.response, part.evidence_ids)" :key="citation.id"
+                    type="button" :aria-label="`查看资料 ${citation.number}：${citation.label}`"
+                    :aria-controls="citationTarget(turn.id, citation.id)" @click="revealCitation(turn.id, citation.id)">[{{ citation.number }}]</button>
+                </div>
+              </div>
+              <div v-if="turn.response.citations.length" class="agent-sources">
+                <p>参考课程资料 · {{ turn.response.citations.length }} 条</p>
+                <p>可对照原文核查讲解；引用关联不代表逐句正确性已验证。</p>
+                <details v-for="(citation,index) in turn.response.citations" :id="citationTarget(turn.id, citation.id)" :key="citation.id">
+                  <summary>[{{ index + 1 }}] {{ citation.label }}</summary>
+                  <blockquote v-if="citation.excerpt" class="agent-source-excerpt" data-math-literal>{{ citation.excerpt }}</blockquote>
+                  <p v-else>这条回答当前不提供原文摘录，可打开对应课程核对。</p>
+                  <RouterLink v-if="safeHref(citation.url)" :to="safeHref(citation.url)!" @click="followResource">打开对应课程</RouterLink>
+                  <small>{{ citation.source }} · {{ citation.version }}</small>
+                </details>
+              </div>
+              <div class="agent-links"><template v-for="resource in turn.response.resources" :key="resource.id"><RouterLink v-if="safeHref(resource.url)" :to="safeHref(resource.url)!" @click="followResource">{{ resource.kind === "interactive" ? "图解 · " : resource.kind === "image" ? "图片 · " : "" }}{{ resource.title }} ↗</RouterLink></template></div>
+              <div class="agent-suggestions"><button v-for="text in turn.response.suggestions" :key="text" type="button" @click="suggest(text)">{{ text }}</button></div>
+              <p v-if="turn.excluded_from_memory" class="agent-muted">此段已从后续答疑记忆中排除。</p>
+            </template>
+            <p v-else class="agent-muted">{{ turn.status === 'assessment_restricted' ? assessmentHistoryHidden : turn.status === 'processing' ? '这次提问仍在处理。' : '这次回答未完成，提问已保留。' }}</p>
+          </article>
+          <p v-if="busy" class="agent-status" role="status">正在参考课程资料并整理回答…</p>
+        </section>
+        <form v-if="view === 'chat'" class="agent-composer" @submit.prevent="send()">
+          <p v-if="pageChanged" class="agent-muted">页面上下文已更新，保留的提问会参考当前页面；“重试刚才的问题”沿用原上下文。</p>
+          <p v-if="storageWarning" class="agent-notice">此浏览器暂时无法保存本地草稿，刷新前请先复制提问。</p>
+          <div class="agent-compose-heading"><label for="global-agent-question">你的问题</label><span id="agent-draft-count">{{ draft.length }}/2000 · 草稿随账号保留</span></div>
+          <div class="agent-compose-entry">
+            <textarea id="global-agent-question" ref="input" v-model="draft" maxlength="2000" rows="2" aria-describedby="agent-draft-count"/>
+            <button class="agent-primary" type="submit" :disabled="!canSend">{{ busy ? '正在回答' : '发送' }}</button>
+          </div>
+          <div class="agent-options"><label><input v-model="useMyAnswer" type="checkbox" :disabled="busy || suspended || !!page?.formal_assessment" @change="shareChanged">结合我的作答</label><label><input v-model="explanation" type="checkbox" true-value="full" false-value="hint" :disabled="busy || suspended || !!page?.formal_assessment">完整解析</label></div>
+          <details v-if="useMyAnswer" class="agent-sharing"><summary>本次共享的范围</summary><p>{{ context?.getSharedAnswer ? '会只读参考当前题的草稿。' : '此页面没有可共享的当前草稿，可选择下面的历史作答。' }}作答正文不会自动写入长期记忆。</p><label v-for="item in answerHistory" :key="item.id"><input v-model="historyIds" type="checkbox" :value="item.id" :disabled="!historyIds.includes(item.id) && historyIds.length >= 3">{{ item.question }} · {{ item.attempted_at.slice(0,10) }}</label></details>
+        </form>
+        <button v-if="view === 'history' && nextConversations !== null" type="button" :disabled="busy || suspended" @click="showView('history', true)">读取更早的对话</button>
+        <button v-if="view === 'memory' && nextMemories !== null" type="button" :disabled="busy || suspended" @click="showView('memory', true)">读取更多记忆</button>
+        <button v-if="(view === 'chat' || view === 'readback') && nextTurns !== null && conversationId" type="button" :disabled="busy || suspended" @click="restoreConversation(conversationId, true)">读取更早的对话内容</button>
+      </template>
+    </component>
+  </template>
+</template>
+
+<style scoped>
+.agent-trigger { position: fixed; right: 22px; bottom: 24px; z-index: 45; display: flex; align-items: center; gap: 10px; padding: 7px 16px 7px 8px; border: 1px solid var(--ink); border-radius: 15px; color: var(--panel); background: var(--accent); box-shadow: var(--brand-shadow); font: 700 14px/1.5 var(--ui-font); cursor: pointer; }
+.agent-trigger > span:last-child { margin-left: 8px; font-size: 20px; }
+.agent-trigger:disabled { color: var(--muted); background: var(--tint); box-shadow: none; cursor: default; }
+.agent-panel { position: fixed; z-index: 70; inset: 14px 14px 14px auto; width: 420px; max-width: calc(100vw - 28px); height: calc(100dvh - 28px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--ink); border-radius: 20px; box-shadow: 5px 6px 0 var(--ink); color: var(--ink); padding: 0; margin: 0; font: 15px/1.75 var(--ui-font); overflow: hidden; }
+.agent-panel.agent-expanded { inset: 3dvh auto auto 50%; transform: translateX(-50%); width: min(900px,96vw); height: 94dvh; max-height: 94dvh; margin: 0; }
+.agent-panel::backdrop { background: #22233370; }
+.agent-header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--ink); background: var(--lavender); }
+.agent-header h2 { font-size: 21px; margin: 0; }
+.agent-header > div { display: flex; align-items: center; gap: 6px; }
+.agent-header .agent-identity { gap: 10px; }
+.agent-panel button, .agent-panel select { font: 600 13px/1.5 var(--ui-font); border: 1px solid var(--control-line); border-radius: 9px; background: var(--panel); color: var(--ink); padding: 8px 12px; min-height: 44px; cursor: pointer; }
+.agent-panel button:hover:not(:disabled) { background: var(--lime-soft); border-color: var(--ink); }
+.agent-panel button:disabled { color: var(--muted); background: var(--tint); border-color: var(--line); border-style: dashed; cursor: default; }
+.agent-panel button:focus-visible, .agent-panel textarea:focus-visible, .agent-panel select:focus-visible, .agent-trigger:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.agent-panel .agent-primary { background: var(--accent); border-color: var(--ink); color: var(--panel); box-shadow: 2px 3px 0 var(--ink); }
+.agent-panel .agent-primary:hover:not(:disabled) { background: var(--ink); color: var(--panel); }
+.agent-panel .agent-primary:disabled { color: var(--muted); background: var(--tint); border-color: var(--line); box-shadow: none; }
+.agent-context { display: flex; flex-wrap: wrap; flex-shrink: 0; align-items: baseline; gap: 2px 12px; background: var(--lavender-soft); padding: 8px 16px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.agent-context strong { display: block; color: var(--ink); font-size: 14px; }
+.agent-context span { display: block; }
+.agent-course { padding: 8px 20px; }
+.agent-tabs { display: flex; flex-shrink: 0; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: 6px 12px; }
+.agent-tabs button { border-color: transparent; background: transparent; padding-inline: 10px; }
+.agent-tabs button[aria-current] { background: var(--lime); color: var(--ink); border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.agent-thread, .agent-history, .agent-memory, .agent-consent { padding: 22px; overflow: auto; flex: 1; min-height: 0; min-width: 0; overscroll-behavior: contain; }
+.agent-consent h3 { margin-top: 0; }
+.agent-consent button { margin: 12px 8px 0 0; }
+.agent-empty { border: 1px solid var(--ink); border-radius: 15px; background: var(--lime-soft); padding: 20px; }
+.agent-empty h3 { font-size: 21px; margin: 0 0 10px; line-height: 1.5; }
+.agent-empty p, .agent-muted { color: var(--muted); font-size: 13px; }
+.agent-empty button { margin-top: 12px; background: var(--panel); }
+.agent-question { margin: 6px 0 20px 24px; padding: 13px 16px; border: 1px solid var(--ink); border-radius: 14px 14px 3px 14px; background: var(--accent); color: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-turn + .agent-turn { margin-top: 30px; }
+.agent-tag { font-size: 12px; color: var(--ink); background: var(--lavender); padding: 4px 8px; border: 1px solid var(--ink); border-radius: 6px; }
+.agent-paragraph + .agent-paragraph { margin-top: 14px; }
+.agent-citation-refs { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-citation-refs button { color: var(--accent); min-width: 44px; }
+.agent-source-excerpt { margin: 8px 0; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--tint); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.agent-sources { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 20px; font-size: 12px; color: var(--muted); }
+.agent-sources summary { cursor: pointer; min-height: 44px; color: var(--accent); }
+.agent-sources p { margin: 10px 0; }
+.agent-sources small { display: block; margin-top: 3px; overflow-wrap: anywhere; }
+.agent-panel a { color: var(--accent); text-underline-offset: 3px; }
+.agent-links, .agent-suggestions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: 13px; }
+.agent-suggestions button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.agent-composer { border-top: 1px solid var(--ink); padding: 10px 16px 6px; overflow: auto; max-height: 45%; flex-shrink: 0; background: var(--paper); }
+.agent-compose-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 6px; color: var(--muted); font-size: 11px; }
+.agent-compose-heading label, .agent-memory label { display: block; font-size: 12px; color: var(--muted); }
+.agent-memory label { margin-bottom: 6px; }
+.agent-compose-entry { display: flex; align-items: flex-end; gap: 8px; }
+.agent-compose-entry textarea { flex: 1; min-width: 0; }
+.agent-compose-entry button { flex-shrink: 0; }
+.agent-panel textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 56px; max-height: 128px; border: 1px solid var(--control-line); border-radius: 10px; padding: 8px 10px; background: var(--panel); color: var(--ink); font: inherit; }
+.agent-panel textarea::placeholder { color: var(--muted); opacity: 1; }
+.agent-options { display: flex; gap: 4px 12px; flex-wrap: wrap; font-size: 12px; margin-top: 2px; }
+.agent-options label, .agent-sharing label { display: flex; align-items: center; gap: 6px; min-height: 44px; }
+.agent-options input, .agent-sharing input { accent-color: var(--accent); }
+.agent-sharing { font-size: 12px; margin: 8px 0; }
+.agent-sharing label { margin: 6px 0; }
+.agent-notice { padding: 12px 15px; margin: 10px 14px; background: var(--coral-soft); color: var(--danger-ink); border: 1px solid var(--danger-ink); border-radius: 10px; font-size: 13px; }
+.agent-notice p { margin: 0 0 8px; }
+.agent-status { padding: 14px 18px; margin: 12px; border-radius: 10px; color: var(--ink); background: var(--lime-soft); font-size: 13px; }
+.agent-history article { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding: 12px 0; }
+.agent-history article > button:first-child { text-align: left; border: 0; flex: 1; }
+.agent-memory article { padding: 18px 0; border-bottom: 1px solid var(--line); }
+.agent-memory p { font-size: 14px; }
+.agent-memory article button { margin-right: 6px; }
+.agent-memory details { margin-top: 24px; font-size: 13px; }
+.agent-panel .agent-subtle { border-color: transparent; color: var(--danger-ink); background: transparent; }
+@media (max-width: 1099px) {
+  .agent-panel.agent-expanded { inset: 0; transform: none; width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; }
+  .agent-header { padding: 8px 14px; }
+  .agent-composer { padding-bottom: max(6px,env(safe-area-inset-bottom)); }
+  .agent-compose-entry textarea { font-size: 16px; }
+  .agent-trigger { right: 14px; bottom: 18px; }
+  .agent-thread { padding: 18px; }
+  .agent-context { padding: 6px 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .agent-panel { scroll-behavior: auto; } }
+</style>

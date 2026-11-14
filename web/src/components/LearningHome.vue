@@ -1,0 +1,390 @@
+<script setup lang="ts">
+import { reviewLabel, topicLabel } from "../learningLabels";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { learningDemos } from "../learningDemos";
+import LearningAccessNotice from "./LearningAccessNotice.vue";
+import CourseCharacter from "./CourseCharacter.vue";
+import { learningAccessMode } from "./learningAccess";
+import {
+  ApiError,
+  loadLearningOverview,
+  loadLearningReviewSchedules,
+  loadStudentRecheckAssignments,
+  type LearningOverview,
+  type LearningReviewScheduleItem,
+  type StudentRecheckAssignment
+} from "../api";
+
+const props = defineProps<{ accessToken: string; refreshKey: number }>();
+const route = useRoute();
+const router = useRouter();
+
+const overview = ref<LearningOverview[]>([]);
+const primaryAction = computed(() => {
+  const priorities = { resume: 0, review: 1, remediate: 2, continue: 3, next: 4, start_first: 5 };
+  return overview.value.flatMap(course => course.next_action ? [course.next_action] : [])
+    .sort((a, b) => priorities[a.kind] - priorities[b.kind])[0];
+});
+const dueReviews = ref<LearningReviewScheduleItem[]>([]);
+const currentDueReviews = computed(() =>
+  dueReviews.value.filter(
+    (item) => item.content_version_is_current && item.target_url
+  )
+);
+const staleDueReviews = computed(() =>
+  dueReviews.value.filter((item) => !item.content_version_is_current)
+);
+const rechecks = ref<StudentRecheckAssignment[]>([]);
+const loading = ref(false);
+const error = ref<string | null>(null);
+let refreshGeneration = 0;
+
+function errorText(caught: unknown): string {
+  if (caught instanceof ApiError) {
+    if (caught.status === 401) return "登录状态已失效，请重新登录后继续。";
+    if (
+      [
+        "course_scope_forbidden",
+        "role_scope_required",
+        "active_enrollment_required"
+      ].includes(caught.code)
+    ) {
+      return "你暂时没有这门课程的访问权限，请联系课程负责人。";
+    }
+    if (caught.code === "content_version_not_published") {
+      return "课程内容尚未发布，暂时不能开始学习。";
+    }
+  }
+  return "暂时无法读取学习路线，请检查网络后重试。";
+}
+
+async function refreshOverview(): Promise<void> {
+  const current = ++refreshGeneration;
+  const initialPath = route.fullPath;
+  const accessToken = props.accessToken;
+  loading.value = true;
+  error.value = null;
+  try {
+    const [overviewResult, reviewsResult, rechecksResult] = await Promise.allSettled([
+      loadLearningOverview(accessToken),
+      loadLearningReviewSchedules(accessToken),
+      loadStudentRecheckAssignments(accessToken)
+    ]);
+    if (current !== refreshGeneration || accessToken !== props.accessToken) return;
+    if (overviewResult.status === "fulfilled") {
+      overview.value = overviewResult.value;
+      if (route.name === "learning-home" && route.fullPath === initialPath) {
+        const selectedCourse = typeof route.query.courseId === "string" && route.query.courseId;
+        const demo = learningDemos.find(item => item.slug === route.query.demo);
+        const demoCourses = demo ? overview.value.filter(item =>
+          (!selectedCourse || item.course_id === selectedCourse) &&
+          item.stages.some(stage => stage.source_id === demo.stage)) : [];
+        const course = demoCourses.length === 1 ? demoCourses[0] : undefined;
+        if (demo && course) {
+          await router.replace({ path: `/learn/points/${demo.point}`, query: { courseId: course.course_id, stageId: demo.stage } });
+        } else if (!selectedCourse && overview.value.length === 1) {
+          await router.replace({ path: route.path, query: { ...route.query, courseId: overview.value[0].course_id }, hash: route.hash });
+        }
+      }
+    } else {
+      overview.value = [];
+      error.value = errorText(overviewResult.reason);
+    }
+    dueReviews.value =
+      reviewsResult.status === "fulfilled" ? reviewsResult.value.items : [];
+    rechecks.value =
+      rechecksResult.status === "fulfilled"
+        ? rechecksResult.value.filter(
+            (item) => item.status === "assigned" && item.target_url
+          )
+        : [];
+  } finally {
+    if (current === refreshGeneration) loading.value = false;
+  }
+}
+
+onMounted(refreshOverview);
+watch(() => [props.refreshKey, props.accessToken], refreshOverview);
+onBeforeUnmount(() => { refreshGeneration += 1; });
+</script>
+
+<template>
+  <section class="learning-page learning-home" aria-labelledby="learning-home-title">
+    <header class="learning-page-heading">
+      <div>
+        <h2 id="learning-home-title">学习首页</h2>
+      </div>
+      <button type="button" :disabled="loading" @click="refreshOverview">
+        {{ loading ? "读取中…" : "刷新路线" }}
+      </button>
+    </header>
+
+    <div v-if="error" class="learning-state learning-state-error" role="alert">
+      <p>{{ error }}</p>
+      <button
+        type="button"
+        data-action="retry-overview"
+        :disabled="loading"
+        @click="refreshOverview"
+      >
+        重新读取
+      </button>
+    </div>
+
+    <p v-else-if="loading && overview.length === 0" class="learning-state">
+      正在读取已发布课程和上次学习位置…
+    </p>
+
+    <p v-else-if="overview.length === 0" class="learning-state">
+      当前没有可学习的已发布课程。内容就绪后会在这里出现。
+    </p>
+
+    <section v-if="primaryAction" class="continue-panel" data-learning-next-action>
+      <div class="continue-copy"><p class="route-kicker">现在先做这一件</p><h3>{{ primaryAction.title }}</h3></div>
+      <p class="continue-description">{{ primaryAction.kind === 'next' ? topicLabel(primaryAction.reason) : primaryAction.reason }}</p>
+      <CourseCharacter class="continue-character" />
+      <RouterLink :to="primaryAction.target_url" class="learning-link learning-link-primary">{{ primaryAction.title }} →</RouterLink>
+    </section>
+
+    <details data-fold-section="home-due-reviews-title"
+      v-if="currentDueReviews.length || staleDueReviews.length"
+      class="learning-section"
+      aria-labelledby="home-due-reviews-title"
+      data-home-due-reviews
+    >
+      <summary class="fold-summary"><h3 id="home-due-reviews-title">该复习的知识点 <small class="fold-count">{{ currentDueReviews.length + staleDueReviews.length }} 项</small></h3></summary>
+      <div class="route-list">
+        <RouterLink
+          v-for="item in currentDueReviews"
+          :key="item.target_url ?? item.knowledge_point_source_id"
+          :data-home-due-review="item.course_id"
+          class="route-card route-card-link"
+          :to="item.target_url ?? '/learn'"
+        >
+          <div>
+            <p class="route-kicker">{{ item.course_title }}</p>
+            <h3>{{ reviewLabel(item.title) }}</h3>
+            <p>复习间隔 {{ item.interval_days }} 天</p>
+          </div>
+          <span aria-hidden="true" class="route-card-arrow">进入 →</span>
+        </RouterLink>
+        <article
+          v-for="item in staleDueReviews"
+          :key="`${item.course_id}:${item.content_version_label}:${item.knowledge_point_source_id}`"
+          class="route-card"
+          data-home-stale-due-review
+        >
+          <div>
+            <p class="route-kicker">{{ item.course_title }} · {{ item.content_version_label }}</p>
+            <h3>{{ reviewLabel(item.title) }}</h3>
+            <p>课程已更新，这项复习不再作为当前学习入口。</p>
+          </div>
+        </article>
+      </div>
+    </details>
+
+    <details data-fold-section="home-rechecks-title"
+      v-if="rechecks.length"
+      class="learning-section"
+      aria-labelledby="home-rechecks-title"
+      data-home-rechecks
+    >
+      <summary class="fold-summary"><h3 id="home-rechecks-title">待完成的版本复核 <small class="fold-count">{{ rechecks.length }} 项</small></h3></summary>
+        <div class="learning-section-heading">
+        <p class="route-kicker">教师安排</p>
+
+        <p>完成一次正式正确作答后计为完成。</p>
+      </div>
+      <div class="route-list">
+        <RouterLink
+          v-for="item in rechecks"
+          :key="item.target_url ?? item.knowledge_point_name"
+          data-home-recheck
+          class="route-card route-card-link"
+          :to="item.target_url ?? '/learn'"
+        >
+          <div>
+            <p class="route-kicker">{{ item.course_title }}</p>
+            <h3>{{ topicLabel(item.knowledge_point_name) }}</h3>
+          </div>
+          <span aria-hidden="true" class="route-card-arrow">进入 →</span>
+        </RouterLink>
+      </div>
+    </details>
+
+    <section
+      v-for="course in overview"
+      :key="course.course_id"
+      class="course-overview"
+      :data-course-id="course.course_id"
+      :data-ui-version="course.content_version_id"
+      :aria-labelledby="`course-overview-title-${course.course_id}`"
+    >
+      <header class="course-overview-heading">
+        <h3 :id="`course-overview-title-${course.course_id}`">
+          {{ course.course_title }}
+        </h3>
+        <details v-if="learningAccessMode(course) !== 'content_under_review'" class="learning-context-details"><summary>课程版本</summary><p>{{ course.content_version_label }}</p></details>
+      </header>
+
+      <LearningAccessNotice
+        :mode="learningAccessMode(course)"
+        :course-id="course.course_id"
+        :data-access-mode="course.access_mode === 'preview' ? 'preview' : undefined"
+      />
+
+      <template v-if="learningAccessMode(course) !== 'content_under_review'">
+
+      <section v-if="!primaryAction && course.continue_target && learningAccessMode(course) !== 'teacher_review_online'" class="continue-panel">
+        <div>
+          <h3>继续上次学习</h3>
+        </div>
+        <RouterLink
+          data-action="continue-learning"
+          class="learning-link learning-link-primary"
+          :to="course.continue_target.url"
+        >
+          继续学习
+        </RouterLink>
+      </section>
+
+      <details
+        class="learning-section"
+        :aria-labelledby="`available-paths-title-${course.course_id}`"
+      >
+        <summary class="fold-summary">
+          <h3 :id="`available-paths-title-${course.course_id}`">
+            课程目录与学习路径
+          </h3>
+        </summary>
+        <div class="route-list">
+          <RouterLink
+            v-if="course.available_paths.includes('beginner')"
+            data-path-entry="beginner"
+            class="route-card route-card-link"
+            :to="`/learn/beginner?courseId=${encodeURIComponent(course.course_id)}`"
+          >
+            <span class="route-index">01</span>
+            <div>
+              <h3>初学者学习路线</h3>
+              <p>按章建立知识框架。</p>
+            </div>
+            <span aria-hidden="true" class="route-card-arrow">→</span>
+          </RouterLink>
+          <RouterLink
+            v-if="course.available_paths.includes('final_review')"
+            data-path-entry="final_review"
+            class="route-card route-card-link"
+            :to="`/learn/final?courseId=${encodeURIComponent(course.course_id)}`"
+          >
+            <span class="route-index">02</span>
+            <div>
+              <h3>期末复习路径</h3>
+              <p>诊断薄弱点，按章练习。</p>
+            </div>
+            <span aria-hidden="true" class="route-card-arrow">→</span>
+          </RouterLink>
+          <RouterLink
+            v-if="course.available_paths.includes('exam_408')"
+            data-path-entry="exam_408"
+            class="route-card route-card-link"
+            :to="`/learn/408?courseId=${encodeURIComponent(course.course_id)}`"
+          >
+            <span class="route-index">03</span>
+            <div>
+              <h3>408 考研路径</h3>
+              <p>学习操作系统考点，按年或专题练真题。</p>
+            </div>
+            <span aria-hidden="true" class="route-card-arrow">→</span>
+          </RouterLink>
+        </div>
+      </details>
+
+      <details data-fold-section="chapter-summary-title"
+        class="learning-section"
+        :aria-labelledby="`chapter-summary-title-${course.course_id}`"
+      >
+        <summary class="fold-summary"><h3 :id="`chapter-summary-title-${course.course_id}`">课程章节概览 <small class="fold-count">{{ course.chapters.filter(item => item.stage_source_ids.length).length }} 章</small></h3></summary>
+        <div class="route-list">
+          <RouterLink
+            v-for="chapter in course.chapters.filter((item) => item.stage_source_ids.length)"
+            :key="chapter.chapter"
+            data-chapter-card
+            class="route-card route-card-link"
+            :to="`/learn/stages/${encodeURIComponent(chapter.stage_source_ids[0])}?courseId=${encodeURIComponent(course.course_id)}`"
+          >
+            <span class="route-index">{{ String(chapter.chapter_order ?? "—").padStart(2, "0") }}</span>
+            <div>
+              <h3>{{ chapter.chapter }}</h3>
+              <p>{{ chapter.stage_source_ids.length }} 个阶段 · {{ chapter.knowledge_point_count }} 个知识点</p>
+            </div>
+            <span aria-hidden="true" class="route-card-arrow">进入 →</span>
+          </RouterLink>
+        </div>
+      </details>
+
+      <details class="learning-section" data-fold-section="home-record-entries" :aria-labelledby="`learning-record-entry-title-${course.course_id}`">
+        <summary class="fold-summary"><h3 :id="`learning-record-entry-title-${course.course_id}`">学习记录与补学</h3></summary>
+        <div class="route-list">
+          <RouterLink
+            data-action="view-learning-record"
+            class="route-card route-card-link"
+            :to="`/learn/record?courseId=${encodeURIComponent(course.course_id)}`"
+          >
+            <span class="route-index">档案</span>
+            <div>
+              <h3>学习档案</h3>
+              <p>进度、薄弱点与下一步任务。</p>
+            </div>
+            <span aria-hidden="true" class="route-card-arrow">查看 →</span>
+          </RouterLink>
+          <RouterLink
+            data-action="view-learning-history"
+            class="route-card route-card-link"
+            :to="`/learn/history?courseId=${encodeURIComponent(course.course_id)}`"
+          >
+            <span class="route-index">历史</span>
+            <div>
+              <h3>版本学习历史</h3>
+              <p>回看当时版本的正式作答。</p>
+            </div>
+            <span aria-hidden="true" class="route-card-arrow">查看 →</span>
+          </RouterLink>
+          <RouterLink
+            data-action="view-learning-mistakes"
+            class="route-card route-card-link"
+            :to="`/learn/mistakes?courseId=${encodeURIComponent(course.course_id)}`"
+          >
+            <span class="route-index">错题</span>
+            <div><h3>我的错题</h3><p>按章节、知识点和题型补学。</p></div>
+            <span aria-hidden="true" class="route-card-arrow">查看 →</span>
+          </RouterLink>
+          <RouterLink
+            data-action="view-recheck-assignments"
+            class="route-card route-card-link"
+            :to="`/learn/recheck-assignments?courseId=${encodeURIComponent(course.course_id)}`"
+          >
+            <span class="route-index">复核</span>
+            <div>
+              <h3>教师安排的版本复核</h3>
+              <p>完成正式正确作答后计为完成。</p>
+            </div>
+            <span aria-hidden="true" class="route-card-arrow">查看 →</span>
+          </RouterLink>
+        </div>
+      </details>
+
+      </template>
+    </section>
+    <section v-if="overview.length" class="home-reading-guide" aria-labelledby="home-reading-guide-title">
+      <h3 id="home-reading-guide-title">使用说明</h3>
+      <ul><li><strong>知识提要</strong>：梳理核心概念，方便快速复习。</li><li><strong>讲透一点</strong>：通过场景、例子和推演理解原理。</li><li><strong>随堂检查</strong>：用于自测和巩固，不计入正式成绩；已提交结果保存到账号。</li></ul>
+    </section>
+  </section>
+</template>
+
+<style scoped>
+.home-reading-guide { margin-top: 44px; padding-top: 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; line-height: 1.9; }
+.home-reading-guide h3 { font-size: 17px; color: var(--ink); }.home-reading-guide ul { padding-left: 20px; }.home-reading-guide strong { color: var(--ink); }
+</style>

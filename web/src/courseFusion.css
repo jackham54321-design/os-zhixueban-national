@@ -1,0 +1,243 @@
+/* A's editorial reading rhythm + C's deliberate, optional exploration. */
+.theme-fusion {
+  --paper: #f7f5ed;
+  --panel: #fffef9;
+  --ink: #26382d;
+  --muted: #626d60;
+  --line: #d9decf;
+  --accent: #365d3c;
+  --accent-ink: #fffef9;
+  --tint: #edf2df;
+  --lime: #d6e99c;
+  --lesson-size: 18px;
+}
+.theme-fusion .site-masthead { margin: 0 auto; width: 92%; max-width: 1490px; padding: 26px 0 24px; border-bottom: 1px solid var(--line); }
+.theme-fusion .brand-mark { font-size: 42px; }
+.theme-fusion .brand-name { font-size: 15px; }
+.theme-fusion .brand-name small { font-size: 8px; letter-spacing: 2.3px; }
+.fusion-motto { color: var(--muted); font-size: 12px; letter-spacing: 1px; }
+.theme-fusion .reading-count { font-size: 25px; }
+.theme-fusion .reading-count small { font-size: 10px; }
+.theme-fusion .course-layout { max-width: 1610px; grid-template-columns: 210px minmax(0, 1fr); gap: 4.5%; padding: 0 4%; }
+.theme-fusion .course-navigation { padding-top: 38px; }
+.theme-fusion .catalog-body { top: 24px; padding-right: 14px; scrollbar-color: #cad2bd transparent; }
+.theme-fusion .catalog-intro { font-size: 22px; margin: 17px 0 25px; line-height: 1.7; }
+.theme-fusion .module-group { border-top: 0; padding: 2px 0; }
+.theme-fusion .module-group summary { font-size: 13px; font-weight: 650; }
+.theme-fusion .module-group summary > span { color: #818c79; }
+.theme-fusion .module-group a { font-size: 13px; padding: 11px 10px; border-left: 2px solid transparent; border-radius: 0 7px 7px 0; }
+.theme-fusion .module-group a[aria-current] { border-left-color: var(--accent); background: #e8eed9; }
+.theme-fusion .module-group a:hover { color: var(--accent); background: var(--tint); }
+.catalog-search { display: grid; gap: 7px; margin: 0 0 22px; }
+.catalog-search > span { color: var(--muted); font-size: 10px; font-weight: 650; }
+.catalog-search input { width: 100%; min-width: 0; min-height: 43px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 7px; background: #fdfcf6; color: var(--ink); font-size: 12px; }
+.catalog-search input::placeholder { color: #737e70; }
+.catalog-search small { font-size: 9px; color: #697662; }
+.catalog-empty { font-size: 12px; line-height: 1.9; }
+.catalog-empty button { display: block; margin-top: 10px; background: none; border: 1px solid var(--line); min-height: 44px; padding: 8px 15px; }
+.theme-fusion .lesson-hero { display: grid; grid-template-columns: minmax(0, 1fr) 365px; gap: 32px; padding: 40px 0; min-height: 405px; border-bottom: 0; align-items: center; }
+.theme-fusion .hero-copy > .eyebrow { font-size: 10px; letter-spacing: 1px; }
+.theme-fusion .module-number { background: var(--lime); border: 0; border-radius: 50%; color: var(--ink); width: 29px; height: 29px; }
+.theme-fusion h1 { font-size: clamp(33px, 3.1vw, 51px); line-height: 1.28; letter-spacing: -1.15px; margin: 22px 0 18px; font-weight: 650; }
+.title-phrase { white-space: nowrap; }
+.theme-fusion .hero-lead { font-size: 16px; line-height: 1.95; max-width: 510px; margin-top: 0; }
+.theme-fusion .hero-meta { gap: 9px 12px; font-size: 10px; margin-top: 22px; }
+.theme-fusion .hero-meta span + span { padding-left: 12px; }
+.theme-fusion .hero-meta span:last-child { display: none; }
+.hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 22px; }
+.theme-fusion .hero-actions { margin-top: 23px; }
+.theme-fusion .hero-action { margin: 0; padding: 12px 18px; min-height: 46px; background: var(--ink); border: 1px solid var(--ink); border-radius: 7px; color: var(--panel); font-size: 12px; gap: 28px; }
+.hero-secondary { color: var(--accent); text-decoration: none; padding: 12px 0; font-size: 11px; min-height: 44px; }
+.fusion-hero-object { background: #f0f3e5; border: 1px solid #d9e1c8; border-radius: 15px; overflow: hidden; align-self: stretch; display: flex; flex-direction: column; justify-content: center; min-width: 0; position: relative; }
+.exploration-label { padding: 16px 19px; font-size: 10px; letter-spacing: .3px; color: #526747; border-bottom: 1px solid #d9e1c8; display: flex; align-items: center; gap: 7px; }
+.live-dot { height: 6px; width: 6px; background: var(--accent); border-radius: 50%; flex-shrink: 0; }
+.exploration-number { position: absolute; right: 12px; top: 55px; font: 120px/1 Georgia, serif; letter-spacing: -6px; color: #dce6c6; }
+.exploration-goal { position: relative; font: 600 24px/1.8 "Songti SC", Georgia, serif; margin: 36px 25px 20px; max-width: 260px; }
+.exploration-path { display: flex; gap: 12px; align-items: center; margin: 0 25px; font-size: 10px; color: #516b40; }
+.exploration-path i { font-style: normal; color: #768763; }
+.exploration-body > a { display: flex; justify-content: space-between; min-height: 48px; text-decoration: none; margin: 25px; padding-top: 14px; border-top: 1px solid #d9e1c8; font-size: 12px; color: var(--accent); }
+.exploration-mobile-toggle { display: none; }
+.preview-notice { position: fixed; z-index: 30; right: 20px; bottom: 20px; max-width: min(440px, calc(100vw - 40px)); display: flex; align-items: center; gap: 16px; padding: 16px 18px; color: #26382d; background: #fffdf0; border: 1px solid #bcc8aa; border-radius: 10px; box-shadow: 0 6px 25px #20351b15; }
+.preview-notice p { margin: 0; font-size: 12px; line-height: 1.8; }
+.preview-notice button { flex-shrink: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #bcc8aa; background: transparent; border-radius: 6px; font-size: 11px; }
+.theme-fusion .reading-toolbar { position: sticky; top: 0; z-index: 6; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 62px; background: var(--paper); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
+.reading-toolbar nav { display: flex; align-self: stretch; gap: 22px; }
+.reading-toolbar nav a { display: flex; align-items: center; gap: 7px; min-height: 48px; padding: 13px 0; border-bottom: 2px solid transparent; color: var(--muted); font-size: 12px; font-weight: 550; text-decoration: none; white-space: nowrap; }
+.reading-toolbar nav a span { font: 9px/1 ui-monospace, monospace; opacity: .75; }
+.reading-toolbar nav a[aria-current] { color: var(--accent); border-bottom-color: var(--accent); }
+.reading-tools { display: flex; gap: 10px; align-items: center; }
+.reading-settings-toggle { display: none; }
+.reading-tools button { background: none; border: 1px solid transparent; border-radius: 5px; min-height: 44px; min-width: 38px; padding: 7px; font-size: 11px; }
+.reading-tools button:hover:not(:disabled) { background: var(--tint); }
+.reading-tools .focus-toggle { padding: 7px 10px; border-color: var(--line); }
+.reading-tools .focus-toggle[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.font-controls { display: flex; }
+.font-controls button { font-family: Georgia, serif; font-size: 14px; }
+.theme-fusion .lesson-content-grid { display: block; max-width: 775px; margin: 0 auto; padding: 40px 6px 0; }
+.theme-fusion .lesson-rail { display: none; }
+.theme-fusion .lesson-prose > section { scroll-margin-top: 85px; }
+.theme-fusion .section-heading { border-bottom: 1px solid var(--line); padding-bottom: 17px; margin-bottom: 25px; gap: 12px; }
+.theme-fusion .section-heading h2 { font-size: 26px; font-weight: 650; }
+.theme-fusion .section-heading > span { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--lime); color: var(--ink); font-size: 10px; }
+.theme-fusion .section-heading > small { letter-spacing: 1.3px; font-size: 9px; }
+.theme-fusion .mechanism-section > p { font-size: var(--lesson-size); line-height: 1.98; margin-bottom: 26px; text-align: left; overflow-wrap: break-word; }
+.theme-fusion .mechanism-section > p:first-of-type::first-letter { float: none; font: inherit; color: inherit; padding: 0; }
+.theme-fusion .course-table-wrap { border-top: 1px solid var(--line); margin: 34px 0; }
+.theme-fusion table { font-size: 13px; }
+.theme-fusion th { background: #eaf0de; font-size: 12px; font-weight: 650; }
+.theme-fusion caption { padding: 17px 12px; font-size: 13px; }
+.theme-fusion td { padding: 14px 12px; }
+.theme-fusion .course-diagram { margin: 36px 0 46px; }
+.theme-fusion .course-diagram picture { border-radius: 10px; overflow: hidden; }
+.theme-fusion figcaption { font-size: 11px; padding: 14px 3px; gap: 8px 12px; }
+.theme-fusion .worked-section, .theme-fusion .practice-section { border-top: 0; padding-top: 12px; margin-top: 42px; }
+.theme-fusion .worked-problem { border: 1px solid #d7dfc8; background: var(--panel); border-radius: 14px; padding: 26px; margin: 28px 0; }
+.theme-fusion .worked-problem h3 { font-size: 12px; margin: 0 0 17px; }
+.theme-fusion .worked-prompt { font-size: var(--lesson-size); font-weight: 550; line-height: 1.95; }
+.worked-progress { display: flex; align-items: center; justify-content: space-between; gap: 15px; border-top: 1px solid var(--line); margin-top: 20px; padding-top: 12px; }
+.worked-progress span { font-size: 11px; color: var(--accent); }
+.worked-progress button { min-height: 44px; padding: 8px 12px; border: 0; border-radius: 6px; background: var(--tint); color: var(--accent); font-size: 12px; }
+.theme-fusion .worked-steps { margin: 3px 0 20px; }
+.theme-fusion .worked-steps p { font-size: calc(var(--lesson-size) - 2px); line-height: 1.95; }
+.theme-fusion .worked-steps li { border-bottom-style: dashed; padding: 21px 0; }
+.theme-fusion .next-reason { border-radius: 7px; font-size: 12px; background: var(--accent); padding: 12px 18px; }
+.theme-fusion .worked-conclusion { border-radius: 8px; font-size: calc(var(--lesson-size) - 2px); margin-bottom: 0; }
+.theme-fusion .model-boundary { border-left-width: 2px; margin: 32px 0 52px; padding-left: 20px; }
+.theme-fusion .model-boundary p { font-size: 14px; line-height: 2; }
+.theme-fusion .practice-intro { font-size: 12px; line-height: 1.9; }
+.theme-fusion .practice-switch { gap: 10px; margin-top: 22px; }
+.theme-fusion .practice-switch button { padding: 13px 17px; font-size: 13px; }
+.theme-fusion .formative-checkpoint { font-size: calc(var(--lesson-size) - 2px); }
+.theme-fusion .formative-checkpoint legend { font-size: var(--lesson-size); line-height: 1.9; font-weight: 550; }
+.theme-fusion .checkpoint-option { background: var(--panel); padding: 14px 16px; border-radius: 9px; margin: 10px 0; transition: border-color 140ms ease, background-color 140ms ease; }
+.theme-fusion .checkpoint-option.is-selected { background: #eaf0dc; }
+.theme-fusion .checkpoint-option:hover { border-color: #789364; }
+.theme-fusion .checkpoint-option input { margin-top: 5px; }
+.theme-fusion .checkpoint-feedback { background: #eef3e3; border-radius: 0 9px 9px 0; padding: 20px; }
+.theme-fusion .checkpoint-actions > button { border-radius: 7px; padding: 12px 18px; font-size: 13px; }
+.theme-fusion .checkpoint-actions > small { font-size: 10px; }
+.question-pagination { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 22px 0 12px; }
+.question-pagination button { min-height: 44px; padding: 9px 15px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 12px; }
+.question-pagination > span { font: 11px/1.5 ui-monospace, monospace; color: var(--muted); }
+.theme-fusion .question-sources, .theme-fusion .transfer-question { font-size: 13px; }
+.theme-fusion .lesson-connections h2 { font: 600 23px/1.5 "Songti SC", serif; }
+.theme-fusion .lesson-connections a { font-size: 14px; min-height: 48px; }
+.theme-fusion .lesson-bottom { gap: 16px; }
+.theme-fusion .lesson-bottom button { border-radius: 7px; background: none; color: var(--accent); padding: 12px 18px; }
+.theme-fusion .lesson-bottom button[aria-pressed="true"] { background: var(--tint); }
+.theme-fusion .candidate-footer { border-top: 1px solid var(--line); margin-top: 10px; padding: 28px 4%; }
+.original-directions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; font-size: 10px; }
+.original-directions a { min-height: 44px; padding: 11px 0; }
+.theme-fusion.focus-reading .course-layout { grid-template-columns: minmax(0, 1050px); justify-content: center; }
+.theme-fusion.focus-reading .course-navigation, .theme-fusion.focus-reading .fusion-hero-object { display: none; }
+.theme-fusion.focus-reading .lesson-hero { display: block; min-height: 0; max-width: 775px; margin: 0 auto; padding: 35px 6px; }
+.theme-fusion.focus-reading .reading-toolbar { max-width: 900px; margin: 0 auto; }
+
+/* Proportional time bars are not undersized touch targets: steps have separate controls. */
+.trace-segment { min-width: 0; min-height: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #243b2c; border-top: 3px solid transparent; border-bottom: 3px solid transparent; opacity: .6; }
+.trace-segment.active { opacity: 1; border-bottom-color: var(--accent); }
+.trace-step-picker { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
+.trace-step-picker button { border: 1px solid var(--line); border-radius: 50%; min-width: 44px; min-height: 44px; background: var(--panel); color: var(--muted); font: 11px/1 ui-monospace, monospace; }
+.trace-step-picker button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.theme-fusion .scheduling-trace { margin: 0; border: 0; border-radius: 0; background: transparent; padding: 18px; }
+.theme-fusion .scheduling-trace header { display: block; }
+.theme-fusion .scheduling-trace header > .eyebrow { display: none; }
+.theme-fusion .scheduling-trace header strong { font-size: 11px; color: #486541; }
+.theme-fusion .trace-definition { font-size: 10px; margin: 7px 0 10px; }
+.theme-fusion .trace-modes { gap: 7px; margin: 12px 0; }
+.theme-fusion .trace-modes button { min-height: 42px; border-radius: 7px; padding: 8px 12px; background: #fffef8; font-size: 10px; }
+.theme-fusion .trace-modes button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.theme-fusion .trace-lane { gap: 3px; min-height: 76px; }
+.theme-fusion .trace-lane .task-A { background: #cde49b; }
+.theme-fusion .trace-lane .task-B { background: #e7cea6; }
+.theme-fusion .trace-lane .task-C { background: #c3d8df; }
+.theme-fusion .trace-lane strong { font-size: 17px; }
+.theme-fusion .trace-lane small { font-size: 8px; }
+.theme-fusion .trace-segment { border-radius: 5px; }
+.theme-fusion .trace-step-picker { justify-content: flex-start; margin-top: 12px; gap: 7px; }
+.theme-fusion .trace-step-picker button { background: #fffef8; border-color: #d0dac0; }
+.theme-fusion .trace-step-picker button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.theme-fusion .trace-reason { margin: 14px 0 0; min-height: 72px; font-size: 12px; gap: 11px; line-height: 1.85; }
+.theme-fusion .trace-reason b { font-size: 9px; color: var(--accent); }
+.theme-fusion .trace-compact .trace-controls { display: none; }
+@media (max-width: 1250px) {
+  .theme-fusion .course-layout { grid-template-columns: 190px minmax(0, 1fr); gap: 3.5%; }
+  .theme-fusion .lesson-hero { grid-template-columns: minmax(0, 1fr) 320px; gap: 25px; }
+  .theme-fusion h1 { font-size: 36px; }
+  .theme-fusion .hero-meta { font-size: 9px; }
+  .theme-fusion .hero-secondary { font-size: 10px; }
+  .reading-toolbar nav { gap: 15px; }
+  .reading-toolbar nav a { font-size: 11px; }
+}
+@media (max-width: 1050px) and (min-width: 801px) {
+  .theme-fusion .lesson-hero { display: block; }
+  .theme-fusion .fusion-hero-object { margin-top: 26px; }
+  .theme-fusion .scheduling-trace { display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; }
+  .theme-fusion .scheduling-trace header, .theme-fusion .trace-definition, .theme-fusion .trace-modes, .theme-fusion .trace-lane { grid-column: 1; }
+  .theme-fusion .trace-step-picker { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+  .theme-fusion .trace-reason { grid-column: 2; grid-row: 3 / span 2; margin-top: 0; }
+  .reading-toolbar nav a span { display: none; }
+  .reading-tools { gap: 4px; }
+}
+@media (max-width: 800px) {
+  .theme-fusion .site-masthead { margin: 0 20px; width: auto; padding: 21px 0; }
+  .theme-fusion .brand-mark { font-size: 34px; }
+  .theme-fusion .brand-name { font-size: 13px; }
+  .theme-fusion .brand-name small { font-size: 7px; }
+  .theme-fusion .reading-count { font-size: 21px; }
+  .theme-fusion .reading-count small { font-size: 9px; }
+  .theme-fusion .course-layout { display: block; padding: 0 20px; }
+  .theme-fusion .course-navigation { padding-top: 15px; }
+  .theme-fusion .mobile-catalog { min-height: 49px; padding: 12px; border-radius: 7px; font-size: 11px; background: #fbfaf4; }
+  .theme-fusion .catalog-body { padding: 19px; max-height: 65vh; }
+  .theme-fusion .catalog-search input { min-height: 46px; font-size: 16px; }
+  .theme-fusion .catalog-search small { font-size: 10px; }
+  .theme-fusion .lesson-hero { display: block; min-height: 0; padding: 22px 0; }
+  .theme-fusion h1 { font-size: clamp(33px, 8.8vw, 43px); line-height: 1.28; margin: 17px 0 13px; }
+  .theme-fusion .hero-lead { font-size: 15px; line-height: 1.95; }
+  .theme-fusion .hero-meta { font-size: 9px; margin-top: 16px; }
+  .theme-fusion .hero-actions { gap: 15px; margin-top: 17px; }
+  .theme-fusion .hero-action { padding: 11px 15px; gap: 18px; font-size: 11px; }
+  .theme-fusion .hero-secondary { font-size: 10px; }
+  .theme-fusion .fusion-hero-object { margin-top: 21px; }
+  .exploration-label { font-size: 10px; padding: 14px 17px; }
+  .theme-fusion .exploration-label { padding: 10px 13px; border-bottom: 0; }
+  .exploration-mobile-toggle { display: block; margin-left: auto; border: 0; background: transparent; color: var(--accent); font-size: 11px; min-height: 44px; white-space: nowrap; padding: 8px 4px; }
+  .theme-fusion .exploration-body { display: none; border-top: 1px solid #d9e1c8; }
+  .theme-fusion .exploration-body.is-expanded { display: block; }
+  .theme-fusion .scheduling-trace { padding: 16px; }
+  .theme-fusion .trace-reason { min-height: 61px; }
+  .theme-fusion .reading-toolbar { flex-wrap: nowrap; gap: 10px; padding: 0; min-height: 58px; }
+  .reading-toolbar nav { flex: 1; width: auto; justify-content: space-between; gap: 8px; }
+  .reading-toolbar nav a { min-height: 48px; font-size: 12px; padding: 13px 0; }
+  .reading-toolbar nav a span { font-size: 8px; }
+  .reading-settings-toggle { display: block; min-width: 44px; min-height: 44px; background: transparent; color: var(--accent); border: 1px solid var(--line); border-radius: 6px; font: 16px/1 Georgia, serif; }
+  .reading-settings-toggle[aria-expanded="true"] { background: var(--tint); }
+  .reading-tools { display: none; position: absolute; right: 0; top: calc(100% + 5px); width: 270px; max-width: 100%; justify-content: flex-end; gap: 7px; border: 1px solid var(--line); padding: 10px; background: var(--panel); border-radius: 9px; box-shadow: 0 7px 18px #20351b12; }
+  .reading-tools.is-open { display: flex; }
+  .reading-tools .focus-toggle { margin-right: auto; border: 0; padding-left: 0; }
+  .reading-tools .focus-toggle[aria-pressed="true"] { padding-left: 10px; }
+  .reading-tools button { min-width: 44px; min-height: 44px; }
+  .font-controls button { font-size: 16px; }
+  .theme-fusion .lesson-content-grid { padding: 29px 0 0; }
+  .theme-fusion .lesson-prose > section { scroll-margin-top: 82px; }
+  .theme-fusion .section-heading { margin-bottom: 24px; padding-bottom: 15px; gap: 10px; }
+  .theme-fusion .section-heading h2 { font-size: 24px; }
+  .theme-fusion .mechanism-section > p { font-size: var(--lesson-size); line-height: 1.95; }
+  .theme-fusion .course-table-wrap { margin: 28px 0; }
+  .theme-fusion caption { padding: 14px 8px; font-size: 12px; }
+  .theme-fusion th, .theme-fusion td { font-size: 12px; padding: 12px 8px; }
+  .theme-fusion .worked-problem { padding: 19px; border-radius: 12px; }
+  .theme-fusion .worked-prompt { font-size: calc(var(--lesson-size) - 1px); }
+  .theme-fusion .worked-steps li { grid-template-columns: 20px minmax(0, 1fr); gap: 10px; }
+  .theme-fusion .worked-steps p { font-size: calc(var(--lesson-size) - 2px); }
+  .theme-fusion .worked-conclusion { padding: 15px; }
+  .theme-fusion .checkpoint-option { padding: 13px 12px; }
+  .theme-fusion .checkpoint-feedback { padding: 16px; }
+  .theme-fusion .lesson-bottom > a { text-align: left; line-height: 1.9; }
+  .theme-fusion .candidate-footer { padding: 24px 20px; }
+  .theme-fusion.focus-reading .lesson-hero { padding-top: 26px; padding-bottom: 25px; }
+  .theme-fusion.focus-reading .course-navigation { display: block; }
+  .exploration-goal { font-size: 23px; margin-top: 25px; }
+}
+@media (prefers-reduced-motion: reduce) { .theme-fusion .checkpoint-option { transition: none; } }

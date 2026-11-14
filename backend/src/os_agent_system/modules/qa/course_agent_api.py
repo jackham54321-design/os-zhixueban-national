@@ -1,0 +1,221 @@
+from __future__ import annotations
+
+import asyncio
+import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from pydantic import Field
+
+from os_agent_system.core.rate_limit import enforce_qa_rate_limit
+from os_agent_system.core.security import (
+    ShortLivedCurrentPrincipal,
+    require_production_security_ready,
+)
+from os_agent_system.modules.content.access import ContentVersionAccessError
+from os_agent_system.modules.qa.agent_memory_journal import MemoryJournalError
+from os_agent_system.modules.qa.api import _require_prefixed_client_request_id
+from os_agent_system.modules.qa.course_agent_authority import CourseAgentError
+from os_agent_system.modules.qa.course_agent_contract import AgentAsk, AgentPage, StrictModel
+from os_agent_system.modules.qa.course_agent_service import CourseAgentService
+
+router = APIRouter(
+    prefix="/learning/global-qa",
+    tags=["global-course-agent"],
+    dependencies=[
+        Depends(require_production_security_ready),
+        Depends(enforce_qa_rate_limit),
+    ],
+)
+
+_MODEL_WORKERS = 32
+_MODEL_OUTSTANDING = 64
+_MODEL_POOL_INIT_LOCK = threading.Lock()
+
+
+class PageRequest(StrictModel):
+    page: AgentPage
+
+
+class ListRequest(PageRequest):
+    offset: int = Field(default=0, ge=0, le=100000)
+
+
+class ConsentRequest(PageRequest):
+    notice_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    granted: bool
+
+
+class EditRequest(PageRequest):
+    text: str = Field(min_length=1, max_length=240)
+
+
+def _service(request: Request) -> CourseAgentService:
+    return CourseAgentService(
+        request.app.state.database.session_factory,
+        request.app.state.model_gateway,
+        request.app.state.settings,
+        getattr(request.app.state, "course_agent_retriever", None),
+    )
+
+
+def _call(operation: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    try:
+        return operation()
+    except CourseAgentError as error:
+        raise HTTPException(
+            error.status,
+            detail={"code": error.code},
+            headers={"Retry-After": "15"} if error.status == 429 else None,
+        ) from None
+    except MemoryJournalError:
+        raise HTTPException(503, detail={"code": "global_qa_memory_unavailable"}) from None
+    except ContentVersionAccessError:
+        raise HTTPException(409, detail={"code": "content_generation_changed"}) from None
+    except ValueError:
+        raise HTTPException(422, detail={"code": "global_qa_context_invalid"}) from None
+
+
+async def _call_model(
+    request: Request, operation: Callable[[], dict[str, Any]]
+) -> dict[str, Any]:
+    # Waiting for a provider must not occupy the shared FastAPI worker pool
+    # needed by learning, authentication and health requests.
+    with _MODEL_POOL_INIT_LOCK:
+        pool_state = getattr(request.app.state, "global_qa_workers", None)
+        if pool_state is None:
+            pool_state = (
+                ThreadPoolExecutor(max_workers=_MODEL_WORKERS, thread_name_prefix="global-qa"),
+                threading.BoundedSemaphore(_MODEL_OUTSTANDING),
+            )
+            request.app.state.global_qa_workers = pool_state
+    executor, admission = pool_state
+    if not admission.acquire(blocking=False):
+        raise HTTPException(
+            503,
+            detail={"code": "global_qa_temporarily_unavailable"},
+            headers={"Retry-After": "15"},
+        )
+    try:
+        future = executor.submit(copy_context().run, _call, operation)
+    except RuntimeError:
+        admission.release()
+        raise HTTPException(503, detail={"code": "global_qa_temporarily_unavailable"}) from None
+    except BaseException:
+        admission.release()
+        raise
+    # A cancelled queued request never runs; a running request retains its
+    # slot until the worker really finishes, even if the client disconnects.
+    future.add_done_callback(lambda _future: admission.release())
+    return await asyncio.wrap_future(future)
+
+
+@router.post("/context")
+def context(
+    payload: PageRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    return _call(lambda: _service(request).policy(principal, payload.page))
+
+
+@router.post("/courses")
+def courses(request: Request, principal: ShortLivedCurrentPrincipal) -> dict[str, Any]:
+    return _call(lambda: _service(request).courses(principal))
+
+
+@router.post("/consent")
+def consent(
+    payload: ConsentRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    return _call(
+        lambda: _service(request).consent(
+            principal, payload.page, payload.notice_sha256, payload.granted
+        )
+    )
+
+
+@router.post("/ask")
+async def ask(
+    payload: AgentAsk,
+    request: Request,
+    principal: ShortLivedCurrentPrincipal,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> dict[str, Any]:
+    identifier = _require_prefixed_client_request_id(idempotency_key, "gqa:")
+    return await _call_model(
+        request, lambda: _service(request).answer(principal, payload, identifier)
+    )
+
+
+@router.post("/conversations/list")
+def conversations(
+    payload: ListRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    return _call(lambda: _service(request).conversations(principal, payload.page, payload.offset))
+
+
+@router.post("/requests/{request_id}/read")
+def request_status(
+    request_id: str, payload: PageRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    identifier = _require_prefixed_client_request_id("gqa:" + request_id, "gqa:")
+    return _call(lambda: _service(request).request_status(principal, payload.page, identifier))
+
+
+@router.post("/conversations/{identifier}/read")
+def conversation(
+    identifier: str, payload: ListRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    return _call(
+        lambda: _service(request).conversation(principal, payload.page, identifier, payload.offset)
+    )
+
+
+@router.post("/conversations/{identifier}/forget")
+def forget_conversation(
+    identifier: str, payload: PageRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    return _call(lambda: _service(request).forget_conversation(principal, payload.page, identifier))
+
+
+@router.post("/memories/list")
+def memories(
+    payload: ListRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    return _call(lambda: _service(request).memories(principal, payload.page, payload.offset))
+
+
+@router.patch("/memories/{identifier}")
+def edit_memory(
+    identifier: str, payload: EditRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    if not payload.text.strip():
+        raise HTTPException(422, detail={"code": "global_qa_memory_text_empty"})
+    return _call(
+        lambda: _service(request).change_memory(principal, payload.page, identifier, payload.text)
+    )
+
+
+@router.post("/memories/{identifier}/forget")
+def forget_memory(
+    identifier: str, payload: PageRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    return _call(lambda: _service(request).change_memory(principal, payload.page, identifier, None))
+
+
+@router.post("/turns/{identifier}/remember")
+async def remember(
+    identifier: str, payload: PageRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    return await _call_model(
+        request, lambda: _service(request).summarize_memory(principal, payload.page, identifier)
+    )
+
+
+@router.post("/answer-history")
+def answer_history(
+    payload: PageRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    return _call(lambda: _service(request).answer_history(principal, payload.page))

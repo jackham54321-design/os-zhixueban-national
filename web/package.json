@@ -1,0 +1,31 @@
+{
+  "name": "os-agent-system-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "build:preview": "vue-tsc --noEmit && VITE_API_PREFIX=/os-agent-api vite build --base=/os-agent/",
+    "build:production": "vue-tsc --noEmit && VITE_API_PREFIX= vite build --base=/",
+    "test:run": "vitest run",
+    "typecheck": "vue-tsc --noEmit",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "katex": "0.19.0",
+    "vue": "^3.5.42",
+    "vue-router": "5.2.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.0",
+    "@vue/test-utils": "2.4.11",
+    "esbuild": "0.28.2",
+    "jsdom": "30.0.1",
+    "typescript": "^5.9.0",
+    "vite": "^7.3.7",
+    "vitest": "4.1.12",
+    "vue-tsc": "^3.0.0"
+  }
+}
