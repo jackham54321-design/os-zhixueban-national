@@ -22,6 +22,7 @@ artifacts/*.json
 /artifacts/
 /resources/
 /web/dist-*/
+/competition-demo/runtime/
 # 单独存放的参考截图保留在本机。
 /--1.png
 /-.png
