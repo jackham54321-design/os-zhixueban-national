@@ -22,6 +22,9 @@ artifacts/*.json
 /artifacts/
 /resources/
 /web/dist-*/
+# 单独存放的参考截图保留在本机。
+/--1.png
+/-.png
 *.db
 *.sqlite
 *.sqlite3
