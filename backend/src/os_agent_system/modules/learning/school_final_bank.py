@@ -31,6 +31,10 @@ CORRECTIONS_FILE = (
     Path(__file__).with_name("data") / "school_final_legacy_source_corrections_v1.json"
 )
 BANK_SHA256 = "adbff61129d4df7f9692a3eaeae7680eefc1c6ec80ca2df21b7d883fdf7481d9"
+# The reviewed distribution removes local provenance paths. Keep the original
+# bank identity for compatibility with the synthetic seed; verify the actual
+# distributed bytes independently. This snapshot is not a production upgrade.
+DISTRIBUTION_BANK_SHA256 = "fccc9c76b76841d3d0dc3cd96348d617be0e6ce8927f3e6654e570e5d34f5eee"
 ALGORITHM_VERSION = "school-final-selection-v1"
 
 
@@ -124,7 +128,7 @@ class SchoolFinalBankError(ValueError):
 
 def load_school_final_bank() -> SchoolFinalBank:
     raw = BANK_FILE.read_bytes()
-    if hashlib.sha256(raw).hexdigest() != BANK_SHA256:
+    if hashlib.sha256(raw).hexdigest() != DISTRIBUTION_BANK_SHA256:
         raise SchoolFinalBankError("school_final_bank_digest_mismatch")
     bank = SchoolFinalBank.model_validate_json(raw)
     registry = {source.id: source for source in bank.sources}
