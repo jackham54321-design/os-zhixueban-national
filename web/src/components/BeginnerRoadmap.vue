@@ -3,7 +3,6 @@ import { stageTopics, topicLabel } from "../learningLabels";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import LearningAccessNotice from "./LearningAccessNotice.vue";
-import TeacherReviewStatusNotice from "./TeacherReviewStatusNotice.vue";
 import { learningAccessMode, learningWritesAllowed } from "./learningAccess";
 import {
   ApiError,
@@ -348,21 +347,6 @@ watch(
 
     <LearningAccessNotice v-if="underReview" mode="content_under_review" :course-id="requestedCourseId" />
     <LearningAccessNotice v-else-if="currentCourse && !loading" :mode="learningAccessMode(currentCourse)" />
-    <TeacherReviewStatusNotice
-      v-if="
-        currentCourse &&
-        !underReview &&
-        learningAccessMode(currentCourse) !== 'teacher_review_online' &&
-        learningAccessMode(currentCourse) !== 'content_under_review'
-      "
-      :status="
-        activePathType === 'exam_408'
-          ? currentCourse.exam_408_teacher_review_status
-          : currentCourse.teacher_review_status
-      "
-      :path-type="activePathType"
-    />
-
     <div v-if="error" class="learning-state learning-state-error" role="alert">
       <p>{{ error }}</p>
       <div class="learning-actions">

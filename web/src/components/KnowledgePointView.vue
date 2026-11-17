@@ -17,7 +17,6 @@ import PastExamQuestionCard from "./PastExamQuestionCard.vue";
 import PracticeQuestionReviewCard from "./PracticeQuestionReviewCard.vue";
 import TeachingBlockRenderer from "./TeachingBlockRenderer.vue";
 import LearningAccessNotice from "./LearningAccessNotice.vue";
-import TeacherReviewStatusNotice from "./TeacherReviewStatusNotice.vue";
 import Exam408ReadingTools from "./Exam408ReadingTools.vue";
 import SchedulingTrace from "./SchedulingTrace.vue";
 import LessonContentFeedback from "./LessonContentFeedback.vue";
@@ -462,11 +461,6 @@ watch(() => route.hash, async hash => {
       />
 
       <LearningAccessNotice v-if="point.access_mode === 'review_qa'" mode="review_qa" />
-      <TeacherReviewStatusNotice
-        v-if="point.access_mode === 'public'"
-        :status="point.teacher_review_status"
-        :path-type="activePathType"
-      />
       <aside
         v-if="teacherReviewOnline"
         class="teacher-review-banner"
