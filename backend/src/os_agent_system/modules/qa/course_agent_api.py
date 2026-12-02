@@ -21,6 +21,7 @@ from os_agent_system.modules.qa.api import _require_prefixed_client_request_id
 from os_agent_system.modules.qa.course_agent_authority import CourseAgentError
 from os_agent_system.modules.qa.course_agent_contract import AgentAsk, AgentPage, StrictModel
 from os_agent_system.modules.qa.course_agent_service import CourseAgentService
+from os_agent_system.modules.qa.study_tools import StudyProblem
 
 router = APIRouter(
     prefix="/learning/global-qa",
@@ -42,6 +43,10 @@ class PageRequest(StrictModel):
 
 class ListRequest(PageRequest):
     offset: int = Field(default=0, ge=0, le=100000)
+
+
+class SolveRequest(PageRequest):
+    problem: StudyProblem
 
 
 class ConsentRequest(PageRequest):
@@ -147,6 +152,13 @@ async def ask(
     return await _call_model(
         request, lambda: _service(request).answer(principal, payload, identifier)
     )
+
+
+@router.post("/tools/solve")
+def solve(
+    payload: SolveRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    return _call(lambda: _service(request).solve_problem(principal, payload.page, payload.problem))
 
 
 @router.post("/conversations/list")

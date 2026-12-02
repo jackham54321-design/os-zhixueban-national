@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from os_agent_system.modules.qa.study_tools import StudyProblem
+
 AgentPath = Literal["beginner", "exam_408", "final_review"]
 MemoryKind = Literal["preference", "learning_goal", "open_question", "conversation_summary"]
 
@@ -36,6 +38,8 @@ class AgentAsk(StrictModel):
     use_my_answer: bool = False
     shared_answer: str | None = Field(default=None, max_length=20000)
     history_attempt_ids: list[str] = Field(default_factory=list, max_length=3)
+    tool_problem: StudyProblem | None = Field(default=None, exclude_if=lambda value: value is None)
+    prepare_problem: bool = Field(default=False, strict=True, exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def check_shared_answer_consent(self) -> AgentAsk:
@@ -43,6 +47,8 @@ class AgentAsk(StrictModel):
             raise ValueError("message_empty")
         if not self.use_my_answer and (self.shared_answer or self.history_attempt_ids):
             raise ValueError("answer_sharing_not_enabled")
+        if self.prepare_problem and self.tool_problem is not None:
+            raise ValueError("prepare_and_confirm_are_separate_steps")
         return self
 
 
@@ -73,6 +79,9 @@ class AgentCandidate(StrictModel):
     paragraphs: list[AgentParagraph] = Field(min_length=1, max_length=8)
     resource_ids: list[str] = Field(default_factory=list, max_length=5)
     suggestions: list[str] = Field(default_factory=list, max_length=3)
+    problem_suggestion: StudyProblem | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class MemorySuggestion(StrictModel):
@@ -104,6 +113,8 @@ def answer_purpose(request: AgentAsk) -> str:
     )
     if (
         concrete_question
+        or request.tool_problem is not None
+        or request.prepare_problem
         or request.explanation == "full"
         or request.use_my_answer
         or _COMPLEX.search(request.message)

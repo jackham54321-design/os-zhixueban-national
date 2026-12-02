@@ -5,18 +5,7 @@ import {
   type RouterHistory
 } from "vue-router";
 
-import BeginnerRoadmap from "./components/BeginnerRoadmap.vue";
-import Exam408Workspace from "./components/Exam408Workspace.vue";
-import Exam408TrainingWorkspace from "./components/Exam408TrainingWorkspace.vue";
-import FinalReviewWorkspace from "./components/FinalReviewWorkspace.vue";
-import HistoricalAttemptView from "./components/HistoricalAttemptView.vue";
-import LearningHistory from "./components/LearningHistory.vue";
-import LearningMistakes from "./components/LearningMistakes.vue";
-import KnowledgePointView from "./components/KnowledgePointView.vue";
-import PracticeWorkspace from "./components/PracticeWorkspace.vue";
 import LearningHome from "./components/LearningHome.vue";
-import LearningRecord from "./components/LearningRecord.vue";
-import RecheckAssignments from "./components/RecheckAssignments.vue";
 import LearningNotFound from "./components/LearningNotFound.vue";
 import PublicLearningHome from "./components/PublicLearningHome.vue";
 import PublicLearningDemo from "./components/PublicLearningDemo.vue";
@@ -81,47 +70,47 @@ export function createAppRouter(
       {
         path: "/learn/beginner",
         name: "beginner-roadmap",
-        component: BeginnerRoadmap
+        component: () => import("./components/BeginnerRoadmap.vue")
       },
       {
         path: "/learn/record",
         name: "learning-record",
-        component: LearningRecord
+        component: () => import("./components/LearningRecord.vue")
       },
       {
         path: "/learn/recheck-assignments",
         name: "recheck-assignments",
-        component: RecheckAssignments
+        component: () => import("./components/RecheckAssignments.vue")
       },
       {
         path: "/learn/history",
         name: "learning-history",
-        component: LearningHistory
+        component: () => import("./components/LearningHistory.vue")
       },
       {
         path: "/learn/mistakes",
         name: "learning-mistakes",
-        component: LearningMistakes
+        component: () => import("./components/LearningMistakes.vue")
       },
       {
         path: "/learn/history/attempt",
         name: "historical-attempt",
-        component: HistoricalAttemptView
+        component: () => import("./components/HistoricalAttemptView.vue")
       },
     {
       path: "/learn/final",
       name: "final-review",
-      component: FinalReviewWorkspace
+      component: () => import("./components/FinalReviewWorkspace.vue")
     },
     {
       path: "/learn/408",
       name: "exam-408",
-      component: Exam408Workspace
+      component: () => import("./components/Exam408Workspace.vue")
     },
     {
       path: "/learn/408/practice",
       name: "exam-408-training",
-      component: Exam408TrainingWorkspace
+      component: () => import("./components/Exam408TrainingWorkspace.vue")
     },
       {
         path: "/learn/408/memory-sample",
@@ -130,17 +119,17 @@ export function createAppRouter(
       {
         path: "/learn/stages/:stageId",
         name: "stage-roadmap",
-        component: BeginnerRoadmap
+        component: () => import("./components/BeginnerRoadmap.vue")
       },
       {
         path: "/learn/points/:pointId",
         name: "knowledge-point",
-        component: KnowledgePointView
+        component: () => import("./components/KnowledgePointView.vue")
       },
       {
         path: "/learn/practice/:stageId",
         name: "practice",
-        component: PracticeWorkspace
+        component: () => import("./components/PracticeWorkspace.vue")
       },
       { path: "/:pathMatch(.*)*", name: "not-found", component: LearningNotFound }
     ]

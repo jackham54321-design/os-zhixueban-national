@@ -100,13 +100,14 @@ from os_agent_system.modules.qa.course_agent_retrieval import (
     text_sha256,
     verify_prepared_selection,
 )
+from os_agent_system.modules.qa.study_tools import StudyProblem, solve_study_problem
 
 STATE = "global_agent_state"
 CONVERSATION = "global_agent_conversation"
 TURN = "global_agent_turn"
 MEMORY = "global_agent_memory"
 MEMORY_JOB = "global_agent_memory_job"
-PROMPT_VERSION = "global-agent-v2.6-context-provenance"
+PROMPT_VERSION = "global-agent-v2.8-editable-study-problems"
 MEMORY_PROMPT_VERSION = "global-agent-memory-v1"
 # Written by the designated course editor for an unresolved short follow-up.
 FOLLOWUP_CLARIFICATION = "能说说你指的那一步涉及什么，或提几个关键词吗？"
@@ -149,6 +150,8 @@ def _history_for_retrieval_allowed(request: AgentAsk) -> bool:
     page = request.page
     return (
         bool(request.conversation_id)
+        and request.tool_problem is None
+        and not request.prepare_problem
         and page.school_question_id is None
         and page.exam_question_id is None
         and not request.use_my_answer
@@ -170,6 +173,8 @@ def _clarification_keyword_allowed(request: AgentAsk) -> bool:
     page = request.page
     return (
         bool(request.conversation_id)
+        and request.tool_problem is None
+        and not request.prepare_problem
         and page.school_question_id is None
         and page.exam_question_id is None
         and not request.use_my_answer
@@ -450,6 +455,18 @@ class CourseAgentService:
             raise CourseAgentError("global_qa_item_not_found", 404)
         return row
 
+    def solve_problem(
+        self, actor: Principal, page: AgentPage, problem: StudyProblem
+    ) -> dict[str, Any]:
+        """Authenticated read-only preview; never calls a model or records a score."""
+        with self.sessions.begin() as session:
+            authority = require_agent_authority(session, actor, self.settings, page)
+            state = self._state(session, actor, authority)
+            self._context_guard(state, actor)
+            if self._assessment_limited(session, actor, authority, page):
+                raise CourseAgentError("global_qa_assessment_hints_only", 403)
+            return solve_study_problem(problem)
+
     def policy(self, actor: Principal, page: AgentPage) -> dict[str, Any]:
         with self.sessions.begin() as session:
             authority = require_agent_authority(session, actor, self.settings, page)
@@ -502,6 +519,10 @@ class CourseAgentService:
             })
             return {
                 "enabled": True,
+                "tools_available": not (
+                    page.formal_assessment
+                    or (authority.version.id, authority.binding_id) in active_scopes
+                ),
                 "consented": bool(
                     data.get("consent") and data.get("notice_sha256") == NOTICE_SHA256
                 ),
@@ -786,7 +807,12 @@ class CourseAgentService:
         lease: AgentLease,
     ) -> None:
         limited = self._assessment_limited(session, actor, authority, request.page)
-        if limited and (request.explanation == "full" or request.use_my_answer):
+        if limited and (
+            request.explanation == "full"
+            or request.use_my_answer
+            or request.tool_problem is not None
+            or request.prepare_problem
+        ):
             raise CourseAgentError("global_qa_assessment_hints_only", 403)
         if (
             self._assessment_marker(session, actor, authority, request.page)
@@ -889,7 +915,12 @@ class CourseAgentService:
             state = self._state(session, actor, authority)
             exclusions = self._context_guard(state, actor)
             limited = self._assessment_limited(session, actor, authority, request.page)
-            if limited and (request.explanation == "full" or request.use_my_answer):
+            if limited and (
+                request.explanation == "full"
+                or request.use_my_answer
+                or request.tool_problem is not None
+                or request.prepare_problem
+            ):
                 raise CourseAgentError("global_qa_assessment_hints_only", 403)
             documents, scope, current, limit, candidates = self._retrieval_inputs(
                 session, authority, request
@@ -1487,7 +1518,12 @@ class CourseAgentService:
             state = self._state(session, actor, authority)
             exclusions = self._context_guard(state, actor)
             limited = self._assessment_limited(session, actor, authority, request.page)
-            if limited and (request.explanation == "full" or request.use_my_answer):
+            if limited and (
+                request.explanation == "full"
+                or request.use_my_answer
+                or request.tool_problem is not None
+                or request.prepare_problem
+            ):
                 raise CourseAgentError("global_qa_assessment_hints_only", 403)
             if replay_only:
                 completed = session.scalar(
@@ -1599,7 +1635,13 @@ class CourseAgentService:
                 or conversation.processing_status == "forgotten"
             ):
                 raise CourseAgentError("global_qa_item_not_found", 404)
-            fingerprint = self._digest(request.model_dump())
+            request_data = request.model_dump()
+            # Preserve keys issued before the optional tool field existed.
+            if request.tool_problem is None:
+                request_data.pop("tool_problem", None)
+            if not request.prepare_problem:
+                request_data.pop("prepare_problem", None)
+            fingerprint = self._digest(request_data)
             turn = session.scalar(
                 select(AiInteraction)
                 .where(
@@ -1992,6 +2034,12 @@ class CourseAgentService:
                     "binding_id": authority.binding_id,
                     "memory_status": "not_requested",
                 }
+                if request.tool_problem is not None:
+                    response["tool_result"] = solve_study_problem(request.tool_problem)
+                if request.prepare_problem and candidate.problem_suggestion is not None:
+                    response["problem_suggestion"] = candidate.problem_suggestion.model_dump(
+                        mode="json"
+                    )
                 turn.structured_output = {
                     **_data(turn),
                     "response": response,
@@ -2012,7 +2060,12 @@ class CourseAgentService:
                 turn.provider, turn.model_name = generated.provider, generated.model_name
                 turn.provider_request_ids = [generated.request_id] if generated.request_id else []
             # This separate, economical call never receives assistant text or shared answers.
-            if not request.use_my_answer and not lease.assessment_limited:
+            if (
+                not request.use_my_answer
+                and request.tool_problem is None
+                and not request.prepare_problem
+                and not lease.assessment_limited
+            ):
                 try:
                     memory_result = self.summarize_memory(actor, request.page, lease.turn_id)
                 except Exception:

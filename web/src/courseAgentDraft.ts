@@ -1,10 +1,12 @@
 import type { AgentAskPayload } from "./courseAgentApi";
 import type { AgentPage } from "./courseAgentContext";
+import type { StudyProblem } from "./studyTools";
 
 export interface AgentDraft {
   text: string; conversationId: string | null;
   pending?: { id: string; payload: AgentAskPayload };
   receipt?: { id: string; page: AgentPage };
+  toolProblem?: StudyProblem;
 }
 const prefix = "os-course-agent-draft-v1:";
 const key = (owner: string, course: string) => prefix + encodeURIComponent(owner) + ":" + encodeURIComponent(course);
@@ -18,7 +20,9 @@ export function readAgentDraft(owner: string, course: string): AgentDraft {
       ? raw.pending : undefined;
     const receipt = raw.receipt && /^gqa:[a-f0-9-]{36}$/.test(raw.receipt.id)
       && raw.receipt.page?.course_id === course ? raw.receipt : undefined;
-    return { text: raw.text, conversationId: typeof raw.conversationId === "string" ? raw.conversationId : null, pending, receipt };
+    const toolProblem = raw.toolProblem && ["paging", "banker", "replacement"].includes(raw.toolProblem.kind)
+      && JSON.stringify(raw.toolProblem).length <= 12000 ? raw.toolProblem : undefined;
+    return { text: raw.text, conversationId: typeof raw.conversationId === "string" ? raw.conversationId : null, pending, receipt, toolProblem };
   } catch { return { text: "", conversationId: null }; }
 }
 export function writeAgentDraft(owner: string, course: string, draft: AgentDraft): boolean {

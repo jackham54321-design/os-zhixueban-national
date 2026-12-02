@@ -1,9 +1,11 @@
 import { courseAgentRequest } from "./api";
 import type { AgentPage } from "./courseAgentContext";
+import type { StudyProblem, StudyToolResult } from "./studyTools";
 
 export interface AgentPolicy {
   enabled: boolean; consented: boolean; notice: string; notice_version: string; notice_sha256: string;
   content_version_id: string; binding_id: string; version_label: string; visibility_revision: string;
+  tools_available?: boolean;
 }
 export interface AgentReply {
   conversation_id: string; turn_id: string;
@@ -12,10 +14,14 @@ export interface AgentReply {
   resources: { id: string; title: string; url: string; kind: string }[];
   suggestions: string[]; path_type: AgentPage["path_type"]; content_version_id: string; binding_id: string;
   memory_status: string;
+  tool_result?: StudyToolResult;
+  problem_suggestion?: StudyProblem;
 }
 export interface AgentAskPayload {
   page: AgentPage; conversation_id?: string | null; message: string; explanation: "hint" | "full";
   use_my_answer: boolean; shared_answer?: string | null; history_attempt_ids: string[];
+  tool_problem?: StudyProblem;
+  prepare_problem?: boolean;
 }
 export interface AgentTurn { id: string; question: string; status: string; response?: AgentReply | null; excluded_from_memory?: boolean }
 export interface AgentMemory { id: string; kind: string; text: string; manual: boolean; created_at: string }
@@ -30,6 +36,8 @@ export const agentConsent = (token: string, page: AgentPage, notice_sha256: stri
   courseAgentRequest<{ consented: boolean }>(token, "consent", { page, notice_sha256, granted });
 export const agentAsk = (token: string, payload: AgentAskPayload, requestId: string, signal?: AbortSignal) =>
   courseAgentRequest<AgentReply>(token, "ask", payload, { requestId, signal });
+export const agentSolveProblem = (token: string, page: AgentPage, problem: StudyProblem, signal?: AbortSignal) =>
+  courseAgentRequest<StudyToolResult>(token, "tools/solve", { page, problem }, { signal });
 export const agentRequestStatus = (token: string, page: AgentPage, id: string) =>
   courseAgentRequest<{ status: string; conversation_id?: string; turn?: AgentTurn }>(token, `requests/${encodeURIComponent(id.replace(/^gqa:/, ''))}/read`, { page });
 export const agentConversations = (token: string, page: AgentPage, offset = 0) =>
