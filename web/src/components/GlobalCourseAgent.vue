@@ -538,7 +538,6 @@ onBeforeUnmount(() => {
             <p class="agent-question">{{ turn.question }}</p>
             <template v-if="turn.response">
               <StudyToolTrace v-if="turn.response.tool_result" :result="turn.response.tool_result" />
-              <section v-if="turn.response.problem_suggestion" class="agent-prepared-problem"><h4>{{ studyToolNames[turn.response.problem_suggestion.kind] }} · {{ studyCopy.prepared_title }}</h4><p>{{ studyCopy.prepared_help }}</p><button data-action="check-study-problem" type="button" :disabled="busy || suspended || assessmentRequestPending || policy.tools_available === false" @click="checkSuggestedProblem(turn.response!.problem_suggestion!)">{{ studyCopy.prepared_title }} →</button></section>
               <div v-for="(part,index) in turn.response.paragraphs" :key="index" class="agent-paragraph">
                 <span class="agent-tag">{{ part.kind === 'course' ? '课程资料解读' : part.kind === 'supplement' ? '通用补充 / 自行推导' : '需要确认' }}</span>
                 <QaAnswerText :text="part.text" tables/>
@@ -548,6 +547,7 @@ onBeforeUnmount(() => {
                     :aria-controls="citationTarget(turn.id, citation.id)" @click="revealCitation(turn.id, citation.id)">[{{ citation.number }}]</button>
                 </div>
               </div>
+              <section v-if="turn.response.problem_suggestion" class="agent-prepared-problem"><h4>{{ studyToolNames[turn.response.problem_suggestion.kind] }} · {{ studyCopy.prepared_title }}</h4><p>{{ studyCopy.prepared_help }}</p><button data-action="check-study-problem" type="button" :disabled="busy || suspended || assessmentRequestPending || policy.tools_available === false" @click="checkSuggestedProblem(turn.response!.problem_suggestion!)">{{ studyCopy.prepared_title }} →</button></section>
               <div v-if="turn.response.citations.length" class="agent-sources">
                 <p>参考课程资料 · {{ turn.response.citations.length }} 条</p>
                 <p>可对照原文核查讲解；引用关联不代表逐句正确性已验证。</p>

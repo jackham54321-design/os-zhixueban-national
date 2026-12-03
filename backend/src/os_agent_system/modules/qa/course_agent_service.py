@@ -72,6 +72,7 @@ from os_agent_system.modules.qa.course_agent_contract import (
     MemoryCandidate,
     answer_purpose,
     prepare_agent_answer,
+    prepare_optional_problem_answer,
 )
 from os_agent_system.modules.qa.course_agent_graph import (
     KnowledgeGraph,
@@ -93,7 +94,11 @@ from os_agent_system.modules.qa.course_agent_notice import (
     NOTICE_TEXT,
     NOTICE_VERSION,
 )
-from os_agent_system.modules.qa.course_agent_prompt import build_agent_prompt, build_memory_prompt
+from os_agent_system.modules.qa.course_agent_prompt import (
+    answer_conditions_enabled,
+    build_agent_prompt,
+    build_memory_prompt,
+)
 from os_agent_system.modules.qa.course_agent_retrieval import (
     PreparedSelection,
     RetrievalDocument,
@@ -107,7 +112,7 @@ CONVERSATION = "global_agent_conversation"
 TURN = "global_agent_turn"
 MEMORY = "global_agent_memory"
 MEMORY_JOB = "global_agent_memory_job"
-PROMPT_VERSION = "global-agent-v2.8-editable-study-problems"
+PROMPT_VERSION = "global-agent-v2.9-one-answer-conditions"
 MEMORY_PROMPT_VERSION = "global-agent-memory-v1"
 # Written by the designated course editor for an unresolved short follow-up.
 FOLLOWUP_CLARIFICATION = "能说说你指的那一步涉及什么，或提几个关键词吗？"
@@ -1923,7 +1928,13 @@ class CourseAgentService:
                 dispatch.release()
             if not dispatch.started:
                 raise CourseAgentError("global_qa_temporarily_unavailable", 503)
-            candidate, presentation_repairs = prepare_agent_answer(
+            conditions_enabled = answer_conditions_enabled(
+                request, assessment_limited=lease.assessment_limited
+            )
+            prepare = (
+                prepare_optional_problem_answer if conditions_enabled else prepare_agent_answer
+            )
+            candidate, presentation_repairs = prepare(
                 generated.text, lease.context.evidence, lease.context.resources
             )
             if (
@@ -2034,7 +2045,10 @@ class CourseAgentService:
                 }
                 if request.tool_problem is not None:
                     response["tool_result"] = solve_study_problem(request.tool_problem)
-                if request.prepare_problem and candidate.problem_suggestion is not None:
+                if (
+                    (request.prepare_problem or conditions_enabled)
+                    and candidate.problem_suggestion is not None
+                ):
                     response["problem_suggestion"] = candidate.problem_suggestion.model_dump(
                         mode="json"
                     )

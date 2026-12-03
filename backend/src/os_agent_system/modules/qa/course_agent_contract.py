@@ -4,7 +4,7 @@ import json
 import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from os_agent_system.modules.qa.study_tools import StudyProblem
 
@@ -213,3 +213,28 @@ def prepare_agent_answer(
             raise original
         candidate = validate_agent_answer(json.dumps(data, ensure_ascii=False), evidence, resources)
         return candidate, tuple(repairs)
+
+
+def prepare_optional_problem_answer(
+    text: str,
+    evidence: list[AgentEvidence],
+    resources: list[AgentResource],
+) -> tuple[AgentCandidate, tuple[str, ...]]:
+    """Keep a malformed optional problem from discarding a valid direct answer."""
+    try:
+        data = json.loads(text, object_pairs_hook=_unique_json_fields)
+    except RecursionError as error:
+        raise ValueError("answer_nested_too_deep") from error
+    if not isinstance(data, dict):
+        raise ValueError("answer_not_object")
+    repairs = ()
+    if data.get("problem_suggestion") is not None:
+        try:
+            TypeAdapter(StudyProblem).validate_python(data["problem_suggestion"])
+        except ValueError:
+            data.pop("problem_suggestion")
+            repairs = ("invalid_optional_problem_omitted",)
+    candidate, existing_repairs = prepare_agent_answer(
+        json.dumps(data, ensure_ascii=False), evidence, resources
+    )
+    return candidate, (*repairs, *existing_repairs)
