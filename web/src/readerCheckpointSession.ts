@@ -5,6 +5,7 @@ export interface ReaderCheckpointResponse {
   hintsUsed?: number;
   explanationViewed?: boolean;
   clientEventId?: string;
+  updatedAt?: number;
 }
 
 const prefix = "os-agent-reader-formative-v1:";
@@ -40,6 +41,7 @@ export function readReaderCheckpoint(scope: string, sourceId: string, fingerprin
     return { selected: response.selected, reflection: response.reflection, submitted: response.submitted,
       ...(typeof response.hintsUsed === "number" ? { hintsUsed: Math.max(0, Math.min(20, response.hintsUsed)) } : {}),
       ...(typeof response.explanationViewed === "boolean" ? { explanationViewed: response.explanationViewed } : {}),
+      ...(typeof response.updatedAt === "number" && Number.isFinite(response.updatedAt) ? { updatedAt: response.updatedAt } : {}),
       ...(typeof response.clientEventId === "string" && /^checkpoint:[0-9a-f-]{36}$/.test(response.clientEventId) ? { clientEventId: response.clientEventId } : {}) };
   } catch { return undefined; }
 }

@@ -1261,6 +1261,21 @@ def _formative_checkpoint_findings(
             continue
         if payload.get("assessment_mode") != "formative_not_graded":
             continue
+        if payload.get("response_format") == "numeric_fields":
+            from os_agent_system.modules.content.checkpoint_contract import (
+                numeric_checkpoint_definition,
+            )
+
+            try:
+                numeric_checkpoint_definition(payload)
+            except ValueError:
+                findings.append(Finding(
+                    "error", "formative_checkpoint_numeric_invalid",
+                    "数值练习必须有完整题干、有限且不重复的字段及逐项可核对的整数答案",
+                    "教学内容块", int(record["_row"]),
+                    {"block_id": record.get("内容块ID")},
+                ))
+            continue
         options = payload.get("options")
         if options in (None, [], {}):
             continue

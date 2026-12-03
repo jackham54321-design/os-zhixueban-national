@@ -197,6 +197,21 @@ export interface CheckpointResult {
   hints_used: number;
   explanation_viewed: boolean;
   submitted_at: string;
+  incorrect_fields?: string[];
+  question_fingerprint?: string | null;
+}
+export interface NumericCheckpointField {
+  id: string;
+  label: string;
+  kind: "integer" | "integer_list";
+  length: number;
+  unit: "" | "B";
+  placeholder: string;
+  error_feedback: string;
+}
+export interface CheckpointHistoryItem {
+  content_version_id: string;
+  result: CheckpointResult;
 }
 export interface CheckpointProgress {
   attempts: CheckpointResult[];
@@ -204,6 +219,10 @@ export interface CheckpointProgress {
   independent_transfer_count: number;
   delayed_review_count: number;
   review_available_at: string | null;
+  history?: CheckpointHistoryItem[];
+  history_total?: number;
+  history_incomplete?: boolean;
+  seen_question_fingerprints?: string[];
 }
 export function submitCheckpoint(accessToken: string, payload: CheckpointAttempt): Promise<CheckpointResult> {
   return requestJson("/api/v1/learning/checkpoint-attempts", { method: "POST", body: JSON.stringify(payload) }, accessToken);

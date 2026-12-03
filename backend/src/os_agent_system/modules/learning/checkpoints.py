@@ -7,12 +7,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import and_, case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
+from os_agent_system.modules.content.checkpoint_contract import numeric_checkpoint_definition
 from os_agent_system.modules.content.models import TeachingContentBlock
 from os_agent_system.modules.learning.models import LearningEvent
 
@@ -48,6 +49,13 @@ class CheckpointAttemptRead(BaseModel):
     hints_used: int
     explanation_viewed: bool
     submitted_at: datetime
+    incorrect_fields: list[str] = Field(default_factory=list)
+    question_fingerprint: str | None = None
+
+
+class CheckpointHistoryItem(BaseModel):
+    content_version_id: str
+    result: CheckpointAttemptRead
 
 
 class CheckpointProgressRead(BaseModel):
@@ -56,6 +64,10 @@ class CheckpointProgressRead(BaseModel):
     independent_transfer_count: int
     delayed_review_count: int
     review_available_at: datetime | None
+    history: list[CheckpointHistoryItem] = Field(default_factory=list)
+    history_total: int = 0
+    history_incomplete: bool = False
+    seen_question_fingerprints: list[str] = Field(default_factory=list)
 
 
 def _utc(value: datetime) -> datetime:
@@ -221,6 +233,36 @@ def read_checkpoint_progress(
         .order_by(LearningEvent.occurred_at, LearningEvent.id)
     )
     attempts = [CheckpointAttemptRead.model_validate(event.payload["result"]) for event in events]
+    # The caller has authorized the current lesson. Read only this student's
+    # own non-graded responses for the same course, path and point, including
+    # retired lesson versions; never return old course content or other users.
+    history_scope = select(LearningEvent).where(
+        LearningEvent.user_id == user_id,
+        LearningEvent.event_type == "checkpoint_attempted",
+        LearningEvent.payload["course_id"].as_string() == context.course_id,
+        LearningEvent.payload["knowledge_point_source_id"].as_string()
+        == context.knowledge_point_source_id,
+        LearningEvent.payload["path_type"].as_string() == context.path_type,
+    )
+    history_total = db.scalar(history_scope.with_only_columns(func.count())) or 0
+    fingerprint = LearningEvent.payload["numeric_question_fingerprint"].as_string()
+    seen_fingerprints = list(db.scalars(
+        history_scope.with_only_columns(fingerprint).where(fingerprint.is_not(None)).distinct()
+    ))
+    history = []
+    history_incomplete = False
+    for event in db.scalars(history_scope.order_by(
+        LearningEvent.occurred_at.desc(), LearningEvent.id.desc()
+    ).limit(20)):
+        try:
+            history.append(CheckpointHistoryItem(
+                content_version_id=event.payload["content_version_id"],
+                result=CheckpointAttemptRead.model_validate(event.payload["result"]),
+            ))
+        except (KeyError, TypeError, ValidationError):
+            # Keep the source event; an incompatible old record must not stop
+            # current learning or be silently presented as fully recovered.
+            history_incomplete = True
     return CheckpointProgressRead(
         attempts=attempts,
         completed_count=len(facts),
@@ -229,6 +271,10 @@ def read_checkpoint_progress(
         review_available_at=min(fact.first_at for fact in facts) + timedelta(hours=24)
         if facts
         else None,
+        history=history,
+        history_total=history_total,
+        history_incomplete=history_incomplete,
+        seen_question_fingerprints=seen_fingerprints,
     )
 
 
@@ -256,7 +302,10 @@ def submit_checkpoint(
     data = block.payload if isinstance(block.payload, dict) else {}
     if data.get("kind") != "checkpoint" or data.get("assessment_mode") != "formative_not_graded":
         raise HTTPException(409, detail={"code": "checkpoint_not_interactive"})
+    numeric = data.get("response_format") == "numeric_fields"
     options = data.get("options", [])
+    if numeric and options is None:
+        options = []
     if not isinstance(options, dict | list) or not all(isinstance(key, str) for key in options):
         raise HTTPException(409, detail={"code": "checkpoint_answer_unverified"})
     keys = (
@@ -266,7 +315,24 @@ def submit_checkpoint(
     )
     answer_key = data.get("answer_key")
     correct: bool | None = None
-    if keys:
+    incorrect_fields: list[str] = []
+    question_fingerprint: str | None = None
+    if numeric:
+        try:
+            definition = numeric_checkpoint_definition(data)
+        except ValueError as error:
+            raise HTTPException(409, detail={"code": "checkpoint_answer_unverified"}) from error
+        try:
+            if payload.selected:
+                raise ValueError("unexpected_option")
+            values = definition.parse_response(payload.reflection)
+        except ValueError as error:
+            raise HTTPException(422, detail={"code": "checkpoint_response_required"}) from error
+        incorrect_fields = [field.id for field in definition.fields
+                            if values[field.id] != definition.answer_values[field.id]]
+        question_fingerprint = definition.fingerprint()
+        correct = not incorrect_fields
+    elif keys:
         if payload.selected not in keys:
             raise HTTPException(422, detail={"code": "checkpoint_option_invalid"})
         if answer_key not in keys:
@@ -287,8 +353,20 @@ def submit_checkpoint(
         )
         .limit(1)
     )
+    if numeric:
+        previous_block = db.scalar(select(LearningEvent.id).where(
+            LearningEvent.user_id == user_id,
+            LearningEvent.event_type == "checkpoint_attempted",
+            LearningEvent.payload["course_id"].as_string() == payload.course_id,
+            LearningEvent.payload["knowledge_point_source_id"].as_string()
+            == payload.knowledge_point_source_id,
+            LearningEvent.payload["path_type"].as_string() == payload.path_type,
+            LearningEvent.payload["numeric_question_fingerprint"].as_string()
+            == question_fingerprint,
+        ).limit(1))
     now = datetime.now(UTC)
-    role = str(data.get("practice_role", "reflection" if not keys else "concept"))
+    default_role = "transfer" if numeric else "reflection" if not keys else "concept"
+    role = str(data.get("practice_role", default_role))
     if role == "delayed_review" and (
         first_at is None or now - _utc(first_at) < timedelta(hours=24)
     ):
@@ -308,6 +386,7 @@ def submit_checkpoint(
         payload={
             **payload.model_dump(mode="json", exclude={"selected", "reflection"}),
             "request": snapshot,
+            **({"numeric_question_fingerprint": question_fingerprint} if numeric else {}),
         },
     )
     try:
@@ -326,6 +405,8 @@ def submit_checkpoint(
                 hints_used=payload.hints_used,
                 explanation_viewed=payload.explanation_viewed,
                 submitted_at=now,
+                incorrect_fields=incorrect_fields,
+                question_fingerprint=question_fingerprint,
             )
             event.payload = {**event.payload, "result": result.model_dump(mode="json")}
             db.flush()
