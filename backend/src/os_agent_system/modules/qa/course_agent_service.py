@@ -458,11 +458,9 @@ class CourseAgentService:
     def solve_problem(
         self, actor: Principal, page: AgentPage, problem: StudyProblem
     ) -> dict[str, Any]:
-        """Authenticated read-only preview; never calls a model or records a score."""
+        """Stateless course tool; no personal AI context, model call or score write."""
         with self.sessions.begin() as session:
             authority = require_agent_authority(session, actor, self.settings, page)
-            state = self._state(session, actor, authority)
-            self._context_guard(state, actor)
             if self._assessment_limited(session, actor, authority, page):
                 raise CourseAgentError("global_qa_assessment_hints_only", 403)
             return solve_study_problem(problem)

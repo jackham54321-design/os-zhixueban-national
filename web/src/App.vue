@@ -664,7 +664,7 @@ watch(() => route?.fullPath, async (_path, previous) => {
   </PilotAccessGate>
   </div>
   <PageSupplement ref="supplement" :page="pageKey" :entries="helpEntries" />
-  <GlobalCourseAgent v-if="agentEnabled && sessionValidated && !publicLearning && (isTeacher || (isStudent && pilotStatus?.current_consent_granted)) && (!pilotStatus?.roster_required || pilotStatus?.roster_bound)"
+  <GlobalCourseAgent v-if="agentEnabled && sessionValidated && !publicLearning && (isTeacher || (isStudent && (pilotStatus?.learning_access_allowed ?? pilotStatus?.current_consent_granted))) && (!pilotStatus?.roster_required || pilotStatus?.roster_bound)"
     :key="`agent:${sessionUserId}`" :access-token="pilotToken" :user-id="sessionUserId"
     :context="agentContext" :suspended="sessionExpired || !!sessionRestoreError"
     @dock="agentDocked = $event" />

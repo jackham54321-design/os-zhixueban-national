@@ -46,6 +46,10 @@ from os_agent_system.modules.learning.navigation import (
     NavigationLookupError,
     load_knowledge_point_navigation,
 )
+from os_agent_system.modules.pilot.learning_access import (
+    WithdrawalCheckUnavailable,
+    account_has_withdrawn,
+)
 from os_agent_system.modules.pilot.models import (
     DataDeletionRequest,
     PilotConsentEvent,
@@ -825,6 +829,7 @@ class QaService:
                 course_id=course_id,
                 content_version_id=content_version_id,
                 path_type=path_type,
+                history_only=True,
             )
             point = aliased(KnowledgePoint)
             query = (
@@ -915,6 +920,7 @@ class QaService:
                 session, user_id=user_id, access_token_id=access_token_id,
                 course_id=course_id, content_version_id=content_version_id,
                 path_type=path_type,
+                history_only=True,
             )
             interaction = session.scalar(select(AiInteraction).where(
                 AiInteraction.id == interaction_id,
@@ -947,6 +953,7 @@ class QaService:
                 course_id=course_id,
                 content_version_id=content_version_id,
                 path_type=path_type,
+                history_only=True,
             )
             self._require_generation_authority(
                 session,
@@ -996,6 +1003,7 @@ class QaService:
         course_id: str,
         content_version_id: str,
         path_type: str,
+        history_only: bool = False,
     ) -> None:
         if not IdentityDatabaseApi(session).lock_and_validate_token_subject(
             access_token_id=access_token_id,
@@ -1012,23 +1020,28 @@ class QaService:
         )
         if open_deletion is not None:
             raise QaServiceError("pilot_consent_withdrawn")
-        consent = session.scalar(
-            select(PilotConsentEvent)
-            .where(
-                PilotConsentEvent.user_id == user_id,
-                PilotConsentEvent.consent_version
-                == self._settings.pilot_consent_version,
-                PilotConsentEvent.policy_sha256
-                == self._settings.pilot_consent_policy_sha256,
+        if self._settings.learning_notice_only:
+            # Viewing/removing one's saved answers needs no fabricated grant.
+            # This does not enable new model requests or change their write gates.
+            try:
+                withdrawn = account_has_withdrawn(session, self._settings, user_id)
+            except WithdrawalCheckUnavailable as error:
+                raise QaServiceError("withdrawal_check_unavailable") from error
+            if withdrawn:
+                raise QaServiceError("pilot_consent_withdrawn")
+        if not self._settings.learning_notice_only or not history_only:
+            consent = session.scalar(
+                select(PilotConsentEvent)
+                .where(
+                    PilotConsentEvent.user_id == user_id,
+                    PilotConsentEvent.consent_version == self._settings.pilot_consent_version,
+                    PilotConsentEvent.policy_sha256 == self._settings.pilot_consent_policy_sha256,
+                )
+                .order_by(PilotConsentEvent.occurred_at.desc(), PilotConsentEvent.id.desc())
+                .limit(1)
             )
-            .order_by(
-                PilotConsentEvent.occurred_at.desc(),
-                PilotConsentEvent.id.desc(),
-            )
-            .limit(1)
-        )
-        if consent is None or consent.decision != "granted":
-            raise QaServiceError("pilot_consent_required")
+            if consent is None or consent.decision != "granted":
+                raise QaServiceError("pilot_consent_required")
         course = session.get(Course, course_id)
         if course is None or course.status != "active":
             raise QaServiceError("course_not_found")
@@ -1146,6 +1159,7 @@ class QaService:
             course_id=course_id,
             content_version_id=content_version_id,
             path_type=path_type,
+            history_only=False,
         )
         self._require_generation_authority(
             session,

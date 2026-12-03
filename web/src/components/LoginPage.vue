@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ApiError, loadAccountSession, loginAccount } from "../api";
+import { loginAccount } from "../api";
 import { authenticationErrorMessage } from "../authErrors";
 import CourseCharacter from "./CourseCharacter.vue";
 
@@ -24,7 +24,6 @@ const emit = defineEmits<{
 
 const email = ref("");
 const password = ref("");
-const reviewAccessCode = ref("");
 const submitting = ref(false);
 const error = ref<string | null>(null);
 
@@ -54,34 +53,6 @@ async function submit(): Promise<void> {
   }
 }
 
-async function submitReviewAccess(): Promise<void> {
-  if (submitting.value || props.loading) return;
-  const token = reviewAccessCode.value.trim();
-  if (!token) {
-    error.value = "请输入审核访问码";
-    return;
-  }
-  submitting.value = true;
-  error.value = null;
-  try {
-    const session = await loadAccountSession(token);
-    emit("authenticated", token, {
-      user_id: session.user_id,
-      email: session.email ?? "",
-      access_token: token,
-      expires_at: "",
-      roles: session.roles
-    });
-    reviewAccessCode.value = "";
-  } catch (caught) {
-    error.value =
-      caught instanceof ApiError && caught.code === "invalid_access_token"
-        ? "审核访问码无效或已过期，请向项目负责人领取新的门禁卡。"
-        : "暂时无法验证审核访问码，请稍后再试。";
-  } finally {
-    submitting.value = false;
-  }
-}
 </script>
 
 <template>
@@ -152,34 +123,6 @@ async function submitReviewAccess(): Promise<void> {
         </form>
        </div>
 
-        <details class="review-access-panel">
-          <summary>使用专用审核访问码</summary>
-          <p class="access-help">
-            仅供已收到专用访问码的内容审核者使用。老师日常请使用上方邮箱登录，权限由管理员开通。
-          </p>
-          <label for="review-access-code">审核访问码</label>
-          <input
-            id="review-access-code"
-            v-model="reviewAccessCode"
-            data-review-access-code
-            type="password"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="osa_…"
-            :disabled="submitting"
-            @input="error = null"
-            @keydown.enter.prevent="submitReviewAccess"
-          />
-          <button
-            data-review-access-submit
-            class="secondary-action"
-            type="button"
-            :disabled="submitting || props.loading"
-            @click="submitReviewAccess"
-          >
-            {{ submitting ? "正在核验…" : "进入审核版" }}
-          </button>
-        </details>
       </div>
     </section>
     <details v-if="!sharedHelp" class="learning-context-details"><summary>登录说明</summary><p>{{ loginHelp }}</p></details>
@@ -215,12 +158,6 @@ async function submitReviewAccess(): Promise<void> {
 .system-fusion .login-page .access-switch button { padding-inline: 5px; font-weight: 700; }
 .system-fusion .login-page .pw-link { justify-self: start; }
 .system-fusion .login-page :is(.pw-link, .access-switch button):hover { text-decoration: underline; text-underline-offset: 4px; }
-.system-fusion .login-page .review-access-panel { width: 100%; margin: 16px 0 0; padding: 0 6px; border: 0; background: transparent; font-size: 13px; }
-.system-fusion .login-page .review-access-panel > summary { min-height: 44px; padding: 12px 0; color: var(--muted); font-size: 13px; font-weight: 400; cursor: pointer; }
-.system-fusion .login-page .review-access-panel[open] { padding: 0 16px 16px; border: 1px solid var(--line); border-radius: 13px; background: var(--lavender-soft); }
-.system-fusion .login-page .review-access-panel .access-help { font-size: 13px; color: var(--muted); }
-.system-fusion .login-page .review-access-panel input { min-width: 0; box-sizing: border-box; color: var(--ink); border-color: var(--control-line); }
-.system-fusion .login-page .review-access-panel :is(input, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .system-fusion .login-page.is-recovery .access-shell { display: block; width: 100%; padding: 0; margin: 0; }
 .system-fusion .login-page.is-recovery .access-panel { padding: 0; border: 0; box-shadow: none; background: transparent; }
 @media (max-width: 1000px) and (min-width: 761px) {
@@ -242,6 +179,5 @@ async function submitReviewAccess(): Promise<void> {
   .login-scene .login-memory, .login-scene .login-process, .login-sticker { display: none; }
   .system-fusion .login-page .access-panel { padding: 25px 22px; border-radius: 20px; }
   .login-welcome { margin-bottom: 12px; }
-  .system-fusion .login-page .review-access-panel { margin-top: 14px; }
 }
 </style>

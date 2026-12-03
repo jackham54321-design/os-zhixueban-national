@@ -30,6 +30,10 @@ from os_agent_system.modules.learning.school_final_bank import (
     load_legacy_source_corrections,
     load_school_final_bank,
 )
+from os_agent_system.modules.pilot.learning_access import (
+    WithdrawalCheckUnavailable,
+    account_has_withdrawn,
+)
 from os_agent_system.modules.pilot.models import DataDeletionRequest, PilotConsentEvent
 from os_agent_system.modules.qa.course_agent_contract import AgentPage
 from os_agent_system.modules.qa.record_course_retrieval import list_approved_stage_source_ids
@@ -107,6 +111,16 @@ def require_actor(
             .limit(1)
         ):
             raise CourseAgentError("active_enrollment_required", 403)
+        if settings.learning_notice_only:
+            # Use the same admission rule as the normal learning pages. This
+            # does not create consent or bypass the assistant's own notice/state.
+            try:
+                withdrawn = account_has_withdrawn(session, settings, principal.user_id)
+            except WithdrawalCheckUnavailable as error:
+                raise CourseAgentError("withdrawal_check_unavailable", 503) from error
+            if withdrawn:
+                raise CourseAgentError("pilot_consent_withdrawn", 403)
+            return course, teacher
         consent = session.scalar(
             select(PilotConsentEvent)
             .where(

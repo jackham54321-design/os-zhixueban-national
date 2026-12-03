@@ -5,6 +5,7 @@ import { ApiError } from "../api";
 import { ASSESSMENT_INTENT_EVENT, assessmentRoute, pendingAssessments, type AssessmentIntent } from "../assessmentIntent";
 import recoveryCopy from "../data/assessmentRecoveryCopy.json";
 import studyCopy from "../data/studyToolCopy.json";
+import studentCopy from "../data/studentAssistantCopy.json";
 import {
   agentAnswerHistory, agentAsk, agentConsent, agentConversation, agentConversations,
   agentCourses, agentEditMemory, agentForgetConversation, agentForgetMemory, agentMemories, agentPolicy, agentRequestStatus,
@@ -147,11 +148,15 @@ async function initialize(): Promise<void> {
     if (!/^[0-9a-f]{64}$/.test(result.visibility_revision ?? "")) throw new Error("missing_visibility_revision");
     policy.value = result; available.value = result.enabled;
     if ((lastToolRevision && lastToolRevision !== result.visibility_revision)
-        || !result.consented || result.tools_available === false) toolPanelGeneration.value++;
+        || result.tools_available === false) toolPanelGeneration.value++;
     lastToolRevision = result.visibility_revision;
-    if (view.value === 'tools' && (!result.consented || result.tools_available === false)) view.value = 'chat';
+    if (view.value === 'tools' && result.tools_available === false) view.value = 'chat';
     if (pending.value) error.value = '上次提问尚未完成，草稿已保留。可以重试原问题或读取上次进度。';
     if (open.value && result.consented && conversationId.value) await restoreConversation(conversationId.value);
+    // Focus/background checks intentionally cancel the local wait. Once the
+    // same student's authority has been verified, read the original receipt;
+    // never turn that interruption into another model generation.
+    if (current === generation && open.value && result.consented && receipt.value) await recoverRequest();
   } catch (failure) {
     if (current !== generation) return;
     if (failure instanceof ApiError && failure.code === "global_qa_not_enabled") available.value = false;
@@ -314,7 +319,6 @@ async function openPanel(): Promise<void> {
   open.value = true; clearVisibleHistory(); view.value = "chat";
   if (assessmentRequestPending.value) return;
   await initialize();
-  if (policy.value?.consented && receipt.value) await recoverRequest();
   await nextTick(); input.value?.focus();
 }
 async function recoverRequest(): Promise<void> {
@@ -517,15 +521,15 @@ onBeforeUnmount(() => {
     <button v-if="!open && available" ref="trigger" class="agent-trigger" type="button" :disabled="suspended" @click="openPanel"><CourseCharacter mini />课程助教 <span aria-hidden="true">↗</span></button>
     <dialog v-if="open" ref="panel" class="agent-panel" :class="{ 'agent-expanded': modal }" aria-labelledby="agent-title" @cancel="cancelPanel" @keydown.esc="!modal && closePanel()">
       <header class="agent-header"><div class="agent-identity"><CourseCharacter mini /><h2 id="agent-title">课程助教</h2></div><div><button v-if="!compact" type="button" @click="expanded = !expanded">{{ expanded ? '收起' : '展开' }}</button><button type="button" aria-label="关闭课程助教" @click="closePanel">关闭</button></div></header>
-      <div class="agent-context"><strong>{{ pageLabel }}</strong><span>当前课程资料 · 默认结合相关学习摘要</span><span>{{ useMyAnswer ? '本次已启用作答参考' : '作答正文未共享' }}</span></div>
+      <div class="agent-context"><strong>{{ pageLabel }}</strong><span>当前课程资料{{ policy?.consented ? ' · 默认结合相关学习摘要' : '' }}</span><span>{{ useMyAnswer ? '本次已启用作答参考' : '作答正文未共享' }}</span></div>
       <div v-if="courses.length > 1" class="agent-course"><label>课程 <select v-model="chosenCourse"><option v-for="course in courses" :key="course.id" :value="course.id">{{ course.title }}</option></select></label></div>
       <p v-if="suspended" class="agent-notice" role="status">请先恢复登录状态，提问草稿仍保留。</p>
       <div v-if="error && (view !== 'tools' || !policy?.consented || assessmentRequestPending || suspended)" class="agent-notice" role="alert"><p>{{ error }}</p><button v-if="storedAssessments.length && !busy" type="button" :disabled="suspended" @click="resumeAssessment">{{ recoveryCopy.resume_label }}</button><button v-else-if="pending && !busy && policy?.consented && !assessmentRequestPending" type="button" :disabled="suspended" @click="send(true)">重试刚才的问题</button><button v-else-if="!busy" type="button" :disabled="suspended" @click="confirmStatus">重新确认状态</button></div>
       <button v-if="receipt && !busy && policy?.consented && view === 'chat'" type="button" :disabled="suspended" @click="recoverRequest">读取上次提问进度</button>
       <p v-if="loading" class="agent-status" role="status">正在确认课程与助教状态…</p>
-      <section v-else-if="policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><QaAnswerText :text="policy.notice"/><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">同意并开启课程助教</button><button type="button" @click="closePanel">暂不开启</button><button type="button" @click="showView('history')">管理已保存对话</button><button type="button" @click="showView('memory')">管理已保存记忆</button></section>
-      <template v-else-if="policy && (policy.consented || view !== 'chat')">
-        <nav class="agent-tabs" aria-label="助教功能"><button type="button" :aria-current="view === 'chat' ? 'page' : undefined" @click="view = 'chat'">对话</button><button v-if="policy.consented && !page?.formal_assessment && policy.tools_available !== false" type="button" :disabled="busy || assessmentRequestPending || suspended" :aria-current="view === 'tools' ? 'page' : undefined" @click="openTools">一起推演</button><button type="button" :disabled="busy" :aria-current="view === 'history' ? 'page' : undefined" @click="showView('history')">历史对话</button><button type="button" :disabled="busy" :aria-current="view === 'memory' ? 'page' : undefined" @click="showView('memory')">我的记忆</button><button type="button" :disabled="busy || assessmentRequestPending" @click="newConversation">新对话</button></nav>
+      <nav v-if="policy && !loading" class="agent-tabs" aria-label="助教功能"><button type="button" :aria-current="view === 'chat' ? 'page' : undefined" @click="view = 'chat'">对话</button><button v-if="!page?.formal_assessment && policy.tools_available !== false" type="button" :disabled="busy || assessmentRequestPending || suspended" :aria-current="view === 'tools' ? 'page' : undefined" @click="openTools">一起推演</button><button type="button" :disabled="busy" :aria-current="view === 'history' ? 'page' : undefined" @click="showView('history')">历史对话</button><button type="button" :disabled="busy" :aria-current="view === 'memory' ? 'page' : undefined" @click="showView('memory')">我的记忆</button><button v-if="policy.consented" type="button" :disabled="busy || assessmentRequestPending" @click="newConversation">新对话</button></nav>
+      <section v-if="!loading && policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><p>{{ studentCopy.assistant_intro }}</p><details class="agent-full-notice"><summary>{{ studentCopy.full_notice_label }}</summary><QaAnswerText :text="policy.notice"/></details><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">{{ studentCopy.enable_label }}</button><button type="button" @click="closePanel">暂不开启</button><div v-if="toolProblem && draft"><strong>你的问题</strong><p>{{ draft }}</p></div></section>
+      <template v-else-if="!loading && policy && (policy.consented || view !== 'chat')">
         <section v-if="view === 'history'" class="agent-history"><p v-if="!conversationList.length">还没有保存的对话。</p><article v-for="item in conversationList" :key="item.id"><button type="button" :disabled="busy || suspended" @click="restoreConversation(item.id)">{{ item.title }}</button><button type="button" class="agent-subtle" :disabled="busy || suspended" @click="forgetConversation(item)">删除</button></article></section>
         <section v-else-if="view === 'memory'" class="agent-memory"><p>记忆帮助衔接疑问和调整讲法，不代表正式掌握度。</p><p v-if="!memories.length">目前没有可用记忆。助教会从你明确表达的偏好、目标和疑问中逐步整理。</p><article v-for="item in memories" :key="item.id"><span class="agent-tag">{{ memoryLabels[item.kind] ?? '讨论记录' }}{{ item.manual ? ' · 你已纠正' : '' }}</span><template v-if="memoryEditId === item.id"><label :for="`memory-${item.id}`">修改记忆</label><textarea :id="`memory-${item.id}`" v-model="memoryEditText" maxlength="240"/><button type="button" :disabled="busy || suspended || !memoryEditText.trim()" @click="changeMemory(item)">保存修改</button><button type="button" @click="memoryEditId = null">取消</button></template><template v-else><p>{{ item.text }}</p><button type="button" :disabled="busy || suspended" @click="memoryEditId = item.id; memoryEditText = item.text">纠正</button><button type="button" :disabled="busy || suspended" @click="changeMemory(item, true)">遗忘</button></template></article><details><summary>关闭助教</summary><p>停止使用个人答疑上下文。对话与记忆可单独删除，课程作答保持原样。</p><button type="button" :disabled="busy || suspended" @click="consent(false)">关闭课程助教</button></details></section>
         <section v-else-if="view !== 'tools'" ref="threadBody" class="agent-thread" aria-label="答疑对话" aria-live="polite">
@@ -580,7 +584,7 @@ onBeforeUnmount(() => {
         <button v-if="view === 'memory' && nextMemories !== null" type="button" :disabled="busy || suspended" @click="showView('memory', true)">读取更多记忆</button>
         <button v-if="(view === 'chat' || view === 'readback') && nextTurns !== null && conversationId" type="button" :disabled="busy || suspended" @click="restoreConversation(conversationId, true)">读取更早的对话内容</button>
       </template>
-      <KeepAlive :max="1"><StudyToolsPanel v-if="view === 'tools' && page && !loading && policy?.consented && !suspended && !assessmentRequestPending && policy.tools_available !== false" ref="toolsPanel" :key="`${userId}:${courseId}:${toolPanelGeneration}`" :access-token="accessToken" :page="effectivePage()" :owner="userId" @ask="askWithTool" /></KeepAlive>
+      <KeepAlive :max="1"><StudyToolsPanel v-if="view === 'tools' && page && !loading && policy?.enabled && !suspended && !assessmentRequestPending && policy.tools_available !== false" ref="toolsPanel" :key="`${userId}:${courseId}:${toolPanelGeneration}`" :access-token="accessToken" :page="effectivePage()" :owner="userId" @ask="askWithTool" /></KeepAlive>
     </dialog>
   </template>
 </template>

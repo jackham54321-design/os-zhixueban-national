@@ -131,6 +131,11 @@ def _paging(problem: PagingProblem) -> dict[str, Any]:
         unit_step = {
             "title": "算出每页大小",
             "detail": (
+                f"{problem.memory_size} KB ÷ {problem.frame_count} = "
+                f"{problem.memory_size // problem.frame_count} KB = {size} B。每页和每框同样大。"
+            ) if (
+                problem.memory_unit == "KB" and problem.memory_size % problem.frame_count == 0
+            ) else (
                 f"物理内存 {problem.memory_size} {problem.memory_unit} = {total} B；"
                 f"{total} ÷ {problem.frame_count} 个等大页框 = {size} B。每页和每框同样大。"
             ),
