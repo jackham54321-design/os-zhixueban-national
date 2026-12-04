@@ -5,6 +5,8 @@ import { publicLearningMetadata } from "./publicLearningMetadata.mjs";
 export default defineConfig(({ command }) => ({
   publicDir: command === "serve" ? "public" : false,
   plugins: [...mathTypographyPlugins(), publicLearningMetadata()],
+  // Already-open lessons may import their hashed 3D chunks much later.
+  build: { emptyOutDir: false },
   test: {
     environment: "jsdom",
     clearMocks: true,

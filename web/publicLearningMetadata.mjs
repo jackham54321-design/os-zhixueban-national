@@ -1,5 +1,6 @@
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { createHash } from "node:crypto";
 import { learningDemos } from "./src/learningDemos.ts";
 
 export function publicLearningMetadata() {
@@ -12,7 +13,9 @@ export function publicLearningMetadata() {
     apply: "build",
     configResolved(config) { root = config.root; output = resolve(root, config.build.outDir); },
     async closeBundle() {
-      const html = await readFile(resolve(output, "index.html"), "utf8");
+      const builtHtml = await readFile(resolve(output, "index.html"), "utf8");
+      const version = createHash("sha256").update(builtHtml).digest("hex").slice(0, 16);
+      const html = builtHtml.replace("</head>", `<meta name="os-build-version" content="${version}"></head>`);
       const entries = [{ slug: "", title: "操作系统，可以亲手学懂。", takeaway: "看清机制，动手推演，再用一道新题检验自己。", image: "process-states" },
         { slug: "welcome", title: "把系统玩明白！", takeaway: "读懂判断依据，动手推演，再自己做对。", image: "process-states", landing: true },
         ...learningDemos.map(demo => ({ ...demo, image: demo.slug }))];
@@ -31,6 +34,7 @@ export function publicLearningMetadata() {
         await mkdir(directory, { recursive: true });
         await writeFile(resolve(directory, "index.html"), page);
       }
+      await writeFile(resolve(output, "build-version.json"), JSON.stringify({ version }) + "\n");
     },
   };
 }

@@ -2,6 +2,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Component } from "vue";
 import { motionEnabledKey } from "../uiPreferences";
 import copy from "../data/courseAssetCopy.json";
+import { checkBuildVersion } from "../routeRecovery";
 import type { CopyPlayback, FaultPlayback, IoPlayback } from "../visuals/courseAssetModels";
 import { COURSE_ASSET_CONTROL, ownCourseAssetFrame, parseCourseAssetState,
   type CourseAssetAction, type CourseAssetState, type CourseAssetTopic, type StorageLevel, type ThreadId } from "../courseAssetBridge";
@@ -86,6 +87,7 @@ function control(action: CourseAssetAction): void {
 function selectThread(action: CourseAssetAction): void {
   if (threads.value && threadIds.includes(action as ThreadId)) control(action);
 }
+function checkVersion(): void { window.dispatchEvent(new Event(checkBuildVersion)); }
 async function toggle(): Promise<void> {
   open.value = !open.value; const current = ++generation;
   copyPlayback.value = null;
@@ -93,12 +95,13 @@ async function toggle(): Promise<void> {
   faultPlayback.value = null;
   clearTimeout(timeout);
   if (!open.value) { scene.value = null; return; }
+  checkVersion();
   failed.value = false; requestState();
   timeout = setTimeout(() => { if (generation === current && (!scene.value || !state.value)) failed.value = true; }, 15000);
   try {
     const component = (await import("./CourseAsset3D.vue")).default;
     if (generation === current && open.value && !failed.value) scene.value = component;
-  } catch { if (generation === current) failed.value = true; }
+  } catch { if (generation === current) { failed.value = true; checkVersion(); } }
 }
 watch(() => props.sourceRoot, (root, previous) => {
   previous?.removeEventListener("load", loaded, true);
@@ -129,7 +132,7 @@ onBeforeUnmount(() => {
       <template v-else>
         <component v-if="canInspect" :is="scene" :state="state" :active="open && !failed" :motion="motion"
           @copy-playback="copyPlayback = $event" @io-playback="ioPlayback = $event" @fault-playback="faultPlayback = $event" @lesson-action="selectThread"
-          @unavailable="failed = true; scene = null; copyPlayback = null; ioPlayback = null; faultPlayback = null" />
+          @unavailable="failed = true; scene = null; copyPlayback = null; ioPlayback = null; faultPlayback = null; checkVersion()" />
         <div class="asset-course-controls">
           <p v-if="!state.visible" class="asset-message">{{ copy.locked }}</p>
           <template v-if="partition">
