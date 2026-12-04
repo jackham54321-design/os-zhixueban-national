@@ -21,6 +21,8 @@ export const defaultBenchCamera = ():BenchCamera=>({yaw:.34,elevation:.59,zoom:1
 const smooth = (t:number)=>t*t*(3-2*t);
 
 function snapshotKey(state:CourseAssetState) {
+  if(state.topic==="file-linked")return [state.topic,state.offset,state.targetLogical,state.byteInBlock,state.traceIndex,state.currentPhysical,state.diskReads,state.targetRead,state.tableResident,state.chain.join(",")].join("|");
+  if(state.topic==="storage-hierarchy")return [state.topic,state.mode,state.step,state.selectedLevel,state.residentLevels.join(","),state.route.join(","),state.cpuReady].join("|");
   if(state.topic==="address-homework"){
     const p=state.paging;
     return [state.topic,state.mode,state.step,state.pageSize,state.pageTable.join(","),p?.page,p?.frame,p?.offset,state.result].join("|");
@@ -76,6 +78,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
     let previous=initial,stamp=snapshotKey(initial),selected="",lift=0, liftTarget=0;
     let liftMotion:{from:number;start:number}|undefined;
     let action:{start:number;kind:"consume"|"send";positions:Map<number,{x:number;y:number;fresh:boolean}>}|undefined;
+    let cue:{start:number;sample:(progress:number)=>void}|undefined;
     const ray=new Raycaster(),mouse=new Vector2(),anchor=new Vector3(),bounds=new Box3();
     const focus=new Vector3(),direction=new Vector3(),right=new Vector3(),up=new Vector3(),delta=new Vector3();
     let width=0,height=0,ratio=0;
@@ -96,6 +99,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
     function update(state:CourseAssetState,motion:boolean,time:number){
       const next=snapshotKey(state);
       if(next!==stamp){
+        cue?.sample(1);cue=undefined;
         const continuing=state.topic==="buffering-basics"&&previous.topic===state.topic&&previous.mode===state.mode
           &&state.step===previous.step+1&&state.waiting===null&&state.lastAction!==null;
         const positions=new Map<number,{x:number;y:number;fresh:boolean}>();
@@ -103,7 +107,11 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
         restoreSelection();
         if(state.topic!==previous.topic){
           scene.remove(model!.root);model!.dispose();model=buildCourseAsset(state);scene.add(model.root);selected="";
-        }else model!.update(state);
+        }else{
+          model!.update(state);
+          const sample=motion?model!.transition?.(previous,state):undefined;
+          if(sample)cue={start:time,sample};
+        }
         action=undefined;
         if(motion&&continuing&&state.topic==="buffering-basics"&&state.lastAction){
           let incoming=0;
@@ -113,7 +121,8 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
         }
         select(selected);previous=state;stamp=next;
       }
-      if(!motion){action=undefined;liftMotion=undefined;lift=liftTarget;}
+      if(!motion){action=undefined;liftMotion=undefined;lift=liftTarget;cue?.sample(1);cue=undefined;}
+      if(cue){const t=Math.min(1,Math.max(0,(time-cue.start)/420));cue.sample(smooth(t));if(t===1)cue=undefined;}
       let progress=1;
       if(action){
         progress=Math.min(1,Math.max(0,(time-action.start)/500));
@@ -143,12 +152,13 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
       if(w!==width||h!==height||ratio!==dpr){renderer.setDrawingBufferSize(w,h,dpr);width=w;height=h;ratio=dpr;}
       const c=Math.cos(view.elevation),s=Math.sin(view.elevation),a=Math.sin(view.yaw),b=Math.cos(view.yaw);
       direction.set(a*c,s,b*c);right.set(b,0,-a);up.set(-a*s,c,-b*s);
-      const paging=previous.topic==="address-homework";
-      contact.scale.y=paging?1.5:1;
-      focus.set(0,(paging?.93:.69)+lift*.20,0);camera.aspect=w/h;
+      const deep=previous.topic==="address-homework"||previous.topic==="file-linked";
+      const hierarchy=previous.topic==="storage-hierarchy";
+      contact.scale.y=deep?1.5:1;
+      focus.set(0,(deep||hierarchy?.93:.69)+lift*.20,0);camera.aspect=w/h;
       const tan=Math.tan(camera.fov*Math.PI/360);let distance=0;
-      const maxY=paging?1.98+lift*.54:previous.topic==="partition-homework"?1.50+lift*.78:1.64+lift*.55;
-      const depth=paging?2.45:1.55;
+      const maxY=deep?1.98+lift*.54:hierarchy?2.13+lift*.55:previous.topic==="partition-homework"?1.50+lift*.78:1.64+lift*.55;
+      const depth=deep?2.45:1.55;
       bounds.set(delta.set(-3.97,.018,-depth),anchor.set(3.97,maxY,depth));
       const closeup=view.focusId?model!.parts.get(view.focusId):undefined;
       if(closeup){
@@ -165,7 +175,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
       camera.position.copy(focus).addScaledVector(direction,distance*framing/view.zoom);camera.up.copy(up);camera.lookAt(focus);
       camera.updateProjectionMatrix();renderer.render(scene,camera);if(shaderFailed)throw Error("Instrument shader unavailable");
       const part=model!.parts.get(selected);let pin:AssetFrame["pin"]=null;
-      if(part&&!paging){
+      if(part&&!model!.bankLabels.length){
         bounds.setFromObject(part.object);bounds.getCenter(anchor);anchor.y=bounds.max.y+.04;
         anchor.project(camera);pin={x:(anchor.x+1)*w/2,y:(1-anchor.y)*h/2};
         if(part.id==="bank"){
@@ -178,7 +188,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
         }
       }
       let offsets:ProjectedNote[]|undefined,banks:ProjectedNote[]|undefined;
-      if(paging){
+      if(model!.bankLabels.length){
         offsets=[];banks=[];
         const obstacles=model!.numerals.map(number=>{
           anchor.setFromMatrixPosition(number.matrixWorld).project(camera);
@@ -201,7 +211,8 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
             const px=(1+anchor.x)*w/2,py=(1-anchor.y)*h/2;
             if(px>=0&&px<=w&&py>=0&&py<=h&&py<tipY){tipX=px;tipY=py;}
           }
-          const titleHalfWidth=(bank.id==="pages"?24:30)+(bank.text.includes(" ")?8:0);
+          const titleHalfWidth=bank.id==="pages"||bank.id==="frames"?(bank.id==="pages"?24:30)+(bank.text.includes(" ")?8:0)
+            :5+[...bank.text].reduce((width,ch)=>width+(ch.charCodeAt(0)>255?13:7),0)/2;
           if(Number.isFinite(tipY))banks.push(place(bank.id,bank.text,tipX,tipY,titleHalfWidth,
             [[0,-14],[-19,-20],[19,-20],[0,-32],[-25,15],[25,15]]));
         }
@@ -214,12 +225,15 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
             [[-23,-13],[-23,12],[0,-22],[-35,0],[0,22],[22,-12],[27,14],[-32,-26],[-33,29],[-44,-15],[40,20]]));
         }
       }
-      return {more:!!action||!!liftMotion,selected,pin,offsets,banks,parts:[...model!.parts.values()].map(({id,label,detail})=>({id,label,detail}))};
+      return {more:!!action||!!liftMotion||!!cue,selected,pin,offsets,banks,parts:[...model!.parts.values()].map(({id,label,detail})=>({id,label,detail}))};
     }
     function pick(x:number,y:number){
       if(!width||!height)return "";
       mouse.set(x/width*2-1,1-y/height*2);ray.setFromCamera(mouse,camera);
-      const hit=ray.intersectObject(model!.root,true)[0];
+      const hit=ray.intersectObject(model!.root,true).find(result=>{
+        for(let object:Object3D|null=result.object;object;object=object.parent)if(!object.visible)return false;
+        return true;
+      });
       let node:Object3D|null=hit?.object??null;
       while(node&&!node.userData.partId)node=node.parent;
       return node?.userData.partId as string??"";

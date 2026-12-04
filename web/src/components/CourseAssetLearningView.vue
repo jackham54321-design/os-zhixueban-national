@@ -12,7 +12,13 @@ const motion = inject(motionEnabledKey, ref(true));
 const partition = computed(() => state.value?.topic === "partition-homework" ? state.value : null);
 const buffer = computed(() => state.value?.topic === "buffering-basics" ? state.value : null);
 const paging = computed(() => state.value?.topic === "address-homework" ? state.value : null);
-const intro = computed(() => props.topic === "partition-homework" ? copy.partition_intro : props.topic === "address-homework" ? copy.paging_intro : copy.buffer_intro);
+const linked = computed(() => state.value?.topic === "file-linked" ? state.value : null);
+const hierarchy = computed(() => state.value?.topic === "storage-hierarchy" ? state.value : null);
+const intros: Record<CourseAssetTopic, string> = { "partition-homework": copy.partition_intro, "buffering-basics": copy.buffer_intro,
+  "address-homework": copy.paging_intro, "file-linked": copy.linked_intro, "storage-hierarchy": copy.hierarchy_intro };
+const intro = computed(() => intros[props.topic]);
+const requiresOriginalReveal = computed(() => props.topic === "file-linked" || props.topic === "storage-hierarchy");
+const canInspect = computed(() => (!paging.value || paging.value.mode === "paging") && (!requiresOriginalReveal.value || state.value?.visible));
 let owner: Window | null = null, generation = 0;
 let timeout: ReturnType<typeof setTimeout> | undefined;
 function requestState(): void {
@@ -62,11 +68,11 @@ onBeforeUnmount(() => {
   <section class="course-asset" data-course-asset aria-label="三维实验台">
     <button class="asset-entry" type="button" :aria-expanded="open" @click="toggle"><span>{{ open ? '收起三维模型' : copy.entry }}</span><span aria-hidden="true">{{ open ? '−' : '＋' }}</span></button>
     <div v-if="open" class="asset-body">
-      <p class="asset-intro">{{ intro }}</p>
+      <p v-if="!requiresOriginalReveal || state?.visible" class="asset-intro">{{ intro }}</p>
       <p v-if="failed" class="asset-message" role="status">{{ copy.unavailable }}</p>
       <p v-else-if="!scene || !state" role="status">{{ copy.loading }}</p>
       <template v-else>
-        <component v-if="!paging || paging.mode === 'paging'" :is="scene" :state="state" :active="open && !failed" :motion="motion" @unavailable="failed = true; scene = null" />
+        <component v-if="canInspect" :is="scene" :state="state" :active="open && !failed" :motion="motion" @unavailable="failed = true; scene = null" />
         <div class="asset-course-controls">
           <p v-if="!state.visible" class="asset-message">{{ copy.locked }}</p>
           <template v-if="partition">
@@ -87,6 +93,16 @@ onBeforeUnmount(() => {
               <p class="asset-step">第 {{ paging.step }} / 4 步<span v-if="paging.step >= 2 && paging.paging"> · 页 {{ paging.paging.page }}<span v-if="paging.step >= 3"> → 框 {{ paging.paging.frame }}</span> · 偏移 {{ paging.paging.offset }} B</span><strong v-if="paging.result !== null"> · 物理地址 {{ paging.result }} B</strong></p>
               <div class="asset-actions"><button type="button" :disabled="!state.visible || paging.step === 0" @click="control('previous')">上一步</button><button type="button" :disabled="!state.visible || paging.step === 4" @click="control('next')">下一步 →</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
             </template>
+          </template>
+          <template v-else-if="linked">
+            <p v-if="state.visible" class="asset-step">逻辑块 {{ linked.traceIndex < 0 ? '—' : linked.traceIndex }} · 物理块 {{ linked.currentPhysical ?? '—' }} · 块内偏移 {{ linked.byteInBlock }} B · 磁盘I/O {{ linked.diskReads }} 次</p>
+            <p v-if="state.visible" class="asset-note">链接表初始在{{ linked.tableResident ? '内存' : '磁盘' }}；目标数据{{ linked.targetRead ? '已读取' : '尚未读取' }}。</p>
+            <div class="asset-actions"><button type="button" :disabled="!state.visible || linked.traceIndex >= linked.targetLogical || linked.targetRead" @click="control('next')">沿表下一块</button><button type="button" :disabled="!state.visible || linked.traceIndex !== linked.targetLogical || linked.targetRead" @click="control('read')">读取目标块</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
+          </template>
+          <template v-else-if="hierarchy">
+            <p v-if="state.visible" class="asset-step">第 {{ hierarchy.step }} / {{ hierarchy.route.length - 1 }} 步 · CPU已取到D：{{ hierarchy.cpuReady ? '是' : '否' }}</p>
+            <div class="asset-actions"><button type="button" :disabled="!state.visible" :aria-pressed="hierarchy.mode === 'first'" @click="control('first')">首次取用</button><button type="button" :disabled="!state.visible" :aria-pressed="hierarchy.mode === 'hit'" @click="control('hit')">缓存命中</button></div>
+            <div class="asset-actions"><button type="button" :disabled="!state.visible || hierarchy.step === 0" @click="control('previous')">上一步</button><button type="button" :disabled="!state.visible || hierarchy.cpuReady" @click="control('next')">下一步 →</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
           </template>
         </div>
       </template>

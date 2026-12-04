@@ -11,7 +11,12 @@ const stage=ref<HTMLElement|null>(null),canvas=ref<HTMLCanvasElement|null>(null)
 const ready=ref(false),exploded=ref(false),lookingDown=ref(false),dragging=ref(false),selection=ref("");
 const sample=shallowRef<AssetFrame>({more:false,parts:[],selected:"",pin:null});
 const detail=computed(()=>sample.value.parts.find(p=>p.id===selection.value));
-function overview():BenchCamera{return props.state.topic==="address-homework"?{yaw:.11,elevation:.91,zoom:1}:{yaw:.34,elevation:.59,zoom:1};}
+function overview():BenchCamera{
+  if(props.state.topic==="address-homework")return {yaw:.11,elevation:.91,zoom:1};
+  if(props.state.topic==="file-linked")return {yaw:.13,elevation:.80,zoom:1};
+  if(props.state.topic==="storage-hierarchy")return {yaw:.14,elevation:.69,zoom:1};
+  return {yaw:.34,elevation:.59,zoom:1};
+}
 const camera=ref<BenchCamera>(overview());
 let render:ReturnType<typeof createCourseRenderer>|undefined;
 let mounted=false,intersects=false,failed=false,loading=false,epoch=0;
@@ -138,7 +143,7 @@ onBeforeUnmount(()=>{
         <span v-for="bank in sample.banks" :key="bank.id" class="bench-bank" :data-bank-label="bank.id"
           :style="{left:bank.x+'px',top:bank.y+'px'}">{{ bank.text }}</span>
         <span v-for="mark in sample.offsets" :key="mark.id" class="bench-offset" :data-byte-marker="mark.id"
-          :aria-label="(mark.id==='logical'?'逻辑页偏移 ':'页框偏移 ')+mark.text"
+          :aria-label="(mark.id==='logical'?'逻辑页偏移 ':mark.id==='block'?'块内偏移 ':'页框偏移 ')+mark.text"
           :style="{left:mark.x+'px',top:mark.y+'px'}">{{ mark.text }}</span>
       </template>
     </div>

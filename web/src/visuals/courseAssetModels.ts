@@ -3,7 +3,7 @@ import {
   Group, Mesh, MeshStandardMaterial, Path, Shape, TorusGeometry, TubeGeometry, Vector3,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import type { BufferAssetState, CourseAssetState, PartitionAssetState } from "../courseAssetBridge";
+import type { BufferAssetState, CourseAssetState, PartitionAssetState, StorageLevel } from "../courseAssetBridge";
 
 const COLORS = {
   chassis: "#343c5c", graphite: "#263046", enamel: "#cbd5db", alloy: "#b0c2cf",
@@ -105,7 +105,7 @@ function slotHole(s: Shape, x:number,z:number,w:number,d:number) {
 }
 const seven:Record<string,string> = {
   "0":"abcdef","1":"bc","2":"abged","3":"abgcd","4":"fgbc","5":"afgcd","6":"afgecd","7":"abc","8":"abcdefg","9":"abfgcd",
-  O:"abcdef",S:"afgcd",J:"bcde",C:"afed",P:"abfge",U:"bcdef",
+  O:"abcdef",S:"afgcd",J:"bcde",C:"afed",P:"abfge",U:"bcdef",E:"afged",F:"afge",
 };
 function digitBars(value:string,x:number,y:number,z:number,height:number):Bar[] {
   const result:Bar[]=[];const advance=.73*height,w=.49*height,t=.079*height,h=.4*height;
@@ -146,11 +146,13 @@ function chassis(k:BenchTools,root:Group,variant:"address"|"transfer"|"paging"){
 
 interface MovingGroup { object:Group; base:number; lift:number }
 export interface UnitPart { id:number; object:Group; targetX:number }
-export interface OffsetDatum { id:"logical"|"physical"; tip:Group; text:string }
-interface BankLabel { id:"pages"|"frames"; text:string; anchor:Group; halfWidth:number; halfDepth:number }
+export interface OffsetDatum { id:"logical"|"physical"|"block"; tip:Group; text:string }
+interface BankLabel { id:string; text:string; anchor:Group; halfWidth:number; halfDepth:number }
 export function buildCourseAsset(initial: CourseAssetState) {
   const k=new BenchTools(),root=new Group();
-  root.name=initial.topic==="partition-homework"?"Address space / section instrument":initial.topic==="address-homework"?"Paged address / translation comparator":"FIFO / transfer instrument";
+  const titles={"partition-homework":"Address space / section instrument","address-homework":"Paged address / translation comparator",
+    "file-linked":"Linked file / table and block locator","storage-hierarchy":"Storage / residency and copy bench","buffering-basics":"FIFO / transfer instrument"};
+  root.name=titles[initial.topic];
   const parts=new Map<string,BenchPart>(), lifted:MovingGroup[]=[], units=new Map<number,UnitPart>();
   const datums:OffsetDatum[]=[],numerals:Mesh[]=[],bankLabels:BankLabel[]=[];
   const pick=(id:string,label:string,detail:string,object:Group)=>{
@@ -160,10 +162,11 @@ export function buildCourseAsset(initial: CourseAssetState) {
   function rail(p:Group,n:string,x:number,y:number,z:number,len:number,r:number,f:Finish){
     const m=k.cylinder(p,n,x,y,z,r,len,f,28);m.rotation.z=Math.PI/2;return m;
   }
-  const baseType=initial.topic==="partition-homework"?"address":initial.topic==="address-homework"?"paging":"transfer";chassis(k,root,baseType);
+  const baseType=initial.topic==="partition-homework"?"address":initial.topic==="address-homework"||initial.topic==="file-linked"?"paging":"transfer";chassis(k,root,baseType);
   const data=group(root,"03 / removable teaching assembly",0,.68,0);
   let update: (state:CourseAssetState)=>void;
   let signal: Mesh<BufferGeometry,MeshStandardMaterial> | undefined;
+  let transition:((before:CourseAssetState,after:CourseAssetState)=>((progress:number)=>void)|undefined)|undefined;
   if(initial.topic==="partition-homework"){
     const bed=group(root,"02 / address calibration fixture",0,.69,0);
     k.box(bed,"Recessed carrier bed",0,.026,-.12,6.27,.11,1.64,.042,"graphite");
@@ -363,6 +366,207 @@ export function buildCourseAsset(initial: CourseAssetState) {
       mark(logicalMark,showPage?pages[address.page]:undefined,address?.offset??0,state.pageSize);
       mark(physicalMark,showFrame?frames[address.frame]:undefined,address?.offset??0,state.pageSize);
     };
+  }else if(initial.topic==="file-linked"){
+    const chain=initial.chain;
+    const left=-1.98,right=1.63,rowPitch=.43,span=.76,origin=-span/2;
+    const bed=group(data,"Link table / removable memory reader",left,.21,-.28);
+    bed.rotation.x=.14;lift(bed,.38);
+    const table=pick("link-table","内存链接表","",group(bed,"In-memory table cassette"));
+    k.box(table,"Machined reader frame",0,.018,0,2.76,.18,2.48,.082,"graphite");
+    const seats:Bar[]=[];
+    for(let i=0;i<5;i++)for(let j=-2;j<=2;j++)seats.push([j*.40,.123,(i-2)*rowPitch,.21,.038,.085]);
+    k.bars(table,"Bare memory socket contacts","link-socket-contacts",seats,"brass");
+    for(const x of [-1.31,1.31])k.box(table,"Table guide rail",x,.15,0,.088,.24,2.34,.029,"alloy");
+    const cassette=group(table,"Resident table / complete removable assembly",0,.14,0);
+    k.box(cassette,"One-piece table carrier",0,.044,0,2.49,.10,2.26,.045,"teal");
+    const rows=chain.map((block,i)=>{
+      const object=group(cassette,"Table entry "+block,0,.14,(i-2)*rowPitch);
+      const next=chain[i+1],id="link-"+block,label="表项 "+block+" → "+(next??"EOF");
+      pick(id,label,"内存中的链接表项",object);const part=parts.get(id)!;
+      const lid=k.box(object,"Indexed ledger row",0,.035,0,2.31,.10,rowPitch-.031,.027,"alloy");
+      const bars=[...digitBars(String(block),-.62,.092,0,.27),...digitBars(String(next??"EOF"),.55,.092,0,.27)];
+      const numbers=k.bars(object,"Current and successor / "+block,"linked-row-"+i+"-"+block+"-"+next,bars,"ink");
+      const sign=outline(.22,.03,.008);
+      k.slab(object,"Pointer direction stroke","linked-row-direction",sign,.011,.002,"brass",-.015,.091,0);
+      const arrow=new Shape();arrow.moveTo(-.049,-.052);arrow.lineTo(.053,0);arrow.lineTo(-.049,.052);arrow.closePath();
+      k.slab(object,"Pointer direction arrow","linked-row-arrow",arrow,.012,.002,"brass",.100,.091,0);
+      return {object,part,lid,numbers};
+    });
+    const probe=group(cassette,"In-memory scan pointer",-1.12,.24,0);
+    k.box(probe,"Index shoe",0,0,0,.12,.085,.31,.025,"brass");
+    k.box(probe,"Pointer glass",0,.055,0,.083,.038,.15,.012,"lime");
+    const ramLabel:BankLabel={id:"link-table",text:"内存链接表",anchor:group(bed,"RAM label anchor",0,.39,0),halfWidth:1.30,halfDepth:1.14};bankLabels.push(ramLabel);
+
+    const file=pick("logical-file","逻辑文件","",group(data,"Contiguous file address ruler",left,.14,1.51));
+    k.box(file,"File zero-based ruler",0,.025,0,3.07,.13,.49,.044,"graphite");
+    const logicalLids=chain.map((_,i)=>{
+      const cell=group(file,"Logical block "+i,(i-2)*.576,.122,0);
+      const lid=k.box(cell,"Contiguous logical interval",0,0,0,.563,.078,.38,.025,"alloy");
+      const number=k.bars(cell,"Logical index "+i,"link-logical-index-"+i,digitBars(String(i),0,.047,.018,.185),"ink");
+      return {lid,number};
+    });
+    const fileLabel:BankLabel={id:"logical-file",text:"逻辑文件",anchor:group(file,"File address reference",0,.17,0),halfWidth:1.47,halfDepth:.15};bankLabels.push(fileLabel);
+
+    const drive=group(data,"Disk / cutaway block store",right,.16,-.08);lift(drive,.42);
+    k.slab(drive,"Rounded drive enclosure","linked-drive-base",outline(3.54,3.42,.43),.20,.058,"navy");
+    k.cylinder(drive,"Platter well",0,.23,0,1.61,.095,"graphite",80);
+    k.cylinder(drive,"Satin storage platter",0,.305,0,1.52,.081,"satin",80);
+    for(const radius of [.61,1.13,1.46])k.ring(drive,"Polished track witness",0,.352,0,radius,.016,"alloy");
+    k.cylinder(drive,"Retaining hub",0,.388,0,.234,.13,"alloy");
+    k.cylinder(drive,"Recessed spindle bolt",0,.461,0,.088,.018,"graphite",6);
+    for(const x of [-1.52,1.52])for(const z of [-1.47,1.47])k.screw(drive,"Drive lid fastener",x,.265,z,.073);
+    // Physical positions illustrate dispersion. They do not encode a sector
+    // geometry or cause a disk read while the in-memory table is being traced.
+    const sites=[[-.80,-.91],[.80,.77],[.59,-.86],[-.82,.61],[.99,-.02]];
+    const blocks=chain.map((block,i)=>{
+      const [x,z]=sites[i]!,object=pick("block-"+block,"物理块 "+block,"盘上数据块",group(drive,"Data block "+block,x,.383,z));
+      k.box(object,"Lower locator shoulder",0,.023,0,.98,.11,.64,.051,"graphite");
+      const lid=k.box(object,"512-byte block sample",0,.140,0,.94,.18,.60,.048,"enamel");
+      const number=k.bars(object,"Permanent physical number "+block,"linked-data-number-"+block,digitBars(String(block),0,0,0,.267),"ink");
+      number.position.set(.14,.235,-.065);numerals.push(number);
+      const ruler:Bar[]=[[0,.237,.178,span,.012,.013]];
+      for(let tick=0;tick<=8;tick++)ruler.push([origin+span*tick/8,.239,.173,.010,.014,tick%4===0?.09:.048]);
+      k.bars(object,"512-byte linear datum","linked-byte-scale",ruler,"satin");
+      object.userData.byteOrigin=origin;object.userData.byteSpan=span;
+      return {object,lid,block};
+    });
+    const driveLabel:BankLabel={id:"disk-blocks",text:"盘上数据块",anchor:group(drive,"Disk block reference",0,.59,0),halfWidth:1.55,halfDepth:1.49};bankLabels.push(driveLabel);
+    const byteTip=group(drive,"Read byte / precise cursor");
+    k.box(byteTip,"Byte index hairline",0,.245,.045,.014,.024,.34,.004,"copper");
+    k.box(byteTip,"Byte sight",0,.265,-.101,.037,.055,.065,.009,"brass");byteTip.visible=false;
+    const mark:OffsetDatum={id:"block",tip:byteTip,text:""};datums.push(mark);
+    update=state=>{
+      if(state.topic!=="file-linked")return;
+      const resident=state.tableResident||state.traceIndex>=0;
+      cassette.visible=resident;cassette.position.y=.14;
+      ramLabel.text=!resident?"链接表待载入内存":state.traceIndex<0?"内存链接表":"表内当前块"+state.currentPhysical;
+      parts.get("link-table")!.detail=resident?"整张表已在内存":"整表尚未载入";
+      probe.visible=state.traceIndex>=0;probe.position.z=(state.traceIndex-2)*rowPitch;
+      rows.forEach(({part,lid,numbers},i)=>{
+        if(resident)parts.set(part.id,part);else parts.delete(part.id);
+        const here=state.traceIndex===i;lid.material=k.finish(here?"pagingSource":"alloy");numbers.material=k.finish(here?"ceramic":"ink");
+        part.detail=here?"当前在内存查表":"内存中的链接表项";
+      });
+      logicalLids.forEach(({lid,number},i)=>{const here=i===state.targetLogical;lid.material=k.finish(here?"pagingSource":"alloy");number.material=k.finish(here?"ceramic":"ink");});
+      fileLabel.text="逻辑块 "+state.targetLogical;parts.get("logical-file")!.detail="文件偏移 "+state.offset+" B · 每块 "+state.blockSize+" B";
+      let read:typeof blocks[number]|undefined;
+      for(const item of blocks){
+        const actual=state.targetRead&&item.block===state.currentPhysical;
+        item.lid.material=k.finish(actual?"jade":"enamel");
+        item.object.userData.dataRead=actual;
+        parts.get("block-"+item.block)!.detail=actual?"已读目标块 · 偏移 "+state.byteInBlock+" B":"盘上数据块 · "+state.blockSize+" B";
+        if(actual)read=item;
+      }
+      driveLabel.text=read?"已读物理块 "+read.block:"盘上数据块";byteTip.visible=!!read;
+      if(read){read.object.add(byteTip);byteTip.position.set(origin+span*state.byteInBlock/state.blockSize,0,0);
+        byteTip.userData.partId="block-"+read.block;mark.text=state.byteInBlock+" B";}
+    };
+    transition=(a,b)=>{
+      if(a.topic!=="file-linked"||b.topic!=="file-linked"||a.offset!==b.offset||a.tableResident!==b.tableResident)return;
+      if(b.traceIndex===a.traceIndex+1&&b.traceIndex>=0&&!b.targetRead){
+        if(a.traceIndex<0&&!b.tableResident)return t=>{cassette.position.y=.14+.30*(1-t);};
+        if(a.traceIndex>=0)return t=>{probe.position.z=(a.traceIndex-2+t)*rowPitch;};
+      }
+      if(!a.targetRead&&b.targetRead&&a.traceIndex===b.traceIndex)return t=>{byteTip.position.y=.14*(1-t);};
+    };
+  }else if(initial.topic==="storage-hierarchy"){
+    const positions:Record<StorageLevel,number>={register:-2.79,cache:-1.48,memory:.30,disk:2.55};
+    const names:Record<StorageLevel,string>={register:"寄存器",cache:"Cache",memory:"主存",disk:"外存"};
+    const levels:StorageLevel[]=["register","cache","memory","disk"];
+    const deck=group(data,"Storage hierarchy / removable cutaway modules",0,.06,0);lift(deck,.45);
+    k.box(data,"Stationary alignment backplane",0,.027,0,7.12,.12,2.22,.072,"navy");
+    const cpu=group(deck,"Common CPU package / register and cache",-2.14,.11,-.19);
+    k.slab(cpu,"Chamfered CPU substrate","hier-cpu",outline(2.77,1.68,.15),.125,.032,"teal");
+    const pins:Bar[]=[];
+    for(let i=-8;i<=8;i++)for(const s of [-1,1])pins.push([i*.147,.085,s*.83,.058,.071,.28]);
+    k.bars(cpu,"Plated package leads","hier-pins",pins,"brass");
+    const lid=outline(2.64,1.52,.12);
+    for(const x of [-.65,.66])slotHole(lid,x,.10,1.045,.90);
+    k.slab(cpu,"Two-window CPU inspection cover","hier-cover",lid,.16,.024,"alloy",0,.16,0);
+    for(const x of [-1.14,1.14])k.screw(cpu,"Cover screw",x,.348,-.56,.05);
+    k.bars(cpu,"CPU designation","hier-cpu-mark",digitBars("CPU",0,.352,.54,.15),"ink");
+    const modules={} as Record<StorageLevel,Group>;
+    const copies={} as Record<StorageLevel,Group>;
+    const headings={} as Record<StorageLevel,BankLabel>;
+    const mark=new Shape();mark.moveTo(-.14,-.16);mark.lineTo(-.005,-.16);
+    mark.bezierCurveTo(.21,-.16,.21,.16,-.005,.16);mark.lineTo(-.14,.16);mark.closePath();
+    const counter=new Path();counter.moveTo(-.077,-.103);counter.lineTo(-.018,-.103);
+    counter.bezierCurveTo(.12,-.103,.12,.103,-.018,.103);counter.lineTo(-.077,.103);counter.closePath();mark.holes.push(counter);
+    for(const id of levels){
+      const x=positions[id],module=pick(id,names[id],"",group(deck,id+" / resident data station",x,.11,0));modules[id]=module;
+      k.cylinder(module,"D sample socket",0,.106,.70,.264,.115,"graphite",28);
+      k.ring(module,"Sample contact ring",0,.169,.70,.213,.018,"brass");
+      const puck=group(module,"Data D / "+id,0,.171,.70);puck.userData.copyLevel=id;copies[id]=puck;
+      k.cylinder(puck,"Data token rim",0,.045,0,.208,.091,"jade",28);
+      k.cylinder(puck,"Data token face",0,.096,0,.185,.025,"navy",28);
+      k.slab(puck,"Raised letter D","hier-d-glyph",mark,.013,.002,"ceramic",0,.111,0);
+      const heading={id:"level-"+id,text:names[id],anchor:group(module,"Level label reference",0,id==="memory"?1.11:.63,-.11),
+        halfWidth:id==="register"||id==="cache"?.58:.74,halfDepth:.53};
+      headings[id]=heading;bankLabels.push(heading);
+    }
+    const reg=modules.register,cache=modules.cache;
+    k.box(reg,"Exposed register well",0,.226,-.29,1.06,.176,.89,.044,"graphite");
+    k.box(reg,"Register die",0,.338,-.29,.94,.13,.76,.035,"navy");
+    const gates:Bar[]=[];
+    for(let j=0;j<3;j++)for(let i=0;i<4;i++)gates.push([-.337+i*.222,.421,-.53+j*.232,.133,.034,.10]);
+    k.bars(reg,"Register lane metallization","hier-register-lanes",gates,"brass");
+    k.box(cache,"Exposed cache array",0,.312,-.29,1.04,.20,.87,.045,"graphite");
+    const cells:Bar[]=[];for(let j=0;j<4;j++)for(let i=0;i<5;i++)cells.push([-.373+i*.186,.435,-.557+j*.176,.14,.038,.125]);
+    k.bars(cache,"Cache array banks","hier-cache-cells",cells,"violet");
+    const memory=modules.memory;
+    k.box(memory,"DIMM edge socket",0,.106,-.16,1.79,.20,.34,.055,"graphite");
+    const pcb=new Shape();pcb.moveTo(-.78,-.36);pcb.lineTo(-.15,-.36);pcb.lineTo(-.15,-.285);pcb.lineTo(-.07,-.285);
+    pcb.lineTo(-.07,-.36);pcb.lineTo(.78,-.36);pcb.lineTo(.78,.30);pcb.lineTo(.72,.36);pcb.lineTo(-.72,.36);pcb.lineTo(-.78,.30);pcb.closePath();
+    const dimm=k.slab(memory,"Keyed main memory board","hier-dimm",pcb,.052,.010,"teal",0,.566,-.22);dimm.rotation.x=Math.PI/2;
+    const fingers:Bar[]=[];for(let i=0;i<20;i++){const x=-.70+i*.074;if(Math.abs(x+.11)>.056)fingers.push([x,.275,-.154,.041,.14,.018]);}
+    k.bars(memory,"Edge connector fingers","hier-dimm-fingers",fingers,"brass");
+    for(const x of [-.50,0,.50])k.box(memory,"Memory package",x,.614,-.140,.353,.314,.10,.031,"graphite");
+    for(const x of [-.83,.83])k.box(memory,"Socket retention latch",x,.235,-.16,.11,.28,.34,.029,"enamel");
+    const drive=modules.disk;
+    k.slab(drive,"Drive casting","hier-drive",outline(1.69,1.45,.19),.20,.044,"chassis",0,.055,-.19);
+    k.cylinder(drive,"Magnetic disk",-.11,.303,-.25,.568,.093,"alloy",64);
+    for(const r of [.32,.478])k.ring(drive,"Recording surface line",-.11,.354,-.25,r,.012,"satin");
+    k.cylinder(drive,"Spindle clamp",-.11,.373,-.25,.135,.060,"satin");
+    const actuator=group(drive,"Parked actuator",.52,.409,-.50);actuator.rotation.y=-2.46;
+    k.box(actuator,"Head arm",.32,0,0,.74,.073,.112,.031,"brass");k.cylinder(actuator,"Arm bearing",0,.005,0,.109,.076,"satin");
+    k.box(actuator,"Transducer",.668,-.023,0,.108,.056,.083,.012,"graphite");
+    for(const x of [-.695,.695])k.screw(drive,"Drive mount",x,.304,.337,.045);
+    // Only the route for this preset is eligible for illumination. The light
+    // traveling along a rail is an activity signal; it is not another copy D.
+    const edges:{src:StorageLevel;dst:StorageLevel;group:Group;line:Mesh<BufferGeometry,MeshStandardMaterial>}[]=[];
+    const direction=new Shape();direction.moveTo(-.14,0);direction.lineTo(.075,-.082);direction.lineTo(.075,.082);direction.closePath();
+    for(let i=3;i>0;i--){
+      const src=levels[i]!,dst=levels[i-1]!,x=(positions[src]+positions[dst])/2,len=positions[src]-positions[dst]-.11;
+      const link=group(deck,"Copy edge "+src+" → "+dst,x,.083,1.02);link.userData={src,dst,active:false};
+      const line=k.box(link,"Data path",0,0,0,len,.076,.098,.025,"satin");
+      k.slab(link,"Direction toward CPU","hier-arrow",direction,.018,.002,"brass",0,.043,0);
+      edges.push({src,dst,group:link,line});
+    }
+    const pulse=k.box(deck,"Finite copy activity light",0,.148,1.02,.19,.044,.117,.015,"lime");pulse.visible=false;
+    update=state=>{
+      if(state.topic!=="storage-hierarchy")return;
+      pulse.visible=false;
+      for(const id of levels){
+        const present=state.residentLevels.includes(id);copies[id].visible=present;copies[id].position.y=.171;
+        modules[id].userData={...modules[id].userData,hasD:present,courseSelected:id===state.selectedLevel};
+        parts.get(id)!.detail=(present?"已有数据 D":"暂无数据 D")+(id==="register"&&state.cpuReady?" · CPU 已取得 D":"");
+        headings[id].text=names[id]+(present?" · D":"");
+      }
+      for(const edge of edges){
+        const i=state.route.indexOf(edge.src),inRoute=i>=0&&state.route[i+1]===edge.dst;
+        const current=inRoute&&state.step===i+1;
+        edge.group.visible=inRoute;edge.group.userData.active=current;edge.line.material=k.finish(current?"pagingRoute":"satin");
+      }
+    };
+    transition=(a,b)=>{
+      if(a.topic!=="storage-hierarchy"||b.topic!=="storage-hierarchy"||a.mode!==b.mode||b.step!==a.step+1)return;
+      const src=b.route[b.step-1],dst=b.route[b.step];
+      if(!src||!dst||!a.residentLevels.includes(src)||a.residentLevels.includes(dst)||!b.residentLevels.includes(dst))return;
+      return t=>{
+        pulse.visible=t<1;pulse.position.x=positions[src]+(positions[dst]-positions[src])*t;
+        copies[dst].position.y=.171+.17*Math.sin(Math.PI*t);
+      };
+    };
   }else{
     const board=group(root,"02 / transfer backplane",0,.680,0);
     k.box(board,"Recessed backplane",0,.018,-.05,6.96,.10,1.76,.048,"navy");
@@ -445,7 +649,7 @@ export function buildCourseAsset(initial: CourseAssetState) {
     };
   }
   update(initial);
-  return { root, parts, units, datums, numerals, bankLabels, update, signal,
+  return { root, parts, units, datums, numerals, bankLabels, update, signal,transition,
     setExplode(amount:number){for(const item of lifted)item.object.position.y=item.base+item.lift*amount;},
     dispose(){if(signal)signal.material.dispose();k.dispose();root.clear();},
   };
