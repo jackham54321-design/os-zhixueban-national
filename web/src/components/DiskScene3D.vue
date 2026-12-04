@@ -16,6 +16,9 @@ let sizeObserver: ResizeObserver | undefined, intersection: IntersectionObserver
 let mounted = false, inView = false, loading = false, failed = false;
 let frame: number | undefined;
 let loadTimeout: number | undefined;
+let reducedMotion: MediaQueryList | undefined;
+let displayedTrack: number | undefined;
+let seek: { from: number; to: number; start: number } | undefined;
 let pointer: { id: number; x: number; y: number; touch: boolean; horizontal: boolean } | undefined;
 
 function visible() {
@@ -26,6 +29,8 @@ function visible() {
 function cancelFrame() {
   if (frame !== undefined) cancelAnimationFrame(frame);
   frame = undefined;
+  seek = undefined;
+  displayedTrack = undefined;
 }
 
 function clearLoadTimeout() {
@@ -60,19 +65,44 @@ async function loadViewer() {
   }
 }
 
+// This finite presentation tween moves only the actuator. The algorithm's
+// destination, distance, step and rotation remain owned by the course.
+function seekPosition(now: number) {
+  const target = props.state.selectedTrack;
+  if (!props.motion || reducedMotion?.matches || displayedTrack === undefined) {
+    seek = undefined;
+    displayedTrack = target;
+    return target;
+  }
+  if (seek?.to !== target && displayedTrack !== target) seek = { from: displayedTrack, to: target, start: now };
+  if (seek?.to !== target) seek = undefined;
+  if (!seek) return target;
+  const t = Math.min(1, Math.max(0, (now - seek.start) / 600));
+  const eased = t * t * (3 - 2 * t);
+  displayedTrack = seek.from + (target - seek.from) * eased;
+  if (t === 1) { displayedTrack = target; seek = undefined; }
+  return displayedTrack;
+}
+
 function invalidate() {
   if (!visible()) { cancelFrame(); return; }
   if (!viewer) { void loadViewer(); return; }
   if (frame !== undefined) return;
-  frame = requestAnimationFrame(() => {
+  frame = requestAnimationFrame(now => {
     frame = undefined;
     if (!visible() || !viewer || !viewport.value) return;
     try {
       // Course angles are explicit samples, including in reduced-motion mode.
       // Never extrapolate them or start a scene clock of our own.
-      viewer.update(props.state);
+      if (props.state.mode === "seek") viewer.update(props.state, seekPosition(now));
+      else {
+        seek = undefined;
+        displayedTrack = undefined;
+        viewer.update(props.state);
+      }
       recordMarkers.value = viewer.draw(viewport.value.clientWidth, viewport.value.clientHeight);
       ready.value = true;
+      if (seek) invalidate();
     } catch { unavailable(); }
   });
 }
@@ -165,9 +195,12 @@ function measureVisibility() {
 
 watch(() => props.state, invalidate, { deep: true });
 watch(() => props.active, visibilityChanged);
+watch(() => props.motion, invalidate);
 onMounted(() => {
   mounted = true;
   if (!viewport.value) return;
+  reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  reducedMotion?.addEventListener?.("change", invalidate);
   document.addEventListener("visibilitychange", visibilityChanged);
   if (typeof ResizeObserver === "function") {
     sizeObserver = new ResizeObserver(invalidate);
@@ -192,6 +225,7 @@ onBeforeUnmount(() => {
   releasePointer();
   sizeObserver?.disconnect();
   intersection?.disconnect();
+  reducedMotion?.removeEventListener?.("change", invalidate);
   document.removeEventListener("visibilitychange", visibilityChanged);
   window.removeEventListener("resize", invalidate);
   window.removeEventListener("scroll", measureVisibility, true);

@@ -2,8 +2,8 @@
 // owns all exercise choices, calculations and timing; the 3D view is a reader.
 export const DISK_SCENE_STATE = "os-agent:disk-scene-state:v1";
 export const DISK_SCENE_CONTROL = "os-agent:disk-scene-control:v1";
-export type DiskLessonTopic = "file-bitmap" | "disk-rotation";
-export type DiskSceneAction = "request" | "next" | "previous" | "reset" | "original" | "optimized";
+export type DiskLessonTopic = "file-bitmap" | "disk-rotation" | "disk-seek";
+export type DiskSceneAction = "request" | "next" | "previous" | "reset" | "original" | "optimized" | "finish" | "fcfs" | "sstf" | "scan" | "cscan";
 
 interface SnapshotBase { topic: DiskLessonTopic; visible: boolean }
 export interface DiskStructureSnapshot extends SnapshotBase {
@@ -22,7 +22,14 @@ export interface DiskRotationSnapshot extends SnapshotBase {
   phase: "idle" | "wait" | "read" | "process";
   record: string | null;
 }
-export type DiskLessonSnapshot = DiskStructureSnapshot | DiskRotationSnapshot;
+export interface DiskSeekSnapshot extends SnapshotBase {
+  topic: "disk-seek";
+  algorithm: "FCFS" | "SSTF" | "SCAN" | "CSCAN";
+  position: number;
+  path: number[];
+  distance: number;
+}
+export type DiskLessonSnapshot = DiskStructureSnapshot | DiskRotationSnapshot | DiskSeekSnapshot;
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -38,6 +45,18 @@ export function parseDiskSceneState(value: unknown, topic: DiskLessonTopic): Dis
         || value.sectorsPerTrack !== 16 || value.sectorBytes !== 512) return null;
     return { topic, visible: value.visible, surfaces: value.surfaces,
       tracksPerSurface: 100, sectorsPerTrack: 16, sectorBytes: 512 };
+  }
+  if (topic === "disk-seek") {
+    if (typeof value.algorithm !== "string" || !["FCFS", "SSTF", "SCAN", "CSCAN"].includes(value.algorithm)
+        || !integer(value.position, 0, 8) || !Array.isArray(value.path) || value.path.length !== 9
+        || value.path[0] !== 72 || !value.path.every(track => integer(track, 0, 220))
+        || [...value.path.slice(1)].sort((a, b) => a - b).join(",") !== "14,37,65,82,98,122,124,220") return null;
+    const path = value.path as number[];
+    const distance = path.slice(1, value.position + 1)
+      .reduce((sum, track, index) => sum + Math.abs(track - path[index]!), 0);
+    if (value.distance !== distance) return null;
+    return { topic, visible: value.visible, algorithm: value.algorithm as DiskSeekSnapshot["algorithm"],
+      position: value.position, path: [...path], distance };
   }
   if ((value.layout !== "original" && value.layout !== "optimized")
       || value.end !== (value.layout === "original" ? 66 : 24)

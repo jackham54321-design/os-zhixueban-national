@@ -7,7 +7,7 @@ import {
 } from "three";
 
 export interface DiskSceneState {
-  mode: "structure" | "rotation";
+  mode: "structure" | "rotation" | "seek";
   surfaces: number;
   tracksPerSurface: number;
   sectorsPerTrack: number;
@@ -18,6 +18,7 @@ export interface DiskSceneState {
   phase: "idle" | "wait" | "read" | "process";
   exploded: boolean;
   recordLabels?: readonly string[];
+  seekFromTrack?: number;
 }
 
 export interface DiskRecordMarker {
@@ -32,6 +33,10 @@ const TAU = Math.PI * 2;
 const RIM = 2.12;
 const INNER = 0.70;
 const OUTER = 2.015;
+// Keep the request range visibly inside the recording band. The exercise does
+// not identify its largest request with the physical inner edge of a drive.
+const SEEK_INNER = INNER + 0.23;
+const SEEK_OUTER = OUTER - 0.13;
 const HALF = 0.053;
 const SLIDE_X = 1.13;
 const SLIDE_Z = -1.57;
@@ -40,6 +45,11 @@ const SEGMENTS = 120;
 
 function indexWithin(value: number, count: number) {
   return Number.isFinite(value) ? Math.max(0, Math.min(count - 1, Math.trunc(value))) : 0;
+}
+
+function radiusForTrack(track: number, tracks: number, seek = false) {
+  const inner = seek ? SEEK_INNER : INNER, outer = seek ? SEEK_OUTER : OUTER;
+  return outer - (track + 0.5) / tracks * (outer - inner);
 }
 
 // Even surfaces are upper faces. Track zero is the outermost data track.
@@ -57,7 +67,7 @@ export function diskPlacement(state: DiskSceneState) {
   const pitch = state.exploded ? 0.50 : 0.225;
   const top = (count - 1) * pitch / 2;
   const faceY = top - index * pitch + side * (HALF + 0.004);
-  const radius = OUTER - (track + 0.5) / tracks * (OUTER - INNER);
+  const radius = radiusForTrack(track, tracks, state.mode === "seek");
   return { count, index, side, pitch, top, faceY, radius, surface, track, sector };
 }
 
@@ -99,8 +109,11 @@ const faceVertex = `
 
 const faceFragment = `
   uniform vec2 radii;
+  uniform vec2 seekRadii;
   uniform vec2 counts;
   uniform vec2 selected;
+  uniform float isSeek;
+  uniform float seekFrom;
   uniform vec3 steel, silver, ink, violet, lime;
   varying vec2 p;
   varying vec2 worldRadial;
@@ -122,6 +135,23 @@ const faceFragment = `
     lightAxis /= max(length(lightAxis), 0.0001);
     float stripe = pow(abs(dot(normalize(worldRadial), lightAxis)), 3.2);
     vec3 color = mix(steel, silver, 0.16 + 0.66 * stripe);
+    if (isSeek > 0.5) {
+      // This lesson gives a range of requests, not a physical track count.
+      // The quiet locating circles are illustrative; source and destination
+      // radii follow the actual track numbers supplied by the course.
+      float spacing = (radii.y - radii.x) / 7.0;
+      float seekPitch = (seekRadii.y - seekRadii.x) / counts.x;
+      color = mix(color, ink, 0.37 * rule((r - radii.x) / spacing, pixel / spacing));
+      float width = max(0.013, pixel * 1.3);
+      if (seekFrom >= 0.0 && seekFrom != selected.x) {
+        float src = abs(r - (seekRadii.y - (seekFrom + 0.5) * seekPitch));
+        float dash = smoothstep(-0.12, 0.12, cos(angle * tau * 36.0));
+        color = mix(color, violet, (1.0 - smoothstep(width * 0.5, width * 1.4, src)) * dash);
+      }
+      float dst = abs(r - (seekRadii.y - (selected.x + 0.5) * seekPitch));
+      color = mix(color, ink, 1.0 - smoothstep(width, width * 2.1, dst));
+      color = mix(color, lime, 1.0 - smoothstep(width * 0.55, width * 1.25, dst));
+    } else {
     float sa = abs(sector - selected.y - 0.5);
     sa = min(sa, counts.y - sa);
     float sectorMask = 1.0 - smoothstep(0.5 - ds * 0.5, 0.5 + ds * 0.5, sa);
@@ -152,6 +182,7 @@ const faceFragment = `
     float indexMark = 1.0 - smoothstep(0.004, 0.004 + aa, abs(a - 0.011));
     float edgeBand = smoothstep(radii.y - 0.108, radii.y - 0.091, r);
     color = mix(color, ink, indexMark * edgeBand * 0.94);
+    }
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -265,8 +296,10 @@ export function createDiskRenderer(canvas: HTMLCanvasElement) {
     const activeFace = material(new ShaderMaterial({
       side: DoubleSide, vertexShader: faceVertex, fragmentShader: faceFragment,
       uniforms: {
-        radii: { value: new Vector2(INNER, OUTER) }, counts: { value: new Vector2(100, 16) },
-        selected: { value: new Vector2() }, steel: { value: new Color("#8e9cd1") },
+        radii: { value: new Vector2(INNER, OUTER) }, seekRadii: { value: new Vector2(SEEK_INNER, SEEK_OUTER) },
+        counts: { value: new Vector2(100, 16) },
+        selected: { value: new Vector2() }, isSeek: { value: 0 }, seekFrom: { value: -1 },
+        steel: { value: new Color("#8e9cd1") },
         silver: { value: new Color("#e2e8f5") }, ink: { value: new Color("#374570") },
         violet: { value: new Color("#7563c5") }, lime: { value: new Color("#ddf86b") },
       },
@@ -375,7 +408,7 @@ export function createDiskRenderer(canvas: HTMLCanvasElement) {
     let yaw = 0.31, elevation = 0.64, zoom = 1;
     let cssWidth = 0, cssHeight = 0, lastRatio = 0;
     let currentState: DiskSceneState | undefined;
-    function update(state: DiskSceneState) {
+    function update(state: DiskSceneState, displayedSeekTrack?: number) {
       const p = diskPlacement(state);
       const nextKey = [state.surfaces, p.surface, p.pitch].join("/");
       if (layoutKey !== nextKey) {
@@ -386,11 +419,16 @@ export function createDiskRenderer(canvas: HTMLCanvasElement) {
       stackTop = p.top;
       activeFace.uniforms.counts.value.set(state.tracksPerSurface, state.sectorsPerTrack);
       activeFace.uniforms.selected.value.set(p.track, p.sector);
+      activeFace.uniforms.isSeek.value = state.mode === "seek" ? 1 : 0;
+      activeFace.uniforms.seekFrom.value = state.seekFromTrack === undefined
+        ? -1 : indexWithin(state.seekFromTrack, state.tracksPerSurface);
       rotor.position.y = p.faceY;
       rotor.rotation.y = Number.isFinite(state.rotationRadians) ? state.rotationRadians % TAU : 0;
       currentState = state;
       guides.position.y = p.faceY;
-      carriage.position.set(p.radius + SLIDE_X, p.faceY, SLIDE_Z);
+      const headRadius = state.mode === "seek" && displayedSeekTrack !== undefined && Number.isFinite(displayedSeekTrack)
+        ? radiusForTrack(Math.max(0, Math.min(state.tracksPerSurface - 1, displayedSeekTrack)), state.tracksPerSurface, true) : p.radius;
+      carriage.position.set(headRadius + SLIDE_X, p.faceY, SLIDE_Z);
       guides.scale.y = carriage.scale.y = side;
       signal.color.set(({ idle: "#e1efaa", wait: "#ffc47c", read: "#dafa58", process: "#b5a7ff" })[state.phase]);
     }
