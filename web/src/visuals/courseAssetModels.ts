@@ -7,7 +7,8 @@ import { buildStorageHierarchy } from "./storageHierarchyModel";
 import { buildIoControl } from "./ioControlModel";
 import { buildProcessThread } from "./processThreadModel";
 import { buildPageFault } from "./pageFaultModel";
-import type { BufferAssetState, CourseAssetState, FaultMode, FaultPage, IoMode, PartitionAssetState, StorageLevel } from "../courseAssetBridge";
+import { buildLinkingModes } from "./linkingModesModel";
+import type { BufferAssetState, CourseAssetState, FaultMode, FaultPage, IoMode, LinkingMode, LinkingModule, PartitionAssetState, StorageLevel } from "../courseAssetBridge";
 
 const COLORS = {
   chassis: "#343c5c", graphite: "#263046", enamel: "#cbd5db", alloy: "#b0c2cf",
@@ -166,12 +167,18 @@ export interface FaultInstrument {
   playback:FaultPlayback|null;
   cue:{object:Group;text:string;kind:"page"|"control";page:FaultPage|null;route:string;stage:"departure"|"transit"|"arrival";progress:number}|null;
 }
+export interface LinkingPlayback {mode:LinkingMode;step:number;kind:"link"|"load"|"call";modules:LinkingModule[]}
+export interface LinkingInstrument {
+  playback:LinkingPlayback|null;
+  cue:{object:Group;text:string;kind:LinkingPlayback["kind"];module:LinkingModule;progress:number}|null;
+}
 export interface CourseModel {
   root:Group; parts:Map<string,BenchPart>; units:Map<number,UnitPart>; datums:OffsetDatum[]; numerals:Mesh[]; bankLabels:BankLabel[];
   signal:Mesh<BufferGeometry,MeshStandardMaterial>|undefined;
   copyFlow?:{duration:number;playback:CopyPlayback|null;marker:CopyMarker|null};
   ioInstrument?:IoInstrument;
   faultInstrument?:FaultInstrument;
+  linkingInstrument?:LinkingInstrument;
   transitionDuration?:number;
   update:(state:CourseAssetState)=>void;
   transition?:((before:CourseAssetState,after:CourseAssetState)=>((progress:number)=>void)|undefined);
@@ -179,6 +186,7 @@ export interface CourseModel {
   dispose:()=>void;
 }
 export function buildCourseAsset(initial: CourseAssetState):CourseModel {
+  if(initial.topic==="linking-modes")return buildLinkingModes(initial);
   if(initial.topic==="page-fault-interrupt")return buildPageFault(initial);
   if(initial.topic==="storage-hierarchy")return buildStorageHierarchy(initial);
   if(initial.topic==="io-control")return buildIoControl(initial);

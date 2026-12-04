@@ -3,7 +3,7 @@ import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch, ty
 import { motionEnabledKey } from "../uiPreferences";
 import copy from "../data/courseAssetCopy.json";
 import { checkBuildVersion } from "../routeRecovery";
-import type { CopyPlayback, FaultPlayback, IoPlayback } from "../visuals/courseAssetModels";
+import type { CopyPlayback, FaultPlayback, IoPlayback, LinkingPlayback } from "../visuals/courseAssetModels";
 import { COURSE_ASSET_CONTROL, ownCourseAssetFrame, parseCourseAssetState,
   type CourseAssetAction, type CourseAssetState, type CourseAssetTopic, type StorageLevel, type ThreadId } from "../courseAssetBridge";
 
@@ -19,6 +19,18 @@ const hierarchy = computed(() => state.value?.topic === "storage-hierarchy" ? st
 const threads = computed(() => state.value?.topic === "process-thread" ? state.value : null);
 const io = computed(() => state.value?.topic === "io-control" ? state.value : null);
 const fault = computed(() => state.value?.topic === "page-fault-interrupt" ? state.value : null);
+const linking = computed(() => state.value?.topic === "linking-modes" ? state.value : null);
+const linkingPlayback = shallowRef<LinkingPlayback | null>(null);
+const linkingSyncing = ref(false);
+function updateLinkingPlayback(value: LinkingPlayback | null): void {
+  linkingSyncing.value = false;
+  linkingPlayback.value = value;
+}
+const pendingLinking = computed(() => {
+  const s=linking.value,p=linkingPlayback.value;
+  return open.value && !failed.value && s?.visible && p && s.mode === p.mode && s.step === p.step ? p : null;
+});
+const linkingModes=[{id:"static",label:"静态链接"},{id:"load",label:"装入时"},{id:"runtime",label:"运行时"}] as const;
 const faultPlayback = shallowRef<FaultPlayback | null>(null);
 const pendingFault = computed(() => {
   const s=fault.value,p=faultPlayback.value;
@@ -54,9 +66,10 @@ const intros: Record<CourseAssetTopic, string> = { "partition-homework": copy.pa
   "address-homework": copy.paging_intro, "file-linked": copy.linked_intro, "storage-hierarchy": copy.hierarchy_intro,
   "process-thread": "只操作一件事：同进程的线程共享资源，却有各自执行进度和栈。",
   "io-control": "观察同一份4单位输入任务：CPU什么时候等待、什么时候能做别的，以及数据真正由谁搬。",
-  "page-fault-interrupt": "按步骤区分缺页异常、调页I/O、就绪、调度与重试，再和一次普通外部中断对照。" };
+  "page-fault-interrupt": "按步骤区分缺页异常、调页I/O、就绪、调度与重试，再和一次普通外部中断对照。",
+  "linking-modes": "主模块A会调用B，但备用模块C在本例始终不会被调用。观察调用关系何时接上、哪些模块被装入。" };
 const intro = computed(() => intros[props.topic]);
-const requiresOriginalReveal = computed(() => ["file-linked","storage-hierarchy","process-thread","io-control","page-fault-interrupt"].includes(props.topic));
+const requiresOriginalReveal = computed(() => ["file-linked","storage-hierarchy","process-thread","io-control","page-fault-interrupt","linking-modes"].includes(props.topic));
 const canInspect = computed(() => (!paging.value || paging.value.mode === "paging") && (!requiresOriginalReveal.value || state.value?.visible));
 let owner: Window | null = null, generation = 0;
 let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -70,6 +83,11 @@ function receive(event: MessageEvent): void {
   if (!source) return;
   const value = parseCourseAssetState(event.data, props.topic);
   if (value) {
+    if (value.topic === "linking-modes" && linking.value && value.visible && open.value && scene.value
+      && (linking.value.mode !== value.mode || linking.value.step !== value.step)) linkingSyncing.value = true;
+    if (value.topic !== "linking-modes" || !value.visible) linkingSyncing.value = false;
+    if (value.topic !== "linking-modes" || linking.value?.mode !== value.mode
+      || linking.value?.step !== value.step || !value.visible) linkingPlayback.value = null;
     if (value.topic !== "page-fault-interrupt" || fault.value?.mode !== value.mode
       || fault.value?.step !== value.step || !value.visible) faultPlayback.value = null;
     if (value.topic !== "io-control" || io.value?.mode !== value.mode
@@ -93,6 +111,8 @@ async function toggle(): Promise<void> {
   copyPlayback.value = null;
   ioPlayback.value = null;
   faultPlayback.value = null;
+  linkingPlayback.value = null;
+  linkingSyncing.value = false;
   clearTimeout(timeout);
   if (!open.value) { scene.value = null; return; }
   checkVersion();
@@ -114,6 +134,8 @@ watch(() => props.topic, () => {
   copyPlayback.value = null;
   ioPlayback.value = null;
   faultPlayback.value = null;
+  linkingPlayback.value = null;
+  linkingSyncing.value = false;
 });
 window.addEventListener("message", receive);
 onBeforeUnmount(() => {
@@ -131,8 +153,8 @@ onBeforeUnmount(() => {
       <p v-else-if="!scene || !state" role="status">{{ copy.loading }}</p>
       <template v-else>
         <component v-if="canInspect" :is="scene" :state="state" :active="open && !failed" :motion="motion"
-          @copy-playback="copyPlayback = $event" @io-playback="ioPlayback = $event" @fault-playback="faultPlayback = $event" @lesson-action="selectThread"
-          @unavailable="failed = true; scene = null; copyPlayback = null; ioPlayback = null; faultPlayback = null; checkVersion()" />
+          @copy-playback="copyPlayback = $event" @io-playback="ioPlayback = $event" @fault-playback="faultPlayback = $event" @linking-playback="updateLinkingPlayback" @lesson-action="selectThread"
+          @unavailable="failed = true; scene = null; copyPlayback = null; ioPlayback = null; faultPlayback = null; linkingPlayback = null; linkingSyncing = false; checkVersion()" />
         <div class="asset-course-controls">
           <p v-if="!state.visible" class="asset-message">{{ copy.locked }}</p>
           <template v-if="partition">
@@ -173,6 +195,12 @@ onBeforeUnmount(() => {
             <p v-if="state.visible" class="asset-step">第 {{ fault.step }} / {{ fault.totalSteps }} 步 · PC {{ fault.pc }} · 保存返回PC {{ fault.savedPC ?? '—' }} · P：{{ pendingFault ? '阻塞' : fault.processState }} · 已驻留 {{ displayedFaultPages.join('、') || '无' }}<template v-if="pendingFault"> · 等待外存I/O</template></p>
             <div class="asset-actions"><button type="button" :disabled="!state.visible" :aria-pressed="fault.mode === 'single'" @click="control('single')">一次缺页</button><button type="button" :disabled="!state.visible" :aria-pressed="fault.mode === 'double'" @click="control('double')">两次缺页</button><button type="button" :disabled="!state.visible" :aria-pressed="fault.mode === 'external'" @click="control('external')">外部中断</button></div>
             <div class="asset-actions"><button type="button" :disabled="!state.visible || fault.step === 0" @click="control('previous')">上一步</button><button type="button" :disabled="!state.visible || fault.completed" @click="control('next')">下一步 →</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
+          </template>
+          <template v-else-if="linking">
+            <p v-if="state.visible" class="asset-step">第 {{ linking.step }} / {{ linking.totalSteps }} 步 · <template v-if="linkingSyncing">{{ copy.loading }}</template><template v-else-if="pendingLinking">{{ {link:'链接',load:'装入',call:'调用'}[pendingLinking.kind] }}：{{ pendingLinking.modules.join('、') }}</template><template v-else>已装入 {{ linking.loadedUnits }} 教学单位 · 链接：{{ linking.linkedTargets.join('、') || '尚未链接' }}</template></p>
+            <div class="asset-actions"><button v-for="mode in linkingModes" :key="mode.id" type="button" :disabled="!state.visible" :aria-pressed="linking.mode === mode.id" @click="control(mode.id)">{{ mode.label }}</button></div>
+            <div class="asset-actions"><button type="button" :disabled="!state.visible || linking.step === 0" @click="control('previous')">上一步</button><button type="button" :disabled="!state.visible || linking.completed" @click="control('next')">下一步 →</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
+            <p class="asset-note">A4 + B3 + C2 · 教学模块示意，不代表实际页面驻留量。</p>
           </template>
           <template v-else-if="io">
             <p v-if="state.visible" class="asset-step">第 {{ io.step }} / {{ io.totalSteps }} 步 · CPU：{{ io.cpuState }} · 数据搬运：{{ io.transferBy ?? '—' }} · 内存 {{ ioDelivered }} / 4</p>

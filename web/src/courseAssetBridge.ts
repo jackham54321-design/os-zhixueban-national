@@ -1,6 +1,6 @@
 // Public scene facts only. Original lesson HTML owns operations and learning state.
-export type CourseAssetTopic = "partition-homework" | "buffering-basics" | "address-homework" | "file-linked" | "storage-hierarchy" | "process-thread" | "io-control" | "page-fault-interrupt";
-export type CourseAssetAction = "request" | "next" | "previous" | "finish" | "reset" | "send" | "consume" | "buffered" | "unbuffered" | "paging" | "read" | "first" | "hit" | "run" | "write" | "stack" | "P1" | "P2" | "Q1" | "Q2" | "direct" | "interrupt" | "dma" | "channel" | "single" | "double" | "external";
+export type CourseAssetTopic = "partition-homework" | "buffering-basics" | "address-homework" | "file-linked" | "storage-hierarchy" | "process-thread" | "io-control" | "page-fault-interrupt" | "linking-modes";
+export type CourseAssetAction = "request" | "next" | "previous" | "finish" | "reset" | "send" | "consume" | "buffered" | "unbuffered" | "paging" | "read" | "first" | "hit" | "run" | "write" | "stack" | "P1" | "P2" | "Q1" | "Q2" | "direct" | "interrupt" | "dma" | "channel" | "single" | "double" | "external" | "static" | "load" | "runtime";
 export interface PartitionAssetState {
   topic: "partition-homework";
   visible: boolean;
@@ -98,7 +98,21 @@ export interface PageFaultAssetState {
   phase: "start" | "fault" | "io" | "ready" | "retry" | "complete" | "boundary" | "external";
   activePage: FaultPage | null;
 }
-export type CourseAssetState = PartitionAssetState | BufferAssetState | PagingAssetState | LinkedAssetState | HierarchyAssetState | ProcessThreadAssetState | IoControlAssetState | PageFaultAssetState;
+export type LinkingMode = "static" | "load" | "runtime";
+export type LinkingModule = "A" | "B" | "C";
+export interface LinkingAssetState {
+  topic: "linking-modes";
+  visible: boolean;
+  mode: LinkingMode;
+  step: number;
+  totalSteps: 2 | 3;
+  linkedTargets: ("B" | "C")[];
+  residentModules: LinkingModule[];
+  loadedUnits: number;
+  loadCounts: { A: 0 | 1; B: 0 | 1; C: 0 | 1 };
+  completed: boolean;
+}
+export type CourseAssetState = PartitionAssetState | BufferAssetState | PagingAssetState | LinkedAssetState | HierarchyAssetState | ProcessThreadAssetState | IoControlAssetState | PageFaultAssetState | LinkingAssetState;
 export const COURSE_ASSET_STATE = "os-agent:course-asset-state:v1";
 export const COURSE_ASSET_CONTROL = "os-agent:course-asset-control:v1";
 
@@ -128,6 +142,24 @@ function integer(value: unknown, low: number, high: number): value is number {
 }
 export function parseCourseAssetState(value: unknown, topic: CourseAssetTopic): CourseAssetState | null {
   if (!record(value) || value.type !== COURSE_ASSET_STATE || value.topic !== topic || typeof value.visible !== "boolean") return null;
+  if (topic === "linking-modes") {
+    const mode=value.mode;
+    if (mode !== "static" && mode !== "load" && mode !== "runtime") return null;
+    const totalSteps=mode === "load" ? 2 : 3;
+    if (!integer(value.step,0,totalSteps) || value.totalSteps !== totalSteps || !record(value.loadCounts)) return null;
+    const step=value.step;
+    const counts=value.loadCounts;
+    const linkedTargets: ("B"|"C")[] = step === 0 || mode === "runtime" && step === 1 ? [] : mode === "runtime" ? ["B"] : ["B","C"];
+    const residentModules: LinkingModule[] = step === 0 || mode === "static" && step === 1 ? [] : mode === "runtime" ? step === 1 ? ["A"] : ["A","B"] : ["A","B","C"];
+    const loadedUnits=residentModules.length === 0 ? 0 : mode === "runtime" ? step === 1 ? 4 : 7 : 9;
+    const loadCounts={A:Number(residentModules.includes("A")) as 0|1,B:Number(residentModules.includes("B")) as 0|1,C:Number(residentModules.includes("C")) as 0|1};
+    if (!Array.isArray(value.linkedTargets) || value.linkedTargets.length !== linkedTargets.length
+      || value.linkedTargets.some((m,i)=>m !== linkedTargets[i]) || !Array.isArray(value.residentModules)
+      || value.residentModules.length !== residentModules.length || value.residentModules.some((m,i)=>m !== residentModules[i])
+      || value.loadedUnits !== loadedUnits || value.completed !== (step === totalSteps)
+      || (["A","B","C"] as const).some(m=>counts[m] !== loadCounts[m])) return null;
+    return {topic,visible:value.visible,mode,step,totalSteps,linkedTargets,residentModules,loadedUnits,loadCounts,completed:step === totalSteps};
+  }
   if (topic === "page-fault-interrupt") {
     const mode = value.mode;
     if (mode !== "single" && mode !== "double" && mode !== "external") return null;

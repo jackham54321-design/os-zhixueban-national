@@ -5,7 +5,7 @@ import {
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { CourseAssetState, StorageLevel } from "../courseAssetBridge";
-import { buildCourseAsset, type CopyMarker, type CopyPlayback, type CourseModel, type FaultInstrument, type FaultPlayback, type IoInstrument, type IoPlayback } from "./courseAssetModels";
+import { buildCourseAsset, type CopyMarker, type CopyPlayback, type CourseModel, type FaultInstrument, type FaultPlayback, type IoInstrument, type IoPlayback, type LinkingInstrument, type LinkingPlayback } from "./courseAssetModels";
 
 export interface BenchCamera { yaw:number; elevation:number; zoom:number; focusId?:string }
 interface ProjectedNote {
@@ -26,6 +26,8 @@ export interface AssetFrame {
   ioCue?:Omit<NonNullable<IoInstrument["cue"]>,"object">&{x:number;y:number;tipX:number;tipY:number};
   faultPlayback?:FaultPlayback|null;
   faultCue?:Omit<NonNullable<FaultInstrument["cue"]>,"object">&{x:number;y:number;tipX:number;tipY:number};
+  linkingPlayback?:LinkingPlayback|null;
+  linkingCue?:Omit<NonNullable<LinkingInstrument["cue"]>,"object">&{x:number;y:number;tipX:number;tipY:number};
 }
 export const defaultBenchCamera = ():BenchCamera=>({yaw:.34,elevation:.59,zoom:1});
 const smooth = (t:number)=>t*t*(3-2*t);
@@ -141,6 +143,7 @@ function selectionCorners(part:Object3D,camera:PerspectiveCamera,w:number,h:numb
 }
 
 function snapshotKey(state:CourseAssetState) {
+  if(state.topic==="linking-modes")return [state.topic,state.mode,state.step,state.linkedTargets.join(","),state.residentModules.join(","),state.loadedUnits].join("|");
   if(state.topic==="page-fault-interrupt")return [state.topic,state.mode,state.step,state.phase,state.activePage,state.pc,state.savedPC,state.processState,state.residentPages.join(","),state.retried].join("|");
   if(state.topic==="io-control")return [state.topic,state.mode,state.step,state.cpuState,state.transferBy,state.transferred,state.notification,state.completed].join("|");
   if(state.topic==="process-thread"){
@@ -212,7 +215,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
     function select(id:string){
       restoreSelection();
       const part=model!.parts.get(id);selected=part?.id??"";
-      if(["storage-hierarchy","io-control","process-thread","page-fault-interrupt"].includes(model!.root.userData.lesson))return;
+      if(["storage-hierarchy","io-control","process-thread","page-fault-interrupt","linking-modes"].includes(model!.root.userData.lesson))return;
       part?.object.traverse(child=>{
         if(!(child instanceof Mesh)||!(child.material instanceof MeshStandardMaterial))return;
         const original=child.material;
@@ -228,7 +231,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
     function update(state:CourseAssetState,motion:boolean,time:number){
       const next=snapshotKey(state);
       if(next!==stamp){
-        const interruptedCopy=!!cue&&!!(model!.copyFlow||model!.ioInstrument||model!.faultInstrument)&&time-cue.start<cue.duration;
+        const interruptedCopy=!!cue&&!!(model!.copyFlow||model!.ioInstrument||model!.faultInstrument||model!.linkingInstrument)&&time-cue.start<cue.duration;
         cue?.sample(1);cue=undefined;
         const continuing=state.topic==="buffering-basics"&&previous.topic===state.topic&&previous.mode===state.mode
           &&state.step===previous.step+1&&state.waiting===null&&state.lastAction!==null;
@@ -239,9 +242,9 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
           scene.remove(model!.root);model!.dispose();model=buildCourseAsset(state);scene.add(model.root);selected="";lastCopyAdvance=-Infinity;
         }else{
           model!.update(state);
-          const advancingCopy=(state.topic==="storage-hierarchy"||state.topic==="io-control"||state.topic==="page-fault-interrupt")&&previous.topic===state.topic&&previous.mode===state.mode&&state.step===previous.step+1;
+          const advancingCopy=(state.topic==="storage-hierarchy"||state.topic==="io-control"||state.topic==="page-fault-interrupt"||state.topic==="linking-modes")&&previous.topic===state.topic&&previous.mode===state.mode&&state.step===previous.step+1;
           const skipBurst=advancingCopy&&(interruptedCopy||time-lastCopyAdvance<190);
-          if(advancingCopy)lastCopyAdvance=time;else if(state.topic==="storage-hierarchy"||state.topic==="io-control"||state.topic==="page-fault-interrupt")lastCopyAdvance=-Infinity;
+          if(advancingCopy)lastCopyAdvance=time;else if(state.topic==="storage-hierarchy"||state.topic==="io-control"||state.topic==="page-fault-interrupt"||state.topic==="linking-modes")lastCopyAdvance=-Infinity;
           const sample=motion&&!skipBurst?model!.transition?.(previous,state):undefined;
           if(sample)cue={start:time,duration:model!.transitionDuration??model!.copyFlow?.duration??420,sample};
         }
@@ -255,7 +258,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
         select(selected);previous=state;stamp=next;
       }
       if(!motion){action=undefined;liftMotion=undefined;lift=liftTarget;cue?.sample(1);cue=undefined;}
-      if(cue){const t=Math.min(1,Math.max(0,(time-cue.start)/cue.duration));cue.sample(model!.copyFlow||model!.ioInstrument||model!.faultInstrument?t:smooth(t));if(t===1)cue=undefined;}
+      if(cue){const t=Math.min(1,Math.max(0,(time-cue.start)/cue.duration));cue.sample(model!.copyFlow||model!.ioInstrument||model!.faultInstrument||model!.linkingInstrument?t:smooth(t));if(t===1)cue=undefined;}
       let progress=1;
       if(action){
         progress=Math.min(1,Math.max(0,(time-action.start)/500));
@@ -287,7 +290,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
       direction.set(a*c,s,b*c);right.set(b,0,-a);up.set(-a*s,c,-b*s);
       const deep=previous.topic==="address-homework"||previous.topic==="file-linked";
       const hierarchy=previous.topic==="storage-hierarchy";
-      const mechanism=previous.topic==="io-control"||previous.topic==="process-thread"||previous.topic==="page-fault-interrupt",fitted=hierarchy||mechanism;
+      const mechanism=previous.topic==="io-control"||previous.topic==="process-thread"||previous.topic==="page-fault-interrupt"||previous.topic==="linking-modes",fitted=hierarchy||mechanism;
       contact.visible=!fitted;ground.position.y=fitted?-.018:0;
       key.intensity=fitted?1.72:2.18;rim.intensity=fitted?1.01:1.32;
       scene.environmentIntensity=fitted?.57:.72;renderer.toneMappingExposure=fitted?.90:.96;
@@ -326,7 +329,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
           }
         }
       }
-      let offsets:ProjectedNote[]|undefined,banks:ProjectedNote[]|undefined,corners:string|undefined,packet:AssetFrame["packet"],ioCue:AssetFrame["ioCue"],faultCue:AssetFrame["faultCue"];
+      let offsets:ProjectedNote[]|undefined,banks:ProjectedNote[]|undefined,corners:string|undefined,packet:AssetFrame["packet"],ioCue:AssetFrame["ioCue"],faultCue:AssetFrame["faultCue"],linkingCue:AssetFrame["linkingCue"];
       if(hierarchy){
         banks=hardwareNotes(model!,camera,w,h,part?.object.userData.levels??[]);offsets=[];
         if(part)corners=selectionCorners(part.object,camera,w,h);
@@ -341,13 +344,14 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
         }
       }else if(mechanism){
         offsets=[];banks=mechanismNotes(model!,camera,w,h);if(part)corners=selectionCorners(part.object,camera,w,h);
-        const m=model!.ioInstrument?.cue??model!.faultInstrument?.cue;
+        const m=model!.ioInstrument?.cue??model!.faultInstrument?.cue??model!.linkingInstrument?.cue;
         if(m){
           m.object.getWorldPosition(anchor).project(camera);const tipX=(1+anchor.x)*w/2,tipY=(1-anchor.y)*h/2;
           if(anchor.z>=-1&&anchor.z<=1&&tipX>=0&&tipX<=w&&tipY>=0&&tipY<=h){
             const coords={tipX,tipY,x:Math.max(38,Math.min(w-38,tipX)),y:Math.max(43,Math.min(h-43,tipY-19))};
             if("wire" in m){const {text,kind,stage,units,wire,progress}=m;ioCue={text,kind,stage,units,wire,progress,...coords};}
-            else{const{text,kind,stage,page,route,progress}=m;faultCue={text,kind,stage,page,route,progress,...coords};}
+            else if("route" in m){const{text,kind,stage,page,route,progress}=m;faultCue={text,kind,stage,page,route,progress,...coords};}
+            else{const {text,kind,module,progress}=m;linkingCue={text,kind,module,progress,...coords};}
           }
         }
       }else if(model!.bankLabels.length){
@@ -388,7 +392,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
         }
       }
       return {more:!!action||!!liftMotion||!!cue,selected,pin,offsets,banks,selectionCorners:corners,packet,copyPlayback:model!.copyFlow?.playback,
-        ioCue,ioPlayback:model!.ioInstrument?.playback,faultCue,faultPlayback:model!.faultInstrument?.playback,
+        ioCue,ioPlayback:model!.ioInstrument?.playback,faultCue,faultPlayback:model!.faultInstrument?.playback,linkingCue,linkingPlayback:model!.linkingInstrument?.playback,
         parts:[...model!.parts.values()].map(({id,label,detail})=>({id,label,detail}))};
     }
     function pick(x:number,y:number){
