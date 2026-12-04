@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute,
-  Group, Mesh, MeshStandardMaterial, Path, Shape, TorusGeometry,
+  BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, CubicBezierCurve3, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute,
+  Group, Mesh, MeshStandardMaterial, Path, Shape, TorusGeometry, TubeGeometry, Vector3,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { BufferAssetState, CourseAssetState, PartitionAssetState } from "../courseAssetBridge";
@@ -10,6 +10,7 @@ const COLORS = {
   satin: "#8193a6", brass: "#c99754", copper: "#b66b48", ceramic: "#f0f1e5",
   teal: "#428c8c", jade: "#80bbb3", violet: "#7a74b1", lime: "#cbea81",
   amber: "#ddad61", navy: "#46527e", lavender: "#a198c6", ink: "#253451",
+  pagingSource: "#283878", pagingRoute: "#43b79a",
 } as const;
 type Finish = keyof typeof COLORS;
 type Block = PartitionAssetState["segments"][number];
@@ -120,16 +121,17 @@ function digitBars(value:string,x:number,y:number,z:number,height:number):Bar[] 
   });return result;
 }
 
-function chassis(k:BenchTools,root:Group,variant:"address"|"transfer"){
+function chassis(k:BenchTools,root:Group,variant:"address"|"transfer"|"paging"){
   const p=group(root,"01 / instrument chassis");
-  const d=variant==="address"?2.95:3.05;
+  const d=variant==="paging"?4.72:variant==="address"?2.95:3.05;
   k.slab(p,"Powder-coated lower casting","lower/"+d,outline(7.80,d,.31),.26,.055,"chassis",0,.16,0);
   k.slab(p,"Continuous dark gasket","seal/"+d,outline(7.74,d-.04,.28),.047,.023,"graphite",0,.448,0);
   const lid=outline(7.68,d-.09,.29);
   for(const x of [-3.56,3.56])for(let n=0;n<3;n++)slotHole(lid,x,(n-1)*.24,.19,.09);
   k.slab(p,"Beveled instrument deck","deck/"+d,lid,.128,.031,"enamel",0,.505,0);
   for(const x of [-3.56,3.56])k.box(p,"Recessed ventilation lining",x,.539,0,.26,.039,.69,.018,"graphite");
-  for(const x of [-3.38,3.38])for(const z of [-1.12,1.12]){
+  const footZ=variant==="paging"?2.03:1.12;
+  for(const x of [-3.38,3.38])for(const z of [-footZ,footZ]){
     k.cylinder(p,"Foot / isolator",x,.104,z,.20,.172,"graphite");
     k.cylinder(p,"Foot / metallic collar",x,.148,z,.205,.031,"satin");
     k.screw(p,"Captive screw",x,.671,z);
@@ -144,9 +146,13 @@ function chassis(k:BenchTools,root:Group,variant:"address"|"transfer"){
 
 interface MovingGroup { object:Group; base:number; lift:number }
 export interface UnitPart { id:number; object:Group; targetX:number }
+export interface OffsetDatum { id:"logical"|"physical"; tip:Group; text:string }
+interface BankLabel { id:"pages"|"frames"; text:string; anchor:Group; halfWidth:number; halfDepth:number }
 export function buildCourseAsset(initial: CourseAssetState) {
-  const k=new BenchTools(),root=new Group();root.name=initial.topic==="partition-homework"?"Address space / section instrument":"FIFO / transfer instrument";
+  const k=new BenchTools(),root=new Group();
+  root.name=initial.topic==="partition-homework"?"Address space / section instrument":initial.topic==="address-homework"?"Paged address / translation comparator":"FIFO / transfer instrument";
   const parts=new Map<string,BenchPart>(), lifted:MovingGroup[]=[], units=new Map<number,UnitPart>();
+  const datums:OffsetDatum[]=[],numerals:Mesh[]=[],bankLabels:BankLabel[]=[];
   const pick=(id:string,label:string,detail:string,object:Group)=>{
     object.userData={...object.userData,partId:id,label,detail};parts.set(id,{id,label,detail,object});return object;
   };
@@ -154,7 +160,7 @@ export function buildCourseAsset(initial: CourseAssetState) {
   function rail(p:Group,n:string,x:number,y:number,z:number,len:number,r:number,f:Finish){
     const m=k.cylinder(p,n,x,y,z,r,len,f,28);m.rotation.z=Math.PI/2;return m;
   }
-  const baseType=initial.topic==="partition-homework"?"address":"transfer";chassis(k,root,baseType);
+  const baseType=initial.topic==="partition-homework"?"address":initial.topic==="address-homework"?"paging":"transfer";chassis(k,root,baseType);
   const data=group(root,"03 / removable teaching assembly",0,.68,0);
   let update: (state:CourseAssetState)=>void;
   let signal: Mesh<BufferGeometry,MeshStandardMaterial> | undefined;
@@ -240,6 +246,123 @@ export function buildCourseAsset(initial: CourseAssetState) {
         if(!data.children.some(n=>n.userData.key===key)){const p=segment(b);p.userData.key=key;}
       }
     };
+  }else if(initial.topic==="address-homework"){
+    // Two sloped teaching racks share one byte axis. The page-table cords lie
+    // in the space between racks, not over their numbered faces.
+    const pitch=.48,width=1.55,byteSpan=1.28,byteOrigin=-byteSpan/2;
+    const pageX=-2.43,frameX=[.87,2.63];
+    const deck=group(data,"02 / inclined comparator frame",0,.54,0);
+    deck.rotation.x=.20;
+    const liftDeck=group(deck,"03 / removable plates and page-table cords",0,.16,0);
+    lift(liftDeck,.54);
+    bankLabels.push(
+      {id:"pages",text:"逻辑页",anchor:group(liftDeck,"Logical rack reference",pageX,.20,0),halfWidth:width/2,halfDepth:2*pitch},
+      {id:"frames",text:"物理页框",anchor:group(liftDeck,"Physical rack reference",(frameX[0]!+frameX[1]!)/2,.20,0),
+        halfWidth:(frameX[1]!-frameX[0]!+width)/2,halfDepth:4*pitch},
+    );
+    function rack(x:number,n:number,w:number,name:string){
+      const depth=n*pitch+.16;
+      k.box(deck,name+" / graphite cradle",x,.01,0,w+.12,.16,depth,.067,"graphite");
+      for(const side of [-1,1])k.box(deck,name+" / polished rail",x+side*(w/2+.028),.107,0,.074,.09,depth-.085,.026,"satin");
+      const contacts:Bar[]=[];
+      for(let i=0;i<n;i++)for(const sign of [-1,1])
+        contacts.push([x+sign*.40,.128,(i-(n-1)/2)*pitch,.25,.04,.075]);
+      k.bars(deck,name+" / registered layer contacts","paging-contacts/"+name,contacts,"brass");
+      for(const z of [-(depth/2-.17),depth/2-.17]){
+        const supportHeight=.49-Math.sin(.2)*z;
+        k.cylinder(root,name+" / standoff",x,.65+supportHeight/2,z*Math.cos(.2),.11,supportHeight,"satin",20);
+      }
+    }
+    rack(pageX,4,width,"Logical bank");rack(frameX[0]!,8,width,"Physical bank 0–7");rack(frameX[1]!,8,width,"Physical bank 8–15");
+    const channel=group(deck,"Recessed wiring channel",-.78,-.02,0);
+    k.box(channel,"Graphite channel insert",0,0,0,1.50,.10,3.96,.055,"chassis");
+    const slots:Bar[]=[];
+    for(let i=0;i<13;i++)slots.push([0,.056,(i-6)*.276,1.25,.009,.019]);
+    k.bars(channel,"Channel graduation grooves","paging-trough-lines",slots,"satin");
+    function tile(side:"page"|"frame",i:number){
+      const logical=side==="page",x=logical?pageX:frameX[Math.floor(i/8)]!;
+      const z=logical?(i-1.5)*pitch:((i%8)-3.5)*pitch;
+      const label=(logical?"逻辑页 ":"物理页框 ")+i;
+      const object=pick(side+"-"+i,label,"",group(liftDeck,label,x,0,z));
+      object.userData.byteOrigin=byteOrigin;object.userData.byteSpan=byteSpan;
+      const lid=k.box(object,"Beveled address plate",0,.091,0,width,.173,pitch-.018,.033,logical?"lavender":"enamel");
+      const tracks:Bar[]=[[0,.182,.150,byteSpan,.012,.012]];
+      for(let tick=0;tick<=8;tick++)tracks.push([byteOrigin+byteSpan*tick/8,.182,.136,.012,.012,tick%4===0?.081:.033]);
+      k.bars(object,"Byte datum / equal linear scale","paging-byte-scale",tracks,"satin");
+      const number=k.bars(object,"Permanent numeral "+i,"paging-number/"+i,digitBars(String(i),0,0,0,.286),"ink");
+      number.position.set(.412,.182,-.043);numerals.push(number);
+      return {object,lid,number};
+    }
+    const pages=Array.from({length:4},(_,i)=>tile("page",i)),frames=Array.from({length:16},(_,i)=>tile("frame",i));
+    const wireGroup=group(liftDeck,"Page-table patch cords");
+    const wires:{mesh:Mesh<BufferGeometry,MeshStandardMaterial>;normal:BufferGeometry;lit:BufferGeometry}[]=[];
+    let mapKey="";
+    function wireTable(table:number[]){
+      wireGroup.clear();wires.length=0;
+      table.forEach((f,i)=>{
+        const p=pages[i],target=frames[f];if(!p||!target)return;
+        const outside=f>=8;
+        const a=new Vector3(pageX+width/2,.105,p.object.position.z);
+        const b=new Vector3(target.object.position.x+(outside?1:-1)*width/2,.105,target.object.position.z);
+        const arch=[.07,.15,.37,.035][i]!;
+        const curve=outside
+          ? new CatmullRomCurve3([a,new Vector3(-1.35,.19,a.z),new Vector3(-.88,.22,-2.04-i*.035),
+            new Vector3(3.54,.22,-2.04-i*.035),new Vector3(3.60,.20,b.z),b],false,"catmullrom",.055)
+          : new CubicBezierCurve3(a,new Vector3(a.x+.63,.105+arch,a.z),new Vector3(b.x-.67,.105+arch,b.z),b);
+        const form=(r:number)=>k.geom("paging-cord/"+i+"/"+f+"/"+r,()=>new TubeGeometry(curve,outside?64:32,r,8,false));
+        const normal=form(.029),wire=k.mesh(wireGroup,"Page "+i+" → frame "+f,normal,"satin");
+        wire.userData={partId:"page-"+i,sourcePage:i,destinationFrame:f};wires.push({mesh:wire,normal,lit:form(.048)});
+        for(const point of [a,b]){
+          const port=k.cylinder(wireGroup,"Patch socket",point.x,point.y,point.z,.062,.070,"brass",16);
+          port.rotation.z=Math.PI/2;port.userData.partId="page-"+i;
+        }
+      });
+    }
+    const offsetMarker=(id:OffsetDatum["id"])=>{
+      const tip=group(liftDeck,id+" / byte cursor");
+      k.box(tip,"Exact byte hairline",0,.184,.004,.012,.020,.329,.003,"copper");
+      k.box(tip,"Cursor sight post",0,.217,-.139,.028,.073,.048,.008,"brass");
+      tip.visible=false;const datum={id,tip,text:""};datums.push(datum);return datum;
+    };
+    const logicalMark=offsetMarker("logical"),physicalMark=offsetMarker("physical");
+    function mark(datum:OffsetDatum,cell:typeof pages[number]|undefined,value:number,size:number){
+      datum.tip.visible=!!cell;
+      if(!cell)return;
+      const x=byteOrigin+byteSpan*value/size;
+      cell.object.add(datum.tip);datum.tip.position.set(x,0,0);
+      datum.tip.userData={byteOffset:value,byteSpan,byteOrigin,partId:cell.object.userData.partId};
+      datum.text=value+" B";
+    }
+    update=state=>{
+      if(state.topic!=="address-homework")return;
+      const table=Array.isArray(state.pageTable)?state.pageTable:[],signature=table.join("/");
+      if(mapKey!==signature){wireTable(table);mapKey=signature;}
+      const address=state.mode==="paging"?state.paging:null;
+      const showPage=!!address&&state.step>=2,showFrame=!!address&&state.step>=3;
+      bankLabels[0]!.text=showPage?"逻辑页 "+address.page:"逻辑页";
+      bankLabels[1]!.text=showFrame?"物理页框 "+address.frame:"物理页框";
+      for(const [i,p] of pages.entries()){
+        const active=showPage&&address.page===i;
+        p.lid.material=k.finish(active?"pagingSource":"lavender");p.number.material=k.finish(active?"ceramic":"ink");
+        const part=parts.get("page-"+i)!;
+        part.detail=active?"页内偏移 "+address.offset+" B":state.step>=1?"每页 "+state.pageSize+" B":"逻辑地址空间";
+        p.object.userData.detail=part.detail;
+      }
+      for(const [i,p] of frames.entries()){
+        const active=showFrame&&address.frame===i;
+        p.lid.material=k.finish(active?"jade":table.includes(i)?"alloy":"enamel");
+        const part=parts.get("frame-"+i)!;
+        part.detail=active?"页内偏移 "+address.offset+" B"+(state.step===4&&state.result!==null?" · 物理地址 "+state.result+" B":"")
+          :state.step>=1?"每框 "+state.pageSize+" B":"物理地址空间";
+        p.object.userData.detail=part.detail;
+      }
+      for(const {mesh,lit,normal} of wires){
+        const active=showFrame&&mesh.userData.sourcePage===address.page;
+        mesh.material=k.finish(active?"pagingRoute":"satin");mesh.geometry=active?lit:normal;mesh.userData.active=active;
+      }
+      mark(logicalMark,showPage?pages[address.page]:undefined,address?.offset??0,state.pageSize);
+      mark(physicalMark,showFrame?frames[address.frame]:undefined,address?.offset??0,state.pageSize);
+    };
   }else{
     const board=group(root,"02 / transfer backplane",0,.680,0);
     k.box(board,"Recessed backplane",0,.018,-.05,6.96,.10,1.76,.048,"navy");
@@ -322,7 +445,7 @@ export function buildCourseAsset(initial: CourseAssetState) {
     };
   }
   update(initial);
-  return { root, parts, units, update, signal,
+  return { root, parts, units, datums, numerals, bankLabels, update, signal,
     setExplode(amount:number){for(const item of lifted)item.object.position.y=item.base+item.lift*amount;},
     dispose(){if(signal)signal.material.dispose();k.dispose();root.clear();},
   };

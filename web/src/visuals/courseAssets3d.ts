@@ -8,16 +8,23 @@ import type { CourseAssetState } from "../courseAssetBridge";
 import { buildCourseAsset, type CourseModel } from "./courseAssetModels";
 
 export interface BenchCamera { yaw:number; elevation:number; zoom:number; focusId?:string }
+interface ProjectedNote {id:string;text:string;x:number;y:number;tipX:number;tipY:number}
 export interface AssetFrame {
   more:boolean;
   parts:{id:string;label:string;detail:string}[];
   selected:string;
   pin:{x:number;y:number}|null;
+  offsets?:ProjectedNote[];
+  banks?:ProjectedNote[];
 }
 export const defaultBenchCamera = ():BenchCamera=>({yaw:.34,elevation:.59,zoom:1});
 const smooth = (t:number)=>t*t*(3-2*t);
 
 function snapshotKey(state:CourseAssetState) {
+  if(state.topic==="address-homework"){
+    const p=state.paging;
+    return [state.topic,state.mode,state.step,state.pageSize,state.pageTable.join(","),p?.page,p?.frame,p?.offset,state.result].join("|");
+  }
   return state.topic==="partition-homework"
     ? [state.topic,state.step,...state.segments.map(b=>b.kind+b.start+"-"+b.end)].join("|")
     : [state.topic,state.mode,state.step,state.produced,state.consumed,state.queue.join(","),state.waiting,state.lastAction].join("|");
@@ -136,10 +143,13 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
       if(w!==width||h!==height||ratio!==dpr){renderer.setDrawingBufferSize(w,h,dpr);width=w;height=h;ratio=dpr;}
       const c=Math.cos(view.elevation),s=Math.sin(view.elevation),a=Math.sin(view.yaw),b=Math.cos(view.yaw);
       direction.set(a*c,s,b*c);right.set(b,0,-a);up.set(-a*s,c,-b*s);
-      focus.set(0,.69+lift*.20,0);camera.aspect=w/h;
+      const paging=previous.topic==="address-homework";
+      contact.scale.y=paging?1.5:1;
+      focus.set(0,(paging?.93:.69)+lift*.20,0);camera.aspect=w/h;
       const tan=Math.tan(camera.fov*Math.PI/360);let distance=0;
-      const maxY=previous.topic==="partition-homework"?1.50+lift*.78:1.64+lift*.55;
-      bounds.set(delta.set(-3.97,.018,-1.55),anchor.set(3.97,maxY,1.55));
+      const maxY=paging?1.98+lift*.54:previous.topic==="partition-homework"?1.50+lift*.78:1.64+lift*.55;
+      const depth=paging?2.45:1.55;
+      bounds.set(delta.set(-3.97,.018,-depth),anchor.set(3.97,maxY,depth));
       const closeup=view.focusId?model!.parts.get(view.focusId):undefined;
       if(closeup){
         model!.root.updateMatrixWorld(true);bounds.setFromObject(closeup.object);
@@ -155,7 +165,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
       camera.position.copy(focus).addScaledVector(direction,distance*framing/view.zoom);camera.up.copy(up);camera.lookAt(focus);
       camera.updateProjectionMatrix();renderer.render(scene,camera);if(shaderFailed)throw Error("Instrument shader unavailable");
       const part=model!.parts.get(selected);let pin:AssetFrame["pin"]=null;
-      if(part){
+      if(part&&!paging){
         bounds.setFromObject(part.object);bounds.getCenter(anchor);anchor.y=bounds.max.y+.04;
         anchor.project(camera);pin={x:(anchor.x+1)*w/2,y:(1-anchor.y)*h/2};
         if(part.id==="bank"){
@@ -167,7 +177,44 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
           }
         }
       }
-      return {more:!!action||!!liftMotion,selected,pin,parts:[...model!.parts.values()].map(({id,label,detail})=>({id,label,detail}))};
+      let offsets:ProjectedNote[]|undefined,banks:ProjectedNote[]|undefined;
+      if(paging){
+        offsets=[];banks=[];
+        const obstacles=model!.numerals.map(number=>{
+          anchor.setFromMatrixPosition(number.matrixWorld).project(camera);
+          return {x:(1+anchor.x)*w/2,y:(1-anchor.y)*h/2,halfWidth:8,halfHeight:6};
+        });
+        function place(id:string,text:string,tipX:number,tipY:number,halfWidth:number,choices:number[][]):ProjectedNote{
+          let best=Infinity,x=tipX,y=tipY;
+          for(const [dx,dy] of choices){
+            const cx=Math.max(halfWidth+1,Math.min(w-halfWidth-1,tipX+dx!)),cy=Math.max(12,Math.min(h-12,tipY+dy!));
+            const score=obstacles.reduce((sum,pt)=>sum+
+              Math.max(0,halfWidth+pt.halfWidth-Math.abs(cx-pt.x))*Math.max(0,10+pt.halfHeight-Math.abs(cy-pt.y)),0);
+            if(score<best){best=score;x=cx;y=cy;if(score===0)break;}
+          }
+          obstacles.push({x,y,halfWidth,halfHeight:10});return {id,text,x,y,tipX,tipY};
+        }
+        for(const bank of model!.bankLabels){
+          let tipX=0,tipY=Infinity;
+          for(const [x,z] of [[0,-bank.halfDepth],[0,bank.halfDepth],[-bank.halfWidth,0],[bank.halfWidth,0]]){
+            bank.anchor.localToWorld(anchor.set(x!,0,z!)).project(camera);
+            const px=(1+anchor.x)*w/2,py=(1-anchor.y)*h/2;
+            if(px>=0&&px<=w&&py>=0&&py<=h&&py<tipY){tipX=px;tipY=py;}
+          }
+          const titleHalfWidth=(bank.id==="pages"?24:30)+(bank.text.includes(" ")?8:0);
+          if(Number.isFinite(tipY))banks.push(place(bank.id,bank.text,tipX,tipY,titleHalfWidth,
+            [[0,-14],[-19,-20],[19,-20],[0,-32],[-25,15],[25,15]]));
+        }
+        for(const datum of model!.datums){
+          if(!datum.tip.visible)continue;
+          datum.tip.localToWorld(anchor.set(0,.247,-.139)).project(camera);
+          const tipX=(1+anchor.x)*w/2,tipY=(1-anchor.y)*h/2;
+          if(tipX<0||tipX>w||tipY<0||tipY>h)continue;
+          offsets.push(place(datum.id,datum.text,tipX,tipY,20,
+            [[-23,-13],[-23,12],[0,-22],[-35,0],[0,22],[22,-12],[27,14],[-32,-26],[-33,29],[-44,-15],[40,20]]));
+        }
+      }
+      return {more:!!action||!!liftMotion,selected,pin,offsets,banks,parts:[...model!.parts.values()].map(({id,label,detail})=>({id,label,detail}))};
     }
     function pick(x:number,y:number){
       if(!width||!height)return "";

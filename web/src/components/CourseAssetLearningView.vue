@@ -11,6 +11,8 @@ const scene = shallowRef<Component | null>(null), state = shallowRef<CourseAsset
 const motion = inject(motionEnabledKey, ref(true));
 const partition = computed(() => state.value?.topic === "partition-homework" ? state.value : null);
 const buffer = computed(() => state.value?.topic === "buffering-basics" ? state.value : null);
+const paging = computed(() => state.value?.topic === "address-homework" ? state.value : null);
+const intro = computed(() => props.topic === "partition-homework" ? copy.partition_intro : props.topic === "address-homework" ? copy.paging_intro : copy.buffer_intro);
 let owner: Window | null = null, generation = 0;
 let timeout: ReturnType<typeof setTimeout> | undefined;
 function requestState(): void {
@@ -60,11 +62,11 @@ onBeforeUnmount(() => {
   <section class="course-asset" data-course-asset aria-label="三维实验台">
     <button class="asset-entry" type="button" :aria-expanded="open" @click="toggle"><span>{{ open ? '收起三维模型' : copy.entry }}</span><span aria-hidden="true">{{ open ? '−' : '＋' }}</span></button>
     <div v-if="open" class="asset-body">
-      <p class="asset-intro">{{ topic === 'partition-homework' ? copy.partition_intro : copy.buffer_intro }}</p>
+      <p class="asset-intro">{{ intro }}</p>
       <p v-if="failed" class="asset-message" role="status">{{ copy.unavailable }}</p>
       <p v-else-if="!scene || !state" role="status">{{ copy.loading }}</p>
       <template v-else>
-        <component :is="scene" :state="state" :active="open && !failed" :motion="motion" @unavailable="failed = true; scene = null" />
+        <component v-if="!paging || paging.mode === 'paging'" :is="scene" :state="state" :active="open && !failed" :motion="motion" @unavailable="failed = true; scene = null" />
         <div class="asset-course-controls">
           <p v-if="!state.visible" class="asset-message">{{ copy.locked }}</p>
           <template v-if="partition">
@@ -78,6 +80,13 @@ onBeforeUnmount(() => {
             <div class="asset-actions"><button type="button" :disabled="!state.visible || buffer.produced === 6" @click="control('send')">CPU发送</button><button type="button" :disabled="!state.visible || buffer.consumed === 6" @click="control('consume')">设备处理</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
             <p v-if="buffer.waiting === 'full'" class="asset-message" role="status">{{ copy.full }}</p>
             <p v-else-if="buffer.waiting === 'empty'" class="asset-message" role="status">{{ copy.empty }}</p>
+          </template>
+          <template v-else-if="paging">
+            <button v-if="paging.mode === 'segment'" type="button" :disabled="!state.visible" @click="control('paging')">第2题：分页</button>
+            <template v-else>
+              <p class="asset-step">第 {{ paging.step }} / 4 步<span v-if="paging.step >= 2 && paging.paging"> · 页 {{ paging.paging.page }}<span v-if="paging.step >= 3"> → 框 {{ paging.paging.frame }}</span> · 偏移 {{ paging.paging.offset }} B</span><strong v-if="paging.result !== null"> · 物理地址 {{ paging.result }} B</strong></p>
+              <div class="asset-actions"><button type="button" :disabled="!state.visible || paging.step === 0" @click="control('previous')">上一步</button><button type="button" :disabled="!state.visible || paging.step === 4" @click="control('next')">下一步 →</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
+            </template>
           </template>
         </div>
       </template>
