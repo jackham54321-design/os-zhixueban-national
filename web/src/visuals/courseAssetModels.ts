@@ -6,7 +6,8 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { buildStorageHierarchy } from "./storageHierarchyModel";
 import { buildIoControl } from "./ioControlModel";
 import { buildProcessThread } from "./processThreadModel";
-import type { BufferAssetState, CourseAssetState, IoMode, PartitionAssetState, StorageLevel } from "../courseAssetBridge";
+import { buildPageFault } from "./pageFaultModel";
+import type { BufferAssetState, CourseAssetState, FaultMode, FaultPage, IoMode, PartitionAssetState, StorageLevel } from "../courseAssetBridge";
 
 const COLORS = {
   chassis: "#343c5c", graphite: "#263046", enamel: "#cbd5db", alloy: "#b0c2cf",
@@ -160,11 +161,17 @@ export interface IoInstrument {
   playback:IoPlayback|null;
   cue:{object:Group;text:string;kind:"data"|"control"|"notice";stage:"departure"|"transit"|"actor"|"arrival";wire:string;units:number;progress:number}|null;
 }
+export interface FaultPlayback {mode:FaultMode;step:number;page:FaultPage}
+export interface FaultInstrument {
+  playback:FaultPlayback|null;
+  cue:{object:Group;text:string;kind:"page"|"control";page:FaultPage|null;route:string;stage:"departure"|"transit"|"arrival";progress:number}|null;
+}
 export interface CourseModel {
   root:Group; parts:Map<string,BenchPart>; units:Map<number,UnitPart>; datums:OffsetDatum[]; numerals:Mesh[]; bankLabels:BankLabel[];
   signal:Mesh<BufferGeometry,MeshStandardMaterial>|undefined;
   copyFlow?:{duration:number;playback:CopyPlayback|null;marker:CopyMarker|null};
   ioInstrument?:IoInstrument;
+  faultInstrument?:FaultInstrument;
   transitionDuration?:number;
   update:(state:CourseAssetState)=>void;
   transition?:((before:CourseAssetState,after:CourseAssetState)=>((progress:number)=>void)|undefined);
@@ -172,6 +179,7 @@ export interface CourseModel {
   dispose:()=>void;
 }
 export function buildCourseAsset(initial: CourseAssetState):CourseModel {
+  if(initial.topic==="page-fault-interrupt")return buildPageFault(initial);
   if(initial.topic==="storage-hierarchy")return buildStorageHierarchy(initial);
   if(initial.topic==="io-control")return buildIoControl(initial);
   if(initial.topic==="process-thread")return buildProcessThread(initial);

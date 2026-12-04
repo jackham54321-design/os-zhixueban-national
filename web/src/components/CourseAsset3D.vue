@@ -2,12 +2,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import type { CourseAssetState, ThreadId } from "../courseAssetBridge";
 import type { AssetFrame, BenchCamera, createCourseRenderer } from "../visuals/courseAssets3d";
-import type { CopyPlayback, IoPlayback } from "../visuals/courseAssetModels";
+import type { CopyPlayback, FaultPlayback, IoPlayback } from "../visuals/courseAssetModels";
 import copy from "../data/courseAssetCopy.json";
 import diskCopy from "../data/disk3dCopy.json";
 
 const props=withDefaults(defineProps<{state:CourseAssetState;active?:boolean;motion?:boolean}>(),{active:true,motion:true});
-const emit=defineEmits<{unavailable:[];"copy-playback":[value:CopyPlayback|null];"io-playback":[value:IoPlayback|null];"lesson-action":[value:ThreadId]}>();
+const emit=defineEmits<{unavailable:[];"copy-playback":[value:CopyPlayback|null];"io-playback":[value:IoPlayback|null];
+  "fault-playback":[value:FaultPlayback|null];"lesson-action":[value:ThreadId]}>();
 const stage=ref<HTMLElement|null>(null),canvas=ref<HTMLCanvasElement|null>(null),canvasKey=ref(0);
 const ready=ref(false),exploded=ref(false),lookingDown=ref(false),dragging=ref(false),selection=ref("");
 const sample=shallowRef<AssetFrame>({more:false,parts:[],selected:"",pin:null});
@@ -18,6 +19,7 @@ function overview():BenchCamera{
   if(props.state.topic==="storage-hierarchy")return {yaw:.115,elevation:.88,zoom:1};
   if(props.state.topic==="io-control")return {yaw:.105,elevation:.93,zoom:1};
   if(props.state.topic==="process-thread")return {yaw:.085,elevation:.84,zoom:1};
+  if(props.state.topic==="page-fault-interrupt")return {yaw:.08,elevation:.96,zoom:1};
   return {yaw:.34,elevation:.59,zoom:1};
 }
 const camera=ref<BenchCamera>(overview());
@@ -27,6 +29,11 @@ let raf:number|undefined,timeout:number|undefined,resize:ResizeObserver|undefine
 let finger:{id:number;x:number;y:number;touch:boolean;drag:boolean}|undefined;
 let playback:CopyPlayback|null=null;
 let ioPlayback:IoPlayback|null=null;
+let faultPlayback:FaultPlayback|null=null;
+function publishFault(value:FaultPlayback|null){
+  if(value===faultPlayback||value&&faultPlayback&&value.mode===faultPlayback.mode&&value.step===faultPlayback.step&&value.page===faultPlayback.page)return;
+  faultPlayback=value;emit("fault-playback",value);
+}
 function publishIo(value:IoPlayback|null){
   if(value===ioPlayback||value&&ioPlayback&&value.mode===ioPlayback.mode&&value.step===ioPlayback.step&&value.delivered===ioPlayback.delivered)return;
   ioPlayback=value;emit("io-playback",value);
@@ -42,7 +49,7 @@ function releasePointer(){
   if(old&&canvas.value?.hasPointerCapture?.(old.id))canvas.value.releasePointerCapture(old.id);
 }
 function clearGPU(){
-  publishCopy(null);publishIo(null);
+  publishCopy(null);publishIo(null);publishFault(null);
   ++epoch;window.clearTimeout(timeout);timeout=undefined;loading=false;
   if(raf!==undefined)cancelAnimationFrame(raf);raf=undefined;releasePointer();
   const old=render;render=undefined;ready.value=false;
@@ -76,6 +83,7 @@ function invalidate(){
       const output=render.frame(stage.value.clientWidth,stage.value.clientHeight,camera.value);
       publishCopy(output.copyPlayback??null);
       publishIo(output.ioPlayback??null);
+      publishFault(output.faultPlayback??null);
       sample.value=output;selection.value=output.selected;ready.value=true;
       if(camera.value.focusId&&!output.parts.some(p=>p.id===camera.value.focusId))camera.value.focusId=undefined;
       if(output.more)invalidate();
@@ -157,7 +165,7 @@ onBeforeUnmount(()=>{
 
 <template>
   <div class="bench-inspector">
-    <div ref="stage" class="bench-stage" :class="{'is-dragging':dragging,'is-hardware':['storage-hierarchy','io-control','process-thread'].includes(state.topic)}">
+    <div ref="stage" class="bench-stage" :class="{'is-dragging':dragging,'is-hardware':['storage-hierarchy','io-control','process-thread','page-fault-interrupt'].includes(state.topic)}">
       <canvas :key="canvasKey" ref="canvas" tabindex="0" role="img"
         aria-label="可互动三维实验台。方向键旋转，加减键缩放，Home 键复位。"
         @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="cancel" @lostpointercapture="cancel"
@@ -177,6 +185,7 @@ onBeforeUnmount(()=>{
           <line v-for="mark in sample.offsets" :key="mark.id" :x1="mark.tipX" :y1="mark.tipY" :x2="mark.x" :y2="mark.y" />
           <line v-if="sample.packet" class="copy-label-leader" :x1="sample.packet.tipX" :y1="sample.packet.tipY" :x2="sample.packet.x" :y2="sample.packet.y" />
           <line v-if="sample.ioCue" class="copy-label-leader" :x1="sample.ioCue.tipX" :y1="sample.ioCue.tipY" :x2="sample.ioCue.x" :y2="sample.ioCue.y" />
+          <line v-if="sample.faultCue" class="copy-label-leader" :x1="sample.faultCue.tipX" :y1="sample.faultCue.tipY" :x2="sample.faultCue.x" :y2="sample.faultCue.y" />
         </svg>
         <span v-for="bank in sample.banks" :key="bank.id" class="bench-bank" :data-bank-label="bank.id"
           :class="{'hardware-label':bank.level||bank.mechanism,'has-copy':bank.resident,'is-inspected':bank.inspected}" :data-resident="bank.resident" :data-anchor-visible="bank.linked" :title="bank.mechanism?bank.text:undefined"
@@ -192,11 +201,14 @@ onBeforeUnmount(()=>{
           :style="{left:sample.packet.x+'px',top:sample.packet.y+'px'}">D</span>
         <span v-if="sample.ioCue" class="copy-packet-label io-cue-label" aria-hidden="true" :data-io-cue="sample.ioCue.kind" :data-stage="sample.ioCue.stage"
           :data-wire="sample.ioCue.wire" :data-units="sample.ioCue.units" :style="{left:sample.ioCue.x+'px',top:sample.ioCue.y+'px'}">{{ sample.ioCue.text }}</span>
+        <span v-if="sample.faultCue" class="copy-packet-label io-cue-label" aria-hidden="true" :data-fault-cue="sample.faultCue.kind"
+          :data-stage="sample.faultCue.stage" :data-route="sample.faultCue.route" :style="{left:sample.faultCue.x+'px',top:sample.faultCue.y+'px'}">{{ sample.faultCue.text }}</span>
       </template>
     </div>
     <div v-if="state.topic==='storage-hierarchy' && ready" class="hardware-path-key"><i aria-hidden="true"></i>本例数据路径</div>
     <div v-if="state.topic==='io-control' && ready" class="hardware-path-key io-path-key"><i aria-hidden="true"></i>数据路径<i class="signal-key" aria-hidden="true"></i>控制 / 通知</div>
     <div v-if="state.topic==='process-thread' && ready" class="hardware-path-key">资源归属示意</div>
+    <div v-if="state.topic==='page-fault-interrupt' && ready" class="hardware-path-key io-path-key"><template v-if="state.mode!=='external'"><i aria-hidden="true"></i>页调入</template><i class="signal-key" aria-hidden="true"></i>通知 / 返回</div>
     <div class="bench-tools" role="group" aria-label="三维观察方式">
       <button :disabled="!ready" type="button" :aria-pressed="exploded" @click="exploded=!exploded;invalidate()">{{ copy.explode }}</button>
       <button :disabled="!ready" type="button" :aria-pressed="lookingDown" @click="top">{{ diskCopy.top_view }}</button>
