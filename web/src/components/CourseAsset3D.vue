@@ -14,7 +14,7 @@ const detail=computed(()=>sample.value.parts.find(p=>p.id===selection.value));
 function overview():BenchCamera{
   if(props.state.topic==="address-homework")return {yaw:.11,elevation:.91,zoom:1};
   if(props.state.topic==="file-linked")return {yaw:.13,elevation:.80,zoom:1};
-  if(props.state.topic==="storage-hierarchy")return {yaw:.14,elevation:.69,zoom:1};
+  if(props.state.topic==="storage-hierarchy")return {yaw:.115,elevation:.88,zoom:1};
   return {yaw:.34,elevation:.59,zoom:1};
 }
 const camera=ref<BenchCamera>(overview());
@@ -67,11 +67,20 @@ function invalidate(){
   });
 }
 function choose(id:string){render?.select(id);selection.value=id;if(camera.value.focusId)camera.value.focusId=id||undefined;invalidate();}
-function focus(){if(selection.value){camera.value.focusId=selection.value;camera.value.zoom=1;invalidate();}}
+function focus(){if(selection.value){
+  camera.value.focusId=selection.value;camera.value.zoom=1;
+  if(props.state.topic==="storage-hierarchy"&&selection.value==="hdd-electronics"){
+    camera.value.elevation=-.84;lookingDown.value=false;
+  }
+  invalidate();
+}}
 function zoom(delta:number){camera.value.zoom=Math.max(.75,Math.min(1.9,Math.round((camera.value.zoom+delta)*100)/100));invalidate();}
 function reset(){camera.value=overview();lookingDown.value=false;invalidate();}
 function top(){lookingDown.value=!lookingDown.value;camera.value.elevation=lookingDown.value?Math.PI/2:overview().elevation;camera.value.yaw=lookingDown.value?0:overview().yaw;invalidate();}
-function orbit(dx:number,dy:number){lookingDown.value=false;camera.value.yaw-=dx*.008;camera.value.elevation=Math.max(.12,Math.min(1.44,camera.value.elevation+dy*.007));invalidate();}
+function orbit(dx:number,dy:number){lookingDown.value=false;camera.value.yaw-=dx*.008;
+  const minimum=props.state.topic==="storage-hierarchy"?-1.44:.12;
+  camera.value.elevation=Math.max(minimum,Math.min(1.44,camera.value.elevation+dy*.007));invalidate();
+}
 function down(e:PointerEvent){
   if(!ready.value||!e.isPrimary||e.button!==0||finger)return;
   finger={id:e.pointerId,x:e.clientX,y:e.clientY,touch:e.pointerType==="touch",drag:false};
@@ -127,7 +136,7 @@ onBeforeUnmount(()=>{
 
 <template>
   <div class="bench-inspector">
-    <div ref="stage" class="bench-stage" :class="{'is-dragging':dragging}">
+    <div ref="stage" class="bench-stage" :class="{'is-dragging':dragging,'is-hardware':state.topic==='storage-hierarchy'}">
       <canvas :key="canvasKey" ref="canvas" tabindex="0" role="img"
         aria-label="可互动三维实验台。方向键旋转，加减键缩放，Home 键复位。"
         @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="cancel" @lostpointercapture="cancel"
@@ -137,11 +146,21 @@ onBeforeUnmount(()=>{
         :style="{left:sample.pin.x+'px',top:sample.pin.y+'px'}">{{ detail.label }}</span>
       <template v-if="ready && sample.banks">
         <svg class="bench-leaders" aria-hidden="true">
-          <line v-for="bank in sample.banks" :key="bank.id" class="bank-leader" :x1="bank.tipX" :y1="bank.tipY" :x2="bank.x" :y2="bank.y" />
+          <path v-if="sample.selectionCorners" class="hardware-selection" :d="sample.selectionCorners" />
+          <g v-for="bank in sample.banks" :key="bank.id">
+            <template v-if="bank.linked!==false">
+              <line class="bank-leader" :x1="bank.tipX" :y1="bank.tipY" :x2="bank.x" :y2="bank.y" />
+              <circle v-if="bank.level" :cx="bank.tipX" :cy="bank.tipY" r="2" />
+            </template>
+          </g>
           <line v-for="mark in sample.offsets" :key="mark.id" :x1="mark.tipX" :y1="mark.tipY" :x2="mark.x" :y2="mark.y" />
         </svg>
         <span v-for="bank in sample.banks" :key="bank.id" class="bench-bank" :data-bank-label="bank.id"
-          :style="{left:bank.x+'px',top:bank.y+'px'}">{{ bank.text }}</span>
+          :class="{'hardware-label':bank.level,'has-copy':bank.resident,'is-inspected':bank.inspected}" :data-resident="bank.resident" :data-anchor-visible="bank.linked"
+          :aria-label="bank.level ? bank.text+(bank.resident?' 已有数据副本':' 暂无数据副本') : undefined"
+          :style="{left:bank.x+'px',top:bank.y+'px',width:bank.width ? bank.width+'px' : undefined}">
+          <template v-if="bank.level">{{ bank.text.split(' · ')[0] }}<b v-if="bank.resident">D</b></template><template v-else>{{ bank.text }}</template>
+        </span>
         <span v-for="mark in sample.offsets" :key="mark.id" class="bench-offset" :data-byte-marker="mark.id"
           :aria-label="(mark.id==='logical'?'逻辑页偏移 ':mark.id==='block'?'块内偏移 ':'页框偏移 ')+mark.text"
           :style="{left:mark.x+'px',top:mark.y+'px'}">{{ mark.text }}</span>
@@ -168,6 +187,7 @@ onBeforeUnmount(()=>{
 <style scoped>
 .bench-inspector{min-width:0;overflow:hidden;border:1px solid #b8c0cc;border-radius:16px;color:#303c50;background:#fafaf6}
 .bench-stage{position:relative;isolation:isolate;height:clamp(305px,35vw,420px);overflow:hidden;background:radial-gradient(ellipse at 55% 29%,#fafbf7 14%,#e9eceb 85%,#e2e6e7 100%)}
+.bench-stage.is-hardware{height:clamp(390px,39vw,500px);background:radial-gradient(ellipse at 50% 40%,#f9faf7 12%,#e7eae7 88%,#dfe4e1 100%)}
 .bench-stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:pan-y pinch-zoom;cursor:grab}
 .bench-stage.is-dragging canvas{cursor:grabbing}.bench-stage canvas:focus-visible{outline:3px solid #515a96;outline-offset:-4px}
 .bench-loading{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;pointer-events:none}
@@ -177,6 +197,12 @@ onBeforeUnmount(()=>{
 .bench-leaders .bank-leader{stroke:#73808c;stroke-width:1}
 .bench-bank{position:absolute;pointer-events:none;transform:translate(-50%,-50%);padding:0 4px;border-bottom:2px solid #736c9b;background:#f7f8f4eb;border-radius:3px;color:#354158;white-space:nowrap;font:700 13px/1.35 var(--ui-font,sans-serif)}
 .bench-bank[data-bank-label=frames]{border-color:#52867b}
+.is-hardware .bank-leader{stroke:#64746f;stroke-width:1;opacity:.72}
+.is-hardware .bench-leaders circle{fill:#397469;stroke:#fff;stroke-width:1}
+.is-hardware .hardware-selection{fill:none;stroke:#507768;stroke-width:1.4;stroke-linecap:round}
+.hardware-label{display:flex;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;height:25px;padding:0 5px;border:1px solid #adbab3;border-radius:5px;background:#f7f9f6;color:#32413c;font:650 13px/1 var(--ui-font,sans-serif);box-shadow:0 1px 2px #263c3212}
+.hardware-label.has-copy{border-color:#7b9b91}.hardware-label b{display:inline-grid;place-items:center;flex:0 0 16px;height:16px;border-radius:3px;background:#285f54;color:white;font:700 11px/1 system-ui,sans-serif}
+.hardware-label.is-inspected{outline:1px solid #588477;outline-offset:1px}
 .bench-offset{position:absolute;pointer-events:none;transform:translate(-50%,-50%);padding:1px 4px;border:1px solid #9c8558;border-radius:4px;background:#fff7de;color:#493c28;white-space:nowrap;font:700 12px/1.35 var(--ui-font,sans-serif)}
 .bench-tools,.bench-part{display:flex;align-items:center;gap:5px;padding:3px 8px;border-top:1px solid #cbd2d8}
 .bench-tools{background:#edf0ef}.bench-part{flex-wrap:wrap;background:#fbfbf7}
@@ -187,4 +213,5 @@ onBeforeUnmount(()=>{
 .bench-inspector button:focus-visible,.bench-inspector select:focus-visible{outline:2px solid #535597;outline-offset:-2px}
 .bench-zoom{display:flex;margin-inline-start:auto}.bench-zoom button{font-size:19px}
 @media(max-width:480px){.bench-stage{height:clamp(225px,68vw,290px)}.bench-tools,.bench-part{gap:0;padding:2px 4px}.bench-tools button,.bench-part button{min-width:34px;padding-inline:6px}.bench-part span{padding:3px 4px}}
+@media(max-width:480px){.bench-stage.is-hardware{height:clamp(278px,86vw,352px)}}
 </style>

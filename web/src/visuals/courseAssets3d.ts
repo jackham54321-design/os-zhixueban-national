@@ -4,11 +4,14 @@ import {
   ShadowMaterial, Vector2, Vector3, WebGLRenderer, type WebGLRenderTarget,
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import type { CourseAssetState } from "../courseAssetBridge";
+import type { CourseAssetState, StorageLevel } from "../courseAssetBridge";
 import { buildCourseAsset, type CourseModel } from "./courseAssetModels";
 
 export interface BenchCamera { yaw:number; elevation:number; zoom:number; focusId?:string }
-interface ProjectedNote {id:string;text:string;x:number;y:number;tipX:number;tipY:number}
+interface ProjectedNote {
+  id:string;text:string;x:number;y:number;tipX:number;tipY:number;
+  level?:StorageLevel;resident?:boolean;linked?:boolean;width?:number;inspected?:boolean;
+}
 export interface AssetFrame {
   more:boolean;
   parts:{id:string;label:string;detail:string}[];
@@ -16,9 +19,90 @@ export interface AssetFrame {
   pin:{x:number;y:number}|null;
   offsets?:ProjectedNote[];
   banks?:ProjectedNote[];
+  selectionCorners?:string;
 }
 export const defaultBenchCamera = ():BenchCamera=>({yaw:.34,elevation:.59,zoom:1});
 const smooth = (t:number)=>t*t*(3-2*t);
+
+// Fit the transformed bounds of the actual hardware, including a tilted DIMM
+// and independently moving layers. A world-aligned box wastes most of a
+// portrait frame at low angles. The margin leaves two rows for annotations.
+function eachHardwareCorner(object:Object3D,visit:(point:Vector3)=>void){
+  const point=new Vector3();
+  object.updateWorldMatrix(true,true);
+  object.traverseVisible(node=>{
+    if(!(node instanceof Mesh))return;
+    const geometry=node.geometry;if(!geometry.boundingBox)geometry.computeBoundingBox();
+    const box=geometry.boundingBox!;
+    for(let i=0;i<8;i++){
+      point.set(i&1?box.max.x:box.min.x,i&2?box.max.y:box.min.y,i&4?box.max.z:box.min.z).applyMatrix4(node.matrixWorld);
+      visit(point);
+    }
+  });
+}
+function fitHardware(object:Object3D,focus:Vector3,right:Vector3,up:Vector3,eye:Vector3,tan:number,w:number,h:number){
+  const tx=tan*(w/h)*Math.max(.55,1-24/w),ty=tan*Math.max(.50,1-82/h);
+  const bounds=new Box3();
+  let posX=-Infinity,negX=-Infinity,posY=-Infinity,negY=-Infinity;
+  eachHardwareCorner(object,point=>{
+    const x=point.dot(right),y=point.dot(up),z=point.dot(eye);
+    bounds.expandByPoint(point.set(x,y,z));
+    posX=Math.max(posX,z+x/tx);negX=Math.max(negX,z-x/tx);
+    posY=Math.max(posY,z+y/ty);negY=Math.max(negY,z-y/ty);
+  });
+  const center=bounds.getCenter(new Vector3());
+  const distance=Math.max(posX-center.x/tx,negX+center.x/tx,posY-center.y/ty,negY+center.y/ty)-center.z;
+  focus.copy(right).multiplyScalar(center.x).addScaledVector(up,center.y).addScaledVector(eye,center.z);
+  return Math.max(.24,distance*1.025);
+}
+
+// There are exactly four semantic levels. Try the six ways of assigning two
+// to each edge, then solve the horizontal spacing using the actual CSS widths.
+// Off-screen features retain a state label with no misleading leader.
+function hardwareNotes(model:CourseModel,camera:PerspectiveCamera,w:number,h:number,inspected:StorageLevel[]):ProjectedNote[]{
+  const point=new Vector3(),border=8,rowY=[18,h-18],gap=10;
+  const tips=model.bankLabels.map(tag=>{
+    tag.anchor.getWorldPosition(point).project(camera);
+    const tipX=(point.x+1)*w/2,tipY=(1-point.y)*h/2;
+    const linked=point.z>=-1&&point.z<=1&&tipX>=0&&tipX<=w&&tipY>=0&&tipY<=h;
+    const width=(tag.level==="register"?60:tag.level==="cache"?58:47)+(tag.resident?20:0);
+    return {id:tag.id,text:tag.text,level:tag.level,resident:tag.resident,linked,tipX,tipY,width,x:0,y:0,
+      inspected:tag.level!==undefined&&inspected.includes(tag.level)};
+  });
+  let best:ProjectedNote[]=[],lowest=Infinity;
+  const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
+  for(let first=0;first<3;first++)for(let second=first+1;second<4;second++){
+    const notes=tips.map(t=>({...t}));let cost=0;
+    for(let row=0;row<2;row++){
+      const pair=notes.filter((_,i)=>(i===first||i===second)===(row===0)).sort((a,b)=>a.tipX-b.tipX);
+      const [a,b]=pair as [typeof notes[number],typeof notes[number]];
+      const leftA=border+a.width/2,rightB=w-border-b.width/2,span=(a.width+b.width)/2+gap;
+      a.x=clamp(a.tipX,leftA,rightB-span);b.x=clamp(b.tipX,leftA+span,rightB);
+      if(b.x-a.x<span){const mid=(a.x+b.x)/2;a.x=clamp(mid-span/2,leftA,rightB-span);b.x=a.x+span;}
+      for(const p of pair){
+        p.y=rowY[row]!;
+        const dx=p.x-clamp(p.tipX,0,w),dy=p.y-clamp(p.tipY,0,h);
+        cost+=dx*dx+dy*dy*(p.linked?1:.15);
+      }
+    }
+    if(cost<lowest){lowest=cost;best=notes;}
+  }
+  return best;
+}
+
+// Four short corner strokes indicate a picked part without repainting its
+// silicon, epoxy or polished metal. Text remains in the two reserved rows.
+function selectionCorners(part:Object3D,camera:PerspectiveCamera,w:number,h:number){
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+  eachHardwareCorner(part,point=>{
+    point.project(camera);if(point.z< -1||point.z>1)return;
+    const x=(1+point.x)*w/2,y=(1-point.y)*h/2;
+    left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+  });
+  left=Math.max(5,left-4);right=Math.min(w-5,right+4);top=Math.max(35,top-4);bottom=Math.min(h-35,bottom+4);
+  const d=Math.min(8,(right-left)/3,(bottom-top)/3);if(d<2)return;
+  return `M${left},${top+d}v${-d}h${d} M${right-d},${top}h${d}v${d} M${right},${bottom-d}v${d}h${-d} M${left+d},${bottom}h${-d}v${-d}`;
+}
 
 function snapshotKey(state:CourseAssetState) {
   if(state.topic==="file-linked")return [state.topic,state.offset,state.targetLogical,state.byteInBlock,state.traceIndex,state.currentPhysical,state.diskReads,state.targetRead,state.tableResident,state.chain.join(",")].join("|");
@@ -85,9 +169,11 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
     function select(id:string){
       restoreSelection();
       const part=model!.parts.get(id);selected=part?.id??"";
+      if(model!.root.userData.lesson==="storage-hierarchy")return;
       part?.object.traverse(child=>{
         if(!(child instanceof Mesh)||!(child.material instanceof MeshStandardMaterial))return;
         const original=child.material;
+        if(original.userData.courseResidentSurface)return;
         let coating=highlighted.get(original);
         if(!coating){
           coating=original.clone();coating.color.lerp(new Color("#cde6a6"),.14);
@@ -154,24 +240,29 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
       direction.set(a*c,s,b*c);right.set(b,0,-a);up.set(-a*s,c,-b*s);
       const deep=previous.topic==="address-homework"||previous.topic==="file-linked";
       const hierarchy=previous.topic==="storage-hierarchy";
+      contact.visible=!hierarchy;ground.position.y=hierarchy?-.018:0;
+      key.intensity=hierarchy?1.72:2.18;rim.intensity=hierarchy?1.01:1.32;
+      scene.environmentIntensity=hierarchy?.57:.72;renderer.toneMappingExposure=hierarchy?.90:.96;
       contact.scale.y=deep?1.5:1;
-      focus.set(0,(deep||hierarchy?.93:.69)+lift*.20,0);camera.aspect=w/h;
+      focus.set(0,(deep?.93:.69)+lift*.20,0);camera.aspect=w/h;camera.near=hierarchy?.014:.1;
       const tan=Math.tan(camera.fov*Math.PI/360);let distance=0;
       const maxY=deep?1.98+lift*.54:hierarchy?2.13+lift*.55:previous.topic==="partition-homework"?1.50+lift*.78:1.64+lift*.55;
       const depth=deep?2.45:1.55;
       bounds.set(delta.set(-3.97,.018,-depth),anchor.set(3.97,maxY,depth));
       const closeup=view.focusId?model!.parts.get(view.focusId):undefined;
-      if(closeup){
+      if(hierarchy){
+        distance=fitHardware(closeup?.object??model!.root,focus,right,up,direction,tan,w,h);
+      }else if(closeup){
         model!.root.updateMatrixWorld(true);bounds.setFromObject(closeup.object);
         if(closeup.id==="bank")for(const unit of model!.units.values())bounds.expandByObject(unit.object);
         bounds.expandByVector(delta.set(.47,.27,.35));bounds.getCenter(focus);
       }
-      for(const x of [bounds.min.x,bounds.max.x])for(const y of [bounds.min.y,bounds.max.y])for(const z of [bounds.min.z,bounds.max.z]){
+      if(!hierarchy)for(const x of [bounds.min.x,bounds.max.x])for(const y of [bounds.min.y,bounds.max.y])for(const z of [bounds.min.z,bounds.max.z]){
         delta.set(x,y,z).sub(focus);
         const horizontal=Math.abs(delta.dot(right))/(tan*camera.aspect);
         distance=Math.max(distance,delta.dot(direction)+Math.max(horizontal,Math.abs(delta.dot(up))/tan));
       }
-      const framing=camera.aspect>1.5&&!closeup?1.005:1.065;
+      const framing=hierarchy?1:camera.aspect>1.5&&!closeup?1.005:1.065;
       camera.position.copy(focus).addScaledVector(direction,distance*framing/view.zoom);camera.up.copy(up);camera.lookAt(focus);
       camera.updateProjectionMatrix();renderer.render(scene,camera);if(shaderFailed)throw Error("Instrument shader unavailable");
       const part=model!.parts.get(selected);let pin:AssetFrame["pin"]=null;
@@ -187,8 +278,11 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
           }
         }
       }
-      let offsets:ProjectedNote[]|undefined,banks:ProjectedNote[]|undefined;
-      if(model!.bankLabels.length){
+      let offsets:ProjectedNote[]|undefined,banks:ProjectedNote[]|undefined,corners:string|undefined;
+      if(hierarchy){
+        banks=hardwareNotes(model!,camera,w,h,part?.object.userData.levels??[]);offsets=[];
+        if(part)corners=selectionCorners(part.object,camera,w,h);
+      }else if(model!.bankLabels.length){
         offsets=[];banks=[];
         const obstacles=model!.numerals.map(number=>{
           anchor.setFromMatrixPosition(number.matrixWorld).project(camera);
@@ -225,7 +319,8 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
             [[-23,-13],[-23,12],[0,-22],[-35,0],[0,22],[22,-12],[27,14],[-32,-26],[-33,29],[-44,-15],[40,20]]));
         }
       }
-      return {more:!!action||!!liftMotion||!!cue,selected,pin,offsets,banks,parts:[...model!.parts.values()].map(({id,label,detail})=>({id,label,detail}))};
+      return {more:!!action||!!liftMotion||!!cue,selected,pin,offsets,banks,selectionCorners:corners,
+        parts:[...model!.parts.values()].map(({id,label,detail})=>({id,label,detail}))};
     }
     function pick(x:number,y:number){
       if(!width||!height)return "";
