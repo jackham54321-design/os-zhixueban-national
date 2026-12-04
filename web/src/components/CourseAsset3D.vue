@@ -1,0 +1,168 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import type { CourseAssetState } from "../courseAssetBridge";
+import type { AssetFrame, BenchCamera, createCourseRenderer } from "../visuals/courseAssets3d";
+import copy from "../data/courseAssetCopy.json";
+import diskCopy from "../data/disk3dCopy.json";
+
+const props=withDefaults(defineProps<{state:CourseAssetState;active?:boolean;motion?:boolean}>(),{active:true,motion:true});
+const emit=defineEmits<{unavailable:[]}>();
+const stage=ref<HTMLElement|null>(null),canvas=ref<HTMLCanvasElement|null>(null),canvasKey=ref(0);
+const ready=ref(false),exploded=ref(false),lookingDown=ref(false),dragging=ref(false),selection=ref("");
+const sample=shallowRef<AssetFrame>({more:false,parts:[],selected:"",pin:null});
+const detail=computed(()=>sample.value.parts.find(p=>p.id===selection.value));
+const camera=ref<BenchCamera>({yaw:.34,elevation:.59,zoom:1});
+let render:ReturnType<typeof createCourseRenderer>|undefined;
+let mounted=false,intersects=false,failed=false,loading=false,epoch=0;
+let raf:number|undefined,timeout:number|undefined,resize:ResizeObserver|undefined,observer:IntersectionObserver|undefined,reduced:MediaQueryList|undefined;
+let finger:{id:number;x:number;y:number;touch:boolean;drag:boolean}|undefined;
+function enabled(){return mounted&&!failed&&props.active&&intersects&&!document.hidden&&!!stage.value?.clientWidth&&!!stage.value?.clientHeight;}
+function motion(){return props.motion&&!reduced?.matches;}
+function releasePointer(){
+  const old=finger;finger=undefined;dragging.value=false;
+  if(old&&canvas.value?.hasPointerCapture?.(old.id))canvas.value.releasePointerCapture(old.id);
+}
+function clearGPU(){
+  ++epoch;window.clearTimeout(timeout);timeout=undefined;loading=false;
+  if(raf!==undefined)cancelAnimationFrame(raf);raf=undefined;releasePointer();
+  const old=render;render=undefined;ready.value=false;
+  if(old){old.dispose();canvasKey.value++;}
+}
+function unavailable(){
+  if(failed||!mounted)return;failed=true;clearGPU();emit("unavailable");
+}
+function lost(event:Event){event.preventDefault();if(render&&event.target===canvas.value)unavailable();}
+async function openEngine(){
+  if(loading)return;loading=true;const attempt=++epoch;
+  timeout=window.setTimeout(()=>{if(epoch===attempt)unavailable();},15_000);
+  try{
+    const module=await import("../visuals/courseAssets3d");await nextTick();
+    if(epoch!==attempt||!enabled()||!canvas.value)return;
+    render=module.createCourseRenderer(canvas.value,props.state);
+    render.select(selection.value);render.setExploded(exploded.value,false,0);
+    invalidate();
+  }catch{if(attempt===epoch)unavailable();}
+  finally{if(attempt===epoch){window.clearTimeout(timeout);timeout=undefined;loading=false;}}
+}
+function invalidate(){
+  if(!enabled()){if(render||loading||raf!==undefined)clearGPU();return;}
+  if(!render){void openEngine();return;}
+  if(raf!==undefined)return;
+  raf=requestAnimationFrame(now=>{
+    raf=undefined;if(!enabled()||!render||!stage.value){if(render||loading)clearGPU();return;}
+    try{
+      render.update(props.state,motion(),now);
+      render.setExploded(exploded.value,motion(),now);
+      const output=render.frame(stage.value.clientWidth,stage.value.clientHeight,camera.value);
+      sample.value=output;selection.value=output.selected;ready.value=true;
+      if(camera.value.focusId&&!output.parts.some(p=>p.id===camera.value.focusId))camera.value.focusId=undefined;
+      if(output.more)invalidate();
+    }catch{unavailable();}
+  });
+}
+function choose(id:string){render?.select(id);selection.value=id;if(camera.value.focusId)camera.value.focusId=id||undefined;invalidate();}
+function focus(){if(selection.value){camera.value.focusId=selection.value;camera.value.zoom=1;invalidate();}}
+function zoom(delta:number){camera.value.zoom=Math.max(.75,Math.min(1.9,Math.round((camera.value.zoom+delta)*100)/100));invalidate();}
+function reset(){camera.value={yaw:.34,elevation:.59,zoom:1};lookingDown.value=false;invalidate();}
+function top(){lookingDown.value=!lookingDown.value;camera.value.elevation=lookingDown.value?Math.PI/2:.59;camera.value.yaw=lookingDown.value?0:.34;invalidate();}
+function orbit(dx:number,dy:number){lookingDown.value=false;camera.value.yaw-=dx*.008;camera.value.elevation=Math.max(.12,Math.min(1.44,camera.value.elevation+dy*.007));invalidate();}
+function down(e:PointerEvent){
+  if(!ready.value||!e.isPrimary||e.button!==0||finger)return;
+  finger={id:e.pointerId,x:e.clientX,y:e.clientY,touch:e.pointerType==="touch",drag:false};
+  if(!finger.touch)canvas.value?.setPointerCapture(e.pointerId);
+}
+function move(e:PointerEvent){
+  if(!finger||finger.id!==e.pointerId)return;const dx=e.clientX-finger.x,dy=e.clientY-finger.y;
+  if(!finger.drag){
+    if(Math.max(Math.abs(dx),Math.abs(dy))<6)return;
+    if(finger.touch&&Math.abs(dy)>Math.abs(dx)){releasePointer();return;}
+    finger.drag=true;dragging.value=true;canvas.value?.setPointerCapture(e.pointerId);
+  }
+  finger.x=e.clientX;finger.y=e.clientY;orbit(dx,finger.touch?0:dy);
+}
+function up(e:PointerEvent){
+  if(!finger||finger.id!==e.pointerId)return;
+  if(!finger.drag&&render&&canvas.value){
+    const r=canvas.value.getBoundingClientRect();choose(render.pick(e.clientX-r.left,e.clientY-r.top));
+  }
+  releasePointer();
+}
+function cancel(e:PointerEvent){if(finger?.id===e.pointerId)releasePointer();}
+function key(e:KeyboardEvent){
+  if(!ready.value)return;
+  switch(e.key){
+    case "ArrowLeft":orbit(-19,0);break;case "ArrowRight":orbit(19,0);break;
+    case "ArrowUp":orbit(0,16);break;case "ArrowDown":orbit(0,-16);break;
+    case "+":case "=":zoom(.20);break;case "-":zoom(-.20);break;case "Home":reset();break;
+    case "Enter":focus();break;default:return;
+  }e.preventDefault();
+}
+function measure(){
+  const box=stage.value?.getBoundingClientRect();
+  intersects=!!box&&box.right>0&&box.bottom>0&&box.left<innerWidth&&box.top<innerHeight;invalidate();
+}
+watch(()=>props.state,invalidate,{deep:true});watch(()=>props.active,invalidate);watch(()=>props.motion,invalidate);
+onMounted(()=>{
+  mounted=true;if(!stage.value)return;
+  reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)");reduced?.addEventListener?.("change",invalidate);
+  document.addEventListener("visibilitychange",invalidate);
+  if(typeof ResizeObserver==="function"){resize=new ResizeObserver(invalidate);resize.observe(stage.value);}
+  else window.addEventListener("resize",invalidate);
+  if(typeof IntersectionObserver==="function"){
+    observer=new IntersectionObserver(entries=>{intersects=entries.at(-1)?.isIntersecting??false;invalidate();});observer.observe(stage.value);
+  }else{window.addEventListener("scroll",measure,{capture:true,passive:true});window.addEventListener("resize",measure);measure();}
+});
+onBeforeUnmount(()=>{
+  mounted=false;clearGPU();resize?.disconnect();observer?.disconnect();
+  document.removeEventListener("visibilitychange",invalidate);reduced?.removeEventListener?.("change",invalidate);
+  window.removeEventListener("scroll",measure,true);window.removeEventListener("resize",measure);window.removeEventListener("resize",invalidate);
+});
+</script>
+
+<template>
+  <div class="bench-inspector">
+    <div ref="stage" class="bench-stage" :class="{'is-dragging':dragging}">
+      <canvas :key="canvasKey" ref="canvas" tabindex="0" role="img"
+        aria-label="可互动三维实验台。方向键旋转，加减键缩放，Home 键复位。"
+        @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="cancel" @lostpointercapture="cancel"
+        @keydown="key" @webglcontextlost="lost" />
+      <span v-if="!ready" class="bench-loading" role="status">{{ copy.loading }}</span>
+      <span v-if="ready && detail && sample.pin" class="bench-pin" aria-hidden="true"
+        :style="{left:sample.pin.x+'px',top:sample.pin.y+'px'}">{{ detail.label }}</span>
+    </div>
+    <div class="bench-tools" role="group" aria-label="三维观察方式">
+      <button :disabled="!ready" type="button" :aria-pressed="exploded" @click="exploded=!exploded;invalidate()">{{ copy.explode }}</button>
+      <button :disabled="!ready" type="button" :aria-pressed="lookingDown" @click="top">{{ diskCopy.top_view }}</button>
+      <button :disabled="!ready" type="button" @click="reset">{{ diskCopy.reset_view }}</button>
+      <div class="bench-zoom"><button type="button" aria-label="缩小视图" :disabled="!ready||camera.zoom<=.75" @click="zoom(-.2)">−</button>
+        <button type="button" aria-label="放大视图" :disabled="!ready||camera.zoom>=1.9" @click="zoom(.2)">＋</button></div>
+    </div>
+    <div class="bench-part">
+      <select :value="selection" :disabled="!ready" aria-label="选择模型部件" @change="choose(($event.target as HTMLSelectElement).value)">
+        <option value="">选择部件</option>
+        <option v-for="p in sample.parts" :key="p.id" :value="p.id">{{ p.label }}{{ p.id.startsWith('free-')?' · '+p.detail.split(' · ')[0]:'' }}</option>
+      </select>
+      <button type="button" :disabled="!ready||!selection" @click="focus">聚焦所选</button>
+      <span aria-live="polite">{{ detail ? detail.detail : copy.selection_hint }}</span>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.bench-inspector{min-width:0;overflow:hidden;border:1px solid #b8c0cc;border-radius:16px;color:#303c50;background:#fafaf6}
+.bench-stage{position:relative;isolation:isolate;height:clamp(305px,35vw,420px);overflow:hidden;background:radial-gradient(ellipse at 55% 29%,#fafbf7 14%,#e9eceb 85%,#e2e6e7 100%)}
+.bench-stage canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:pan-y pinch-zoom;cursor:grab}
+.bench-stage.is-dragging canvas{cursor:grabbing}.bench-stage canvas:focus-visible{outline:3px solid #515a96;outline-offset:-4px}
+.bench-loading{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;pointer-events:none}
+.bench-pin{position:absolute;pointer-events:none;transform:translate(-50%,-135%);padding:3px 8px;border-radius:5px;background:#2f3c52;color:#fff;font:650 12px/1.45 var(--ui-font,sans-serif);white-space:nowrap}
+.bench-pin::after{content:"";position:absolute;left:50%;top:100%;height:8px;border-left:1px solid #35435b}
+.bench-tools,.bench-part{display:flex;align-items:center;gap:5px;padding:3px 8px;border-top:1px solid #cbd2d8}
+.bench-tools{background:#edf0ef}.bench-part{flex-wrap:wrap;background:#fbfbf7}
+.bench-tools button,.bench-part button,.bench-part select{min-height:42px;min-width:41px;border:1px solid transparent;border-radius:7px;background:transparent;padding:3px 9px;color:#35425b;font:650 13px/1.4 var(--ui-font,sans-serif);cursor:pointer}
+.bench-part select{max-width:100%;border-color:#cfD5dc;padding-inline:5px}.bench-part span{font-size:13px;line-height:1.45}
+.bench-tools button:enabled:hover,.bench-part button:enabled:hover,.bench-tools button[aria-pressed=true]{background:#dddfef;border-color:#c5c7dc}
+.bench-inspector button:disabled,.bench-part select:disabled{opacity:.48;cursor:default}
+.bench-inspector button:focus-visible,.bench-inspector select:focus-visible{outline:2px solid #535597;outline-offset:-2px}
+.bench-zoom{display:flex;margin-inline-start:auto}.bench-zoom button{font-size:19px}
+@media(max-width:480px){.bench-stage{height:clamp(225px,68vw,290px)}.bench-tools,.bench-part{gap:0;padding:2px 4px}.bench-tools button,.bench-part button{min-width:34px;padding-inline:6px}.bench-part span{padding:3px 4px}}
+</style>

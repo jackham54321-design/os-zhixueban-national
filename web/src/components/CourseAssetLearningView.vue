@@ -1,0 +1,90 @@
+<script setup lang="ts">
+import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Component } from "vue";
+import { motionEnabledKey } from "../uiPreferences";
+import copy from "../data/courseAssetCopy.json";
+import { COURSE_ASSET_CONTROL, ownCourseAssetFrame, parseCourseAssetState,
+  type CourseAssetAction, type CourseAssetState, type CourseAssetTopic } from "../courseAssetBridge";
+
+const props = defineProps<{ topic: CourseAssetTopic; sourceRoot: HTMLElement | null }>();
+const open = ref(false), failed = ref(false);
+const scene = shallowRef<Component | null>(null), state = shallowRef<CourseAssetState | null>(null);
+const motion = inject(motionEnabledKey, ref(true));
+const partition = computed(() => state.value?.topic === "partition-homework" ? state.value : null);
+const buffer = computed(() => state.value?.topic === "buffering-basics" ? state.value : null);
+let owner: Window | null = null, generation = 0;
+let timeout: ReturnType<typeof setTimeout> | undefined;
+function requestState(): void {
+  for (const frame of props.sourceRoot?.querySelectorAll<HTMLIFrameElement>("iframe.supplemental-html-demo") ?? []) {
+    frame.contentWindow?.postMessage({ type: COURSE_ASSET_CONTROL, topic: props.topic, action: "request" }, "*");
+  }
+}
+function receive(event: MessageEvent): void {
+  const source = ownCourseAssetFrame(props.sourceRoot, event.source);
+  if (!source) return;
+  const value = parseCourseAssetState(event.data, props.topic);
+  if (value) { owner = source; state.value = value; }
+}
+function loaded(event: Event): void { if (event.target instanceof HTMLIFrameElement) requestState(); }
+function control(action: CourseAssetAction): void {
+  if (!state.value?.visible || !owner || ownCourseAssetFrame(props.sourceRoot, owner) !== owner) return;
+  owner.postMessage({ type: COURSE_ASSET_CONTROL, topic: props.topic, action }, "*");
+}
+async function toggle(): Promise<void> {
+  open.value = !open.value; const current = ++generation;
+  clearTimeout(timeout);
+  if (!open.value) { scene.value = null; return; }
+  failed.value = false; requestState();
+  timeout = setTimeout(() => { if (generation === current && (!scene.value || !state.value)) failed.value = true; }, 15000);
+  try {
+    const component = (await import("./CourseAsset3D.vue")).default;
+    if (generation === current && open.value && !failed.value) scene.value = component;
+  } catch { if (generation === current) failed.value = true; }
+}
+watch(() => props.sourceRoot, (root, previous) => {
+  previous?.removeEventListener("load", loaded, true);
+  root?.addEventListener("load", loaded, true);
+  void nextTick(requestState);
+}, { immediate: true });
+watch(() => props.topic, () => {
+  generation++; clearTimeout(timeout); open.value = false; failed.value = false;
+  scene.value = null; state.value = null; owner = null; void nextTick(requestState);
+});
+window.addEventListener("message", receive);
+onBeforeUnmount(() => {
+  generation++; clearTimeout(timeout); window.removeEventListener("message", receive);
+  props.sourceRoot?.removeEventListener("load", loaded, true);
+});
+</script>
+
+<template>
+  <section class="course-asset" data-course-asset aria-label="三维实验台">
+    <button class="asset-entry" type="button" :aria-expanded="open" @click="toggle"><span>{{ open ? '收起三维模型' : copy.entry }}</span><span aria-hidden="true">{{ open ? '−' : '＋' }}</span></button>
+    <div v-if="open" class="asset-body">
+      <p class="asset-intro">{{ topic === 'partition-homework' ? copy.partition_intro : copy.buffer_intro }}</p>
+      <p v-if="failed" class="asset-message" role="status">{{ copy.unavailable }}</p>
+      <p v-else-if="!scene || !state" role="status">{{ copy.loading }}</p>
+      <template v-else>
+        <component :is="scene" :state="state" :active="open && !failed" :motion="motion" @unavailable="failed = true; scene = null" />
+        <div class="asset-course-controls">
+          <p v-if="!state.visible" class="asset-message">{{ copy.locked }}</p>
+          <template v-if="partition">
+            <p class="asset-step">第 {{ partition.step }} / 7 步</p>
+            <div class="asset-actions"><button type="button" :disabled="!state.visible || partition.step === 0" @click="control('previous')">上一步</button><button type="button" :disabled="!state.visible || partition.step === 7" @click="control('next')">下一事件 →</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
+            <p class="asset-note">{{ copy.scale_hint }}</p>
+          </template>
+          <template v-else-if="buffer">
+            <p class="asset-step">CPU已发送 {{ buffer.produced }} / 6 · 设备已处理 {{ buffer.consumed }} / 6 · 暂存 {{ buffer.queue.length }} / {{ buffer.capacity }}</p>
+            <div class="asset-actions"><button type="button" :disabled="!state.visible" :aria-pressed="buffer.mode === 'buffered'" @click="control('buffered')">有缓冲</button><button type="button" :disabled="!state.visible" :aria-pressed="buffer.mode === 'unbuffered'" @click="control('unbuffered')">无缓冲</button></div>
+            <div class="asset-actions"><button type="button" :disabled="!state.visible || buffer.produced === 6" @click="control('send')">CPU发送</button><button type="button" :disabled="!state.visible || buffer.consumed === 6" @click="control('consume')">设备处理</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
+            <p v-if="buffer.waiting === 'full'" class="asset-message" role="status">{{ copy.full }}</p>
+            <p v-else-if="buffer.waiting === 'empty'" class="asset-message" role="status">{{ copy.empty }}</p>
+          </template>
+        </div>
+      </template>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.course-asset{margin:0 0 20px;min-width:0;color:var(--ink,#243047)}.asset-entry{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:50px;padding:12px 16px;border:1px solid var(--control-line,#9297a4);border-radius:12px;background:var(--lavender-soft,#f3efff);font:650 15px/1.5 var(--ui-font,sans-serif);color:inherit;cursor:pointer}.asset-body{padding-top:14px}.asset-intro{font-size:15px;line-height:1.7;margin:0 0 12px}.asset-message{padding:10px 12px;border-radius:9px;background:var(--lime-soft,#f3f9d0);font-size:14px;line-height:1.7}.asset-step{font-size:14px;line-height:1.7;font-variant-numeric:tabular-nums;margin:12px 0 8px}.asset-note{font-size:12px;color:var(--muted,#5b6474);line-height:1.7}.asset-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.asset-actions button{min-height:44px;padding:8px 13px;border:1px solid var(--control-line,#9297a4);border-radius:9px;background:var(--panel,#fff);color:inherit;font:600 14px/1.5 var(--ui-font,sans-serif);cursor:pointer}.asset-actions button[aria-pressed=true]{background:var(--lime-soft,#f3f9d0)}.asset-actions button:disabled{opacity:.45;cursor:default}.course-asset button:focus-visible{outline:3px solid var(--accent,#354fda);outline-offset:3px}@media(max-width:480px){.asset-intro{font-size:14px}.asset-actions button{flex:1}}
+</style>
