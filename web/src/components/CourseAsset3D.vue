@@ -239,7 +239,8 @@ onBeforeUnmount(()=>{
 .hardware-label.has-copy{border-color:#7b9b91}.hardware-label b{display:inline-grid;place-items:center;flex:0 0 16px;height:16px;border-radius:3px;background:#285f54;color:white;font:700 11px/1 system-ui,sans-serif}
 .hardware-label.is-inspected{outline:1px solid #588477;outline-offset:1px}
 .mechanism-caption{overflow:hidden;text-overflow:ellipsis}.io-cue-label{width:auto;min-height:18px;padding:0 5px;white-space:nowrap}
-.io-path-key .signal-key{margin-left:12px;background:repeating-linear-gradient(90deg,#996c39 0 4px,transparent 4px 7px)}.io-path-key .signal-key::after{border-left-color:#996c39}
+.io-path-key i{background:#267bdf}.io-path-key i::after{border-left-color:#267bdf}
+.io-path-key .signal-key{margin-left:12px;background:repeating-linear-gradient(90deg,#c16a25 0 4px,transparent 4px 7px)}.io-path-key .signal-key::after{border-left-color:#c16a25}
 .bench-offset{position:absolute;pointer-events:none;transform:translate(-50%,-50%);padding:1px 4px;border:1px solid #9c8558;border-radius:4px;background:#fff7de;color:#493c28;white-space:nowrap;font:700 12px/1.35 var(--ui-font,sans-serif)}
 .bench-tools,.bench-part{display:flex;align-items:center;gap:5px;padding:3px 8px;border-top:1px solid #cbd2d8}
 .bench-tools{background:#edf0ef}.bench-part{flex-wrap:wrap;background:#fbfbf7}

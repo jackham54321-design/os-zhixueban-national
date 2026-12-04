@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, CatmullRomCurve3, ConeGeometry, CylinderGeometry, ExtrudeGeometry,
+  BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, ExtrudeGeometry,
   Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Path, Shape,
   SphereGeometry, TubeGeometry, Vector3, type Material,
 } from "three";
@@ -14,6 +14,8 @@ const surface={
   epoxy:["#22272a",.08,.57],substrate:["#405c49",.17,.47],die:["#3c4353",.42,.37],gold:["#bd9854",.78,.30],
   silver:["#afb9b9",.81,.30],solder:["#899697",.73,.37],ceramic:["#9c8462",.10,.55],
   dark:["#344342",.63,.44],black:["#212927",.12,.64],foil:["#ae714b",.68,.34],mark:["#849997",.25,.46],
+  cpuCarrier:["#326daf",.18,.45],blueFrame:["#487db1",.56,.38],memoryMask:["#8656a8",.14,.46],
+  dmaMask:["#b47727",.18,.45],channelMask:["#9d455a",.16,.46],
 } as const;
 type Finish=keyof typeof surface;
 function group(parent:Group,name:string,x=0,y=0,z=0){const g=new Group();g.name=name;g.position.set(x,y,z);parent.add(g);return g;}
@@ -174,10 +176,10 @@ export function buildIoControl(initial:IoControlAssetState):CourseModel{
   k.box(cpu,"Socket body",0,.051,0,1.56,.101,1.06,"black",.044);
   const socket=rectangle(1.52,1.02,.060),opening=rectangle(1.22,.79,.035);
   socket.holes.push(new Path(opening.getPoints(7).reverse()));
-  k.plate(cpu,"Pressed steel load frame around package","cpu-load-frame",socket,.035,.004,"silver",0,.103);
+  k.plate(cpu,"Pressed steel load frame around package","cpu-load-frame",socket,.035,.004,"blueFrame",0,.103);
   const packageP=part("io-cpu-package","CPU 封装","封装上的输入端口和执行区为功能示意",group(cpu,"Processor substrate and sectioned cap",-.035,.102,0));
   lift(packageP,.42);
-  k.box(packageP,"Organic package substrate",0,.023,0,1.18,.046,.74,"substrate",.021);
+  k.box(packageP,"Organic package substrate",0,.023,0,1.18,.046,.74,"cpuCarrier",.021);
   k.box(packageP,"Passivated silicon",0,.070,.008,.84,.052,.51,"die",.014);
   const capShape=outline([[-.53,-.32],[.53,-.32],[.53,-.126],[.272,-.126],[.224,-.17],[-.30,-.17],[-.30,.217],[-.42,.302],[-.53,.302]],.031);
   k.plate(packageP,"Sectioned heat-spreader rim","cpu-spreader",capShape,.063,.009,"silver",0,.074);
@@ -194,12 +196,12 @@ export function buildIoControl(initial:IoControlAssetState):CourseModel{
   const ram=part("io-memory-module","内存模块","电路板上的存储器封装",group(memory,"Installed memory module",0,.123,-.18));lift(ram,.46);
   ram.rotation.x=-.36;
   k.box(ram,"Memory module fibre edge",0,.014,0,1.46,.028,.61,"boardEdge",.010);
-  k.box(ram,"Memory module solder mask",0,.033,0,1.46,.012,.61,"substrate",.004);
+  k.box(ram,"Memory module solder mask",0,.033,0,1.46,.012,.61,"memoryMask",.004);
   for(const [i,x] of [-.512,-.17,.171,.512].entries())k.box(ram,"FBGA package "+(i+1),x,.087,-.036,.27,.095,.313,"epoxy",.019);
   const gold:Bar[]=[];for(let i=0;i<38;i++){if(i===21)continue;gold.push([-.671+i*.036,.041,.253,.025,.005,.081]);}
   k.bars(ram,"Keyed module contact fingers","ram-edge",gold,"gold");
   const window=part("io-memory-window","内存接收区","四格对应原例的四个数据单位",group(memory,"Logical observation window / four received units",0,.006,.38));
-  k.box(window,"Observation window dark substrate",0,.035,0,1.49,.070,.28,"dark",.035);
+  k.box(window,"Observation window dark substrate",0,.035,0,1.49,.070,.28,"memoryMask",.035);
   const empty=k.ink("Empty logical cell","#536568"),filled=k.ink("Delivered logical cell","#4ab09b");
   const cells=Array.from({length:4},(_,i)=>{
     const x=(i-1.5)*.331;
@@ -220,7 +222,7 @@ export function buildIoControl(initial:IoControlAssetState):CourseModel{
     const outlineP=outline([[-.96,-.43],[-.87,-.51],[.82,-.51],[.97,-.37],[.97,.35],[.79,.47],[-.85,.47],[-.96,.352]],.046);
     for(const x of [-.83,.83])hole(outlineP,x,.27,.045);
     k.plate(base,"Mezzanine board core",id+"-core",outlineP,.044,.002,"boardEdge");
-    k.plate(base,"Top solder mask",id+"-mask",outlineP,.006,.001,isDMA?"pcb":"substrate",0,.047);
+    k.plate(base,"Top solder mask",id+"-mask",outlineP,.006,.001,isDMA?"dmaMask":"channelMask",0,.047);
     const fingers:Bar[]=[];for(let i=0;i<30;i++)if(i!==17)fingers.push([-.81+i*.056,.055,.412,.034,.007,.086]);
     k.bars(base,"Mezzanine edge contacts",id+"-edge",fingers,"gold");
     const exec=k.component(base,isDMA?"Block transfer control ASIC":"Dedicated channel execution unit",id+"-asic",isDMA?-.08:.23,.055,-.072,isDMA?.73:.58,.47,.10);
@@ -242,8 +244,11 @@ export function buildIoControl(initial:IoControlAssetState):CourseModel{
   const dma=auxiliary("dma"),channel=auxiliary("channel");
 
   const overlay=group(root,"07 / schematic data and signalling paths");overlay.userData.presentationOnly=true;
-  const dataMuted=k.ink("Available input data path","#698d87"),dataActive=k.ink("Active input data path","#087b71");
-  const controlMuted=k.ink("Control and status path","#a29170"),controlActive=k.ink("Current command or notification","#a35e27");
+  const dataMuted=k.ink("Available data direction","#609cf4"),dataActive=k.ink("Active data direction","#187dff");
+  const dataSurface=k.ink("Two-tone blue data route","#ffffff");dataSurface.vertexColors=true;
+  const blueFinishes=[[new Color("#2859a3"),new Color("#66aaff"),new Color("#bad9ff")],
+    [new Color("#06378f"),new Color("#1989ff"),new Color("#e0f3ff")]] as const;
+  const controlMuted=k.ink("Control and status path","#e59a4d"),controlActive=k.ink("Current command or notification","#ff842e");
   const beam=k.ink("Teaching packet / luminous envelope","#ffbd50"),core=k.ink("Packet leading face","#fff2c2");
   for(const m of [beam,core]){m.depthTest=false;m.depthWrite=false;}
   const wires:Wire[]=[],up=pt(0,1,0),tangent=new Vector3();
@@ -293,6 +298,18 @@ export function buildIoControl(initial:IoControlAssetState):CourseModel{
   }
   const forward=pt(0,0,1);
   function resetPacket(){transmission=null;packet.visible=false;io.cue=null;io.playback=null;}
+  function shadeDataTube(w:Wire,active:boolean){
+    const g=w.mesh.geometry;if(g.userData.activeBlue===active)return;
+    const n=g.getAttribute("normal"),colors=g.getAttribute("color")??new Float32BufferAttribute(new Float32Array(n.count*3),3);
+    const [dark,blue,light]=blueFinishes[active?1:0],tint=new Color();
+    for(let i=0;i<n.count;i++){
+      const side=-.38*n.getX(i)+.84*n.getY(i)+.37*n.getZ(i);
+      if(side>.65)tint.copy(blue).lerp(light,Math.min(1,(side-.65)/.34));
+      else tint.copy(dark).lerp(blue,Math.max(0,Math.min(1,(side+.48)/.82)));
+      colors.setXYZ(i,tint.r,tint.g,tint.b);
+    }
+    g.setAttribute("color",colors);colors.needsUpdate=true;g.userData.activeBlue=active;w.mesh.material=dataSurface;
+  }
   function reshape(){
     for(const w of wires){
       const a=root.worldToLocal(ports[w.source].getWorldPosition(new Vector3())),b=root.worldToLocal(ports[w.target].getWorldPosition(new Vector3()));
@@ -304,6 +321,7 @@ export function buildIoControl(initial:IoControlAssetState):CourseModel{
         geo.setIndex(idx);
       }
       w.mesh.geometry.dispose();w.mesh.geometry=geo;
+      if(w.kind==="data")shadeDataTube(w,!!w.group.userData.active);
       for(const arrow of w.arrows){w.curve.getPointAt(.56,arrow.position);w.curve.getTangentAt(.56,tangent);arrow.quaternion.setFromUnitVectors(up,tangent);}
     }
     placePacket();
@@ -327,7 +345,8 @@ export function buildIoControl(initial:IoControlAssetState):CourseModel{
       const active=w.group.visible&&(data?event==="data":reverse?event==="notice"||event==="poll":event==="command"||event==="poll");
       w.group.userData.active=active;
       const finish=data?(active?dataActive:dataMuted):(active?controlActive:controlMuted);
-      w.mesh.material=finish;w.arrows.forEach(arrow=>{arrow.material=finish;});
+      if(data)shadeDataTube(w,active);else w.mesh.material=finish;
+      w.arrows.forEach(arrow=>{arrow.material=finish;arrow.scale.setScalar(data&&active?1.18:1);});
     }
   }
   let generation=0,lastLift=-1;
