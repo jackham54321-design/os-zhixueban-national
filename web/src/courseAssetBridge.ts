@@ -1,6 +1,6 @@
 // Public scene facts only. Original lesson HTML owns operations and learning state.
-export type CourseAssetTopic = "partition-homework" | "buffering-basics" | "address-homework" | "file-linked" | "storage-hierarchy";
-export type CourseAssetAction = "request" | "next" | "previous" | "finish" | "reset" | "send" | "consume" | "buffered" | "unbuffered" | "paging" | "read" | "first" | "hit";
+export type CourseAssetTopic = "partition-homework" | "buffering-basics" | "address-homework" | "file-linked" | "storage-hierarchy" | "process-thread" | "io-control";
+export type CourseAssetAction = "request" | "next" | "previous" | "finish" | "reset" | "send" | "consume" | "buffered" | "unbuffered" | "paging" | "read" | "first" | "hit" | "run" | "write" | "stack" | "P1" | "P2" | "Q1" | "Q2" | "direct" | "interrupt" | "dma" | "channel";
 export interface PartitionAssetState {
   topic: "partition-homework";
   visible: boolean;
@@ -54,9 +54,52 @@ export interface HierarchyAssetState {
   route: StorageLevel[];
   cpuReady: boolean;
 }
-export type CourseAssetState = PartitionAssetState | BufferAssetState | PagingAssetState | LinkedAssetState | HierarchyAssetState;
+export type ThreadId = "P1" | "P2" | "Q1" | "Q2";
+export interface ThreadRegisters { pc: number; stack: number }
+export interface ProcessThreadAssetState {
+  topic: "process-thread";
+  visible: boolean;
+  step: number;
+  selected: ThreadId;
+  processes: {
+    P: { shared: number; threads: { P1: ThreadRegisters; P2: ThreadRegisters } };
+    Q: { shared: number; threads: { Q1: ThreadRegisters; Q2: ThreadRegisters } };
+  };
+}
+export type IoMode = "direct" | "interrupt" | "dma" | "channel";
+export interface IoControlAssetState {
+  topic: "io-control";
+  visible: boolean;
+  mode: IoMode;
+  step: number;
+  totalSteps: number;
+  cpuState: string;
+  transferBy: null | "—" | "CPU" | "DMA控制器" | "I/O通道";
+  transferred: number;
+  notification: string;
+  completed: boolean;
+}
+export type CourseAssetState = PartitionAssetState | BufferAssetState | PagingAssetState | LinkedAssetState | HierarchyAssetState | ProcessThreadAssetState | IoControlAssetState;
 export const COURSE_ASSET_STATE = "os-agent:course-asset-state:v1";
 export const COURSE_ASSET_CONTROL = "os-agent:course-asset-control:v1";
+
+// Validate the existing lesson's published facts; these do not drive its steps.
+const IO_FACTS = {
+  direct: [["待启动",null,0,"尚未"],["启动","—",0,"尚未"],["反复查询","—",0,"未就绪"],
+    ["反复查询","—",0,"查询发现就绪"],["搬运数据","CPU",1,"查询已就绪"],
+    ["搬运数据","CPU",2,"查询已就绪"],["搬运数据","CPU",3,"查询已就绪"],
+    ["搬运数据","CPU",4,"查询已就绪"],["继续程序","CPU",4,"查询确认完成"]],
+  interrupt: [["待启动",null,0,"尚未"],["启动","—",0,"尚未"],["做其他工作","—",0,"等待设备"],
+    ["处理中断","—",0,"收到中断"],["搬运数据","CPU",1,"已收到通知"],
+    ["搬运数据","CPU",2,"已收到通知"],["搬运数据","CPU",3,"已收到通知"],
+    ["搬运数据","CPU",4,"已收到通知"],["做其他工作","CPU",4,"处理完成"]],
+  dma: [["待启动",null,0,"尚未"],["启动","—",0,"尚未"],["做其他工作","DMA控制器",0,"等待完成"],
+    ["做其他工作","DMA控制器",4,"等待完成"],["处理完成","DMA控制器",4,"完成中断"],
+    ["做其他工作","DMA控制器",4,"处理完成"]],
+  channel: [["待启动",null,0,"尚未"],["启动","—",0,"尚未"],["做其他工作","I/O通道",2,"进行中"],
+    ["做其他工作","I/O通道",4,"进行中"],["处理完成","I/O通道",4,"完成通知"],
+    ["做其他工作","I/O通道",4,"处理完成"]],
+} as const;
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -66,6 +109,39 @@ function integer(value: unknown, low: number, high: number): value is number {
 }
 export function parseCourseAssetState(value: unknown, topic: CourseAssetTopic): CourseAssetState | null {
   if (!record(value) || value.type !== COURSE_ASSET_STATE || value.topic !== topic || typeof value.visible !== "boolean") return null;
+  if (topic === "process-thread") {
+    const ids = ["P1", "P2", "Q1", "Q2"] as const;
+    if (!ids.includes(value.selected as ThreadId) || !integer(value.step,0,Number.MAX_SAFE_INTEGER)
+      || !record(value.processes)) return null;
+    const parsed = {} as ProcessThreadAssetState["processes"];
+    let total = 0;
+    for (const process of ["P", "Q"] as const) {
+      const p = value.processes[process];
+      if (!record(p) || !integer(p.shared,0,Number.MAX_SAFE_INTEGER) || !record(p.threads)) return null;
+      const threads: Record<string,ThreadRegisters> = {};
+      for (const id of ids.filter(id => id.startsWith(process))) {
+        const t = p.threads[id];
+        if (!record(t) || !integer(t.pc,0,Number.MAX_SAFE_INTEGER) || !integer(t.stack,0,Number.MAX_SAFE_INTEGER)) return null;
+        threads[id] = {pc:t.pc,stack:t.stack}; total += t.pc + t.stack;
+      }
+      total += p.shared;
+      Object.assign(parsed,{[process]:{shared:p.shared,threads}});
+    }
+    if (!Number.isSafeInteger(total) || total !== value.step) return null;
+    return {topic,visible:value.visible,step:value.step,selected:value.selected as ThreadId,processes:parsed};
+  }
+  if (topic === "io-control") {
+    const mode = value.mode;
+    if (mode !== "direct" && mode !== "interrupt" && mode !== "dma" && mode !== "channel") return null;
+    const facts = IO_FACTS[mode];
+    if (!integer(value.step,0,facts.length-1) || value.totalSteps !== facts.length-1
+      || value.completed !== (value.step === facts.length-1)) return null;
+    const [cpuState,transferBy,transferred,notification] = facts[value.step]!;
+    if (value.cpuState !== cpuState || value.transferBy !== transferBy || value.transferred !== transferred
+      || value.notification !== notification) return null;
+    return {topic,visible:value.visible,mode,step:value.step,totalSteps:facts.length-1,
+      cpuState,transferBy,transferred,notification,completed:value.step === facts.length-1};
+  }
   if (topic === "file-linked") {
     const chain = [5, 7, 14, 4, 10];
     if (value.blockSize !== 512 || !Array.isArray(value.chain) || value.chain.length !== chain.length

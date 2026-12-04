@@ -4,7 +4,9 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { buildStorageHierarchy } from "./storageHierarchyModel";
-import type { BufferAssetState, CourseAssetState, PartitionAssetState, StorageLevel } from "../courseAssetBridge";
+import { buildIoControl } from "./ioControlModel";
+import { buildProcessThread } from "./processThreadModel";
+import type { BufferAssetState, CourseAssetState, IoMode, PartitionAssetState, StorageLevel } from "../courseAssetBridge";
 
 const COLORS = {
   chassis: "#343c5c", graphite: "#263046", enamel: "#cbd5db", alloy: "#b0c2cf",
@@ -153,10 +155,17 @@ export interface CopyPlayback {mode:"first"|"hit";step:number;target:StorageLeve
 export interface CopyMarker {
   source:StorageLevel; target:StorageLevel; progress:number; phase:"departure"|"transit"|"arrival"; object:Group;
 }
+export interface IoPlayback {mode:IoMode;step:number;delivered:number}
+export interface IoInstrument {
+  playback:IoPlayback|null;
+  cue:{object:Group;text:string;kind:"data"|"control"|"notice";stage:"departure"|"transit"|"actor"|"arrival";wire:string;units:number;progress:number}|null;
+}
 export interface CourseModel {
   root:Group; parts:Map<string,BenchPart>; units:Map<number,UnitPart>; datums:OffsetDatum[]; numerals:Mesh[]; bankLabels:BankLabel[];
   signal:Mesh<BufferGeometry,MeshStandardMaterial>|undefined;
   copyFlow?:{duration:number;playback:CopyPlayback|null;marker:CopyMarker|null};
+  ioInstrument?:IoInstrument;
+  transitionDuration?:number;
   update:(state:CourseAssetState)=>void;
   transition?:((before:CourseAssetState,after:CourseAssetState)=>((progress:number)=>void)|undefined);
   setExplode:(amount:number)=>void;
@@ -164,6 +173,8 @@ export interface CourseModel {
 }
 export function buildCourseAsset(initial: CourseAssetState):CourseModel {
   if(initial.topic==="storage-hierarchy")return buildStorageHierarchy(initial);
+  if(initial.topic==="io-control")return buildIoControl(initial);
+  if(initial.topic==="process-thread")return buildProcessThread(initial);
   const k=new BenchTools(),root=new Group();
   const titles={"partition-homework":"Address space / section instrument","address-homework":"Paged address / translation comparator",
     "file-linked":"Linked file / table and block locator","buffering-basics":"FIFO / transfer instrument"};

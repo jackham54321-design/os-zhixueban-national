@@ -2,9 +2,9 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Component } from "vue";
 import { motionEnabledKey } from "../uiPreferences";
 import copy from "../data/courseAssetCopy.json";
-import type { CopyPlayback } from "../visuals/courseAssetModels";
+import type { CopyPlayback, IoPlayback } from "../visuals/courseAssetModels";
 import { COURSE_ASSET_CONTROL, ownCourseAssetFrame, parseCourseAssetState,
-  type CourseAssetAction, type CourseAssetState, type CourseAssetTopic, type StorageLevel } from "../courseAssetBridge";
+  type CourseAssetAction, type CourseAssetState, type CourseAssetTopic, type StorageLevel, type ThreadId } from "../courseAssetBridge";
 
 const props = defineProps<{ topic: CourseAssetTopic; sourceRoot: HTMLElement | null }>();
 const open = ref(false), failed = ref(false);
@@ -15,6 +15,23 @@ const buffer = computed(() => state.value?.topic === "buffering-basics" ? state.
 const paging = computed(() => state.value?.topic === "address-homework" ? state.value : null);
 const linked = computed(() => state.value?.topic === "file-linked" ? state.value : null);
 const hierarchy = computed(() => state.value?.topic === "storage-hierarchy" ? state.value : null);
+const threads = computed(() => state.value?.topic === "process-thread" ? state.value : null);
+const io = computed(() => state.value?.topic === "io-control" ? state.value : null);
+const threadIds = ["P1","P2","Q1","Q2"] as const;
+const threadCurrent = computed(() => {
+  const s = threads.value;
+  return s ? {P1:s.processes.P.threads.P1,P2:s.processes.P.threads.P2,
+    Q1:s.processes.Q.threads.Q1,Q2:s.processes.Q.threads.Q2}[s.selected] : null;
+});
+const processCurrent = computed(() => threads.value && (threads.value.selected[0] === "P" ? threads.value.processes.P : threads.value.processes.Q));
+const ioPlayback = shallowRef<IoPlayback | null>(null);
+const ioDelivered = computed(() => {
+  const s = io.value, p = ioPlayback.value;
+  return open.value && !failed.value && s?.visible && p && p.mode === s.mode && p.step === s.step
+    && Number.isInteger(p.delivered) && p.delivered >= 0 && p.delivered <= s.transferred ? p.delivered : s?.transferred ?? 0;
+});
+const ioModes = [{id:"direct",label:"程序直接控制"},{id:"interrupt",label:"中断控制"},
+  {id:"dma",label:"DMA控制"},{id:"channel",label:"通道控制"}] as const;
 const copyPlayback = shallowRef<CopyPlayback | null>(null);
 const levelNames: Record<StorageLevel, string> = { disk: "外存", memory: "主存", cache: "Cache", register: "寄存器" };
 // Presentation only. The original iframe remains the sole writer of lesson state.
@@ -25,9 +42,11 @@ const activeCopy = computed(() => {
     ? { source: lesson.route[lesson.step - 1]!, target: playing.target } : null;
 });
 const intros: Record<CourseAssetTopic, string> = { "partition-homework": copy.partition_intro, "buffering-basics": copy.buffer_intro,
-  "address-homework": copy.paging_intro, "file-linked": copy.linked_intro, "storage-hierarchy": copy.hierarchy_intro };
+  "address-homework": copy.paging_intro, "file-linked": copy.linked_intro, "storage-hierarchy": copy.hierarchy_intro,
+  "process-thread": "只操作一件事：同进程的线程共享资源，却有各自执行进度和栈。",
+  "io-control": "观察同一份4单位输入任务：CPU什么时候等待、什么时候能做别的，以及数据真正由谁搬。" };
 const intro = computed(() => intros[props.topic]);
-const requiresOriginalReveal = computed(() => props.topic === "file-linked" || props.topic === "storage-hierarchy");
+const requiresOriginalReveal = computed(() => ["file-linked","storage-hierarchy","process-thread","io-control"].includes(props.topic));
 const canInspect = computed(() => (!paging.value || paging.value.mode === "paging") && (!requiresOriginalReveal.value || state.value?.visible));
 let owner: Window | null = null, generation = 0;
 let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -41,6 +60,8 @@ function receive(event: MessageEvent): void {
   if (!source) return;
   const value = parseCourseAssetState(event.data, props.topic);
   if (value) {
+    if (value.topic !== "io-control" || io.value?.mode !== value.mode
+      || io.value?.step !== value.step || !value.visible) ioPlayback.value = null;
     if (value.topic !== "storage-hierarchy" || hierarchy.value?.mode !== value.mode
       || hierarchy.value?.step !== value.step || !value.visible) copyPlayback.value = null;
     owner = source; state.value = value;
@@ -51,9 +72,13 @@ function control(action: CourseAssetAction): void {
   if (!state.value?.visible || !owner || ownCourseAssetFrame(props.sourceRoot, owner) !== owner) return;
   owner.postMessage({ type: COURSE_ASSET_CONTROL, topic: props.topic, action }, "*");
 }
+function selectThread(action: CourseAssetAction): void {
+  if (threads.value && threadIds.includes(action as ThreadId)) control(action);
+}
 async function toggle(): Promise<void> {
   open.value = !open.value; const current = ++generation;
   copyPlayback.value = null;
+  ioPlayback.value = null;
   clearTimeout(timeout);
   if (!open.value) { scene.value = null; return; }
   failed.value = false; requestState();
@@ -72,6 +97,7 @@ watch(() => props.topic, () => {
   generation++; clearTimeout(timeout); open.value = false; failed.value = false;
   scene.value = null; state.value = null; owner = null; void nextTick(requestState);
   copyPlayback.value = null;
+  ioPlayback.value = null;
 });
 window.addEventListener("message", receive);
 onBeforeUnmount(() => {
@@ -88,7 +114,9 @@ onBeforeUnmount(() => {
       <p v-if="failed" class="asset-message" role="status">{{ copy.unavailable }}</p>
       <p v-else-if="!scene || !state" role="status">{{ copy.loading }}</p>
       <template v-else>
-        <component v-if="canInspect" :is="scene" :state="state" :active="open && !failed" :motion="motion" @copy-playback="copyPlayback = $event" @unavailable="failed = true; scene = null; copyPlayback = null" />
+        <component v-if="canInspect" :is="scene" :state="state" :active="open && !failed" :motion="motion"
+          @copy-playback="copyPlayback = $event" @io-playback="ioPlayback = $event" @lesson-action="selectThread"
+          @unavailable="failed = true; scene = null; copyPlayback = null; ioPlayback = null" />
         <div class="asset-course-controls">
           <p v-if="!state.visible" class="asset-message">{{ copy.locked }}</p>
           <template v-if="partition">
@@ -120,6 +148,16 @@ onBeforeUnmount(() => {
             <div class="asset-actions"><button type="button" :disabled="!state.visible" :aria-pressed="hierarchy.mode === 'first'" @click="control('first')">首次取用</button><button type="button" :disabled="!state.visible" :aria-pressed="hierarchy.mode === 'hit'" @click="control('hit')">缓存命中</button></div>
             <div class="asset-actions"><button type="button" :disabled="!state.visible || hierarchy.step === 0" @click="control('previous')">上一步</button><button type="button" :disabled="!state.visible || hierarchy.cpuReady" @click="control('next')">下一步 →</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
           </template>
+          <template v-else-if="threads">
+            <p v-if="state.visible && threadCurrent && processCurrent" class="asset-step">当前线程 {{ threads.selected }} · PC {{ threadCurrent.pc }} · 自己的栈值 {{ threadCurrent.stack }} · 共享数据 {{ processCurrent.shared }}</p>
+            <div class="asset-actions asset-switches"><button v-for="id in threadIds" :key="id" type="button" :disabled="!state.visible" :aria-pressed="threads.selected === id" @click="control(id)">{{ id[0] }} · 线程{{ id[1] }}</button></div>
+            <div class="asset-actions"><button type="button" :disabled="!state.visible" @click="control('run')">执行一步</button><button type="button" :disabled="!state.visible" @click="control('write')">共享值 +1</button><button type="button" :disabled="!state.visible" @click="control('stack')">栈值 +1</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
+          </template>
+          <template v-else-if="io">
+            <p v-if="state.visible" class="asset-step">第 {{ io.step }} / {{ io.totalSteps }} 步 · CPU：{{ io.cpuState }} · 数据搬运：{{ io.transferBy ?? '—' }} · 内存 {{ ioDelivered }} / 4</p>
+            <div class="asset-actions asset-switches"><button v-for="mode in ioModes" :key="mode.id" type="button" :disabled="!state.visible" :aria-pressed="io.mode === mode.id" @click="control(mode.id)">{{ mode.label }}</button></div>
+            <div class="asset-actions"><button type="button" :disabled="!state.visible || io.step === 0" @click="control('previous')">上一步</button><button type="button" :disabled="!state.visible || io.completed" @click="control('next')">下一步 →</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
+          </template>
         </div>
       </template>
     </div>
@@ -128,4 +166,5 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .course-asset{margin:0 0 20px;min-width:0;color:var(--ink,#243047)}.asset-entry{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:50px;padding:12px 16px;border:1px solid var(--control-line,#9297a4);border-radius:12px;background:var(--lavender-soft,#f3efff);font:650 15px/1.5 var(--ui-font,sans-serif);color:inherit;cursor:pointer}.asset-body{padding-top:14px}.asset-intro{font-size:15px;line-height:1.7;margin:0 0 12px}.asset-message{padding:10px 12px;border-radius:9px;background:var(--lime-soft,#f3f9d0);font-size:14px;line-height:1.7}.asset-step{font-size:14px;line-height:1.7;font-variant-numeric:tabular-nums;margin:12px 0 8px}.asset-note{font-size:12px;color:var(--muted,#5b6474);line-height:1.7}.asset-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.asset-actions button{min-height:44px;padding:8px 13px;border:1px solid var(--control-line,#9297a4);border-radius:9px;background:var(--panel,#fff);color:inherit;font:600 14px/1.5 var(--ui-font,sans-serif);cursor:pointer}.asset-actions button[aria-pressed=true]{background:var(--lime-soft,#f3f9d0)}.asset-actions button:disabled{opacity:.45;cursor:default}.course-asset button:focus-visible{outline:3px solid var(--accent,#354fda);outline-offset:3px}@media(max-width:480px){.asset-intro{font-size:14px}.asset-actions button{flex:1}}
+@media(max-width:480px){.asset-switches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.asset-switches button{white-space:nowrap}}
 </style>

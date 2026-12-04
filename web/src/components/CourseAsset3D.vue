@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import type { CourseAssetState } from "../courseAssetBridge";
+import type { CourseAssetState, ThreadId } from "../courseAssetBridge";
 import type { AssetFrame, BenchCamera, createCourseRenderer } from "../visuals/courseAssets3d";
-import type { CopyPlayback } from "../visuals/courseAssetModels";
+import type { CopyPlayback, IoPlayback } from "../visuals/courseAssetModels";
 import copy from "../data/courseAssetCopy.json";
 import diskCopy from "../data/disk3dCopy.json";
 
 const props=withDefaults(defineProps<{state:CourseAssetState;active?:boolean;motion?:boolean}>(),{active:true,motion:true});
-const emit=defineEmits<{unavailable:[];"copy-playback":[value:CopyPlayback|null]}>();
+const emit=defineEmits<{unavailable:[];"copy-playback":[value:CopyPlayback|null];"io-playback":[value:IoPlayback|null];"lesson-action":[value:ThreadId]}>();
 const stage=ref<HTMLElement|null>(null),canvas=ref<HTMLCanvasElement|null>(null),canvasKey=ref(0);
 const ready=ref(false),exploded=ref(false),lookingDown=ref(false),dragging=ref(false),selection=ref("");
 const sample=shallowRef<AssetFrame>({more:false,parts:[],selected:"",pin:null});
@@ -16,6 +16,8 @@ function overview():BenchCamera{
   if(props.state.topic==="address-homework")return {yaw:.11,elevation:.91,zoom:1};
   if(props.state.topic==="file-linked")return {yaw:.13,elevation:.80,zoom:1};
   if(props.state.topic==="storage-hierarchy")return {yaw:.115,elevation:.88,zoom:1};
+  if(props.state.topic==="io-control")return {yaw:.105,elevation:.93,zoom:1};
+  if(props.state.topic==="process-thread")return {yaw:.085,elevation:.84,zoom:1};
   return {yaw:.34,elevation:.59,zoom:1};
 }
 const camera=ref<BenchCamera>(overview());
@@ -24,6 +26,11 @@ let mounted=false,intersects=false,failed=false,loading=false,epoch=0;
 let raf:number|undefined,timeout:number|undefined,resize:ResizeObserver|undefined,observer:IntersectionObserver|undefined,reduced:MediaQueryList|undefined;
 let finger:{id:number;x:number;y:number;touch:boolean;drag:boolean}|undefined;
 let playback:CopyPlayback|null=null;
+let ioPlayback:IoPlayback|null=null;
+function publishIo(value:IoPlayback|null){
+  if(value===ioPlayback||value&&ioPlayback&&value.mode===ioPlayback.mode&&value.step===ioPlayback.step&&value.delivered===ioPlayback.delivered)return;
+  ioPlayback=value;emit("io-playback",value);
+}
 function publishCopy(value:CopyPlayback|null){
   if(value===playback||value&&playback&&value.mode===playback.mode&&value.step===playback.step&&value.target===playback.target)return;
   playback=value;emit("copy-playback",value);
@@ -35,7 +42,7 @@ function releasePointer(){
   if(old&&canvas.value?.hasPointerCapture?.(old.id))canvas.value.releasePointerCapture(old.id);
 }
 function clearGPU(){
-  publishCopy(null);
+  publishCopy(null);publishIo(null);
   ++epoch;window.clearTimeout(timeout);timeout=undefined;loading=false;
   if(raf!==undefined)cancelAnimationFrame(raf);raf=undefined;releasePointer();
   const old=render;render=undefined;ready.value=false;
@@ -68,13 +75,19 @@ function invalidate(){
       render.setExploded(exploded.value,motion(),now);
       const output=render.frame(stage.value.clientWidth,stage.value.clientHeight,camera.value);
       publishCopy(output.copyPlayback??null);
+      publishIo(output.ioPlayback??null);
       sample.value=output;selection.value=output.selected;ready.value=true;
       if(camera.value.focusId&&!output.parts.some(p=>p.id===camera.value.focusId))camera.value.focusId=undefined;
       if(output.more)invalidate();
     }catch{unavailable();}
   });
 }
-function choose(id:string){render?.select(id);selection.value=id;if(camera.value.focusId)camera.value.focusId=id||undefined;invalidate();}
+function choose(id:string){render?.select(id);selection.value=id;if(camera.value.focusId)camera.value.focusId=id||undefined;
+  if(props.state.topic==="process-thread"&&/^thread-(P1|P2|Q1|Q2)$/.test(id)){
+    const thread=id.slice(7) as ThreadId;if(thread!==props.state.selected)emit("lesson-action",thread);
+  }
+  invalidate();
+}
 function focus(){if(selection.value){
   camera.value.focusId=selection.value;camera.value.zoom=1;
   if(props.state.topic==="storage-hierarchy"&&selection.value==="hdd-electronics"){
@@ -86,7 +99,7 @@ function zoom(delta:number){camera.value.zoom=Math.max(.75,Math.min(1.9,Math.rou
 function reset(){camera.value=overview();lookingDown.value=false;invalidate();}
 function top(){lookingDown.value=!lookingDown.value;camera.value.elevation=lookingDown.value?Math.PI/2:overview().elevation;camera.value.yaw=lookingDown.value?0:overview().yaw;invalidate();}
 function orbit(dx:number,dy:number){lookingDown.value=false;camera.value.yaw-=dx*.008;
-  const minimum=props.state.topic==="storage-hierarchy"?-1.44:.12;
+  const minimum=props.state.topic==="storage-hierarchy"||props.state.topic==="io-control"?-1.44:.12;
   camera.value.elevation=Math.max(minimum,Math.min(1.44,camera.value.elevation+dy*.007));invalidate();
 }
 function down(e:PointerEvent){
@@ -144,7 +157,7 @@ onBeforeUnmount(()=>{
 
 <template>
   <div class="bench-inspector">
-    <div ref="stage" class="bench-stage" :class="{'is-dragging':dragging,'is-hardware':state.topic==='storage-hierarchy'}">
+    <div ref="stage" class="bench-stage" :class="{'is-dragging':dragging,'is-hardware':['storage-hierarchy','io-control','process-thread'].includes(state.topic)}">
       <canvas :key="canvasKey" ref="canvas" tabindex="0" role="img"
         aria-label="可互动三维实验台。方向键旋转，加减键缩放，Home 键复位。"
         @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="cancel" @lostpointercapture="cancel"
@@ -158,17 +171,18 @@ onBeforeUnmount(()=>{
           <g v-for="bank in sample.banks" :key="bank.id">
             <template v-if="bank.linked!==false">
               <line class="bank-leader" :x1="bank.tipX" :y1="bank.tipY" :x2="bank.x" :y2="bank.y" />
-              <circle v-if="bank.level" :cx="bank.tipX" :cy="bank.tipY" r="2" />
+              <circle v-if="bank.level||bank.mechanism" :cx="bank.tipX" :cy="bank.tipY" r="2" />
             </template>
           </g>
           <line v-for="mark in sample.offsets" :key="mark.id" :x1="mark.tipX" :y1="mark.tipY" :x2="mark.x" :y2="mark.y" />
           <line v-if="sample.packet" class="copy-label-leader" :x1="sample.packet.tipX" :y1="sample.packet.tipY" :x2="sample.packet.x" :y2="sample.packet.y" />
+          <line v-if="sample.ioCue" class="copy-label-leader" :x1="sample.ioCue.tipX" :y1="sample.ioCue.tipY" :x2="sample.ioCue.x" :y2="sample.ioCue.y" />
         </svg>
         <span v-for="bank in sample.banks" :key="bank.id" class="bench-bank" :data-bank-label="bank.id"
-          :class="{'hardware-label':bank.level,'has-copy':bank.resident,'is-inspected':bank.inspected}" :data-resident="bank.resident" :data-anchor-visible="bank.linked"
+          :class="{'hardware-label':bank.level||bank.mechanism,'has-copy':bank.resident,'is-inspected':bank.inspected}" :data-resident="bank.resident" :data-anchor-visible="bank.linked" :title="bank.mechanism?bank.text:undefined"
           :aria-label="bank.level ? bank.text+(bank.resident?' 已有数据副本':' 暂无数据副本') : undefined"
           :style="{left:bank.x+'px',top:bank.y+'px',width:bank.width ? bank.width+'px' : undefined}">
-          <template v-if="bank.level">{{ bank.text.split(' · ')[0] }}<b v-if="bank.resident">D</b></template><template v-else>{{ bank.text }}</template>
+          <template v-if="bank.level">{{ bank.text.split(' · ')[0] }}<b v-if="bank.resident">D</b></template><span v-else-if="bank.mechanism" class="mechanism-caption">{{ bank.text }}</span><template v-else>{{ bank.text }}</template>
         </span>
         <span v-for="mark in sample.offsets" :key="mark.id" class="bench-offset" :data-byte-marker="mark.id"
           :aria-label="(mark.id==='logical'?'逻辑页偏移 ':mark.id==='block'?'块内偏移 ':'页框偏移 ')+mark.text"
@@ -176,9 +190,13 @@ onBeforeUnmount(()=>{
         <span v-if="sample.packet" class="copy-packet-label" aria-hidden="true" :data-copy-packet="sample.packet.phase"
           :data-source="sample.packet.source" :data-target="sample.packet.target" :data-progress="sample.packet.progress.toFixed(3)"
           :style="{left:sample.packet.x+'px',top:sample.packet.y+'px'}">D</span>
+        <span v-if="sample.ioCue" class="copy-packet-label io-cue-label" aria-hidden="true" :data-io-cue="sample.ioCue.kind" :data-stage="sample.ioCue.stage"
+          :data-wire="sample.ioCue.wire" :data-units="sample.ioCue.units" :style="{left:sample.ioCue.x+'px',top:sample.ioCue.y+'px'}">{{ sample.ioCue.text }}</span>
       </template>
     </div>
     <div v-if="state.topic==='storage-hierarchy' && ready" class="hardware-path-key"><i aria-hidden="true"></i>本例数据路径</div>
+    <div v-if="state.topic==='io-control' && ready" class="hardware-path-key io-path-key"><i aria-hidden="true"></i>数据路径<i class="signal-key" aria-hidden="true"></i>控制 / 通知</div>
+    <div v-if="state.topic==='process-thread' && ready" class="hardware-path-key">资源归属示意</div>
     <div class="bench-tools" role="group" aria-label="三维观察方式">
       <button :disabled="!ready" type="button" :aria-pressed="exploded" @click="exploded=!exploded;invalidate()">{{ copy.explode }}</button>
       <button :disabled="!ready" type="button" :aria-pressed="lookingDown" @click="top">{{ diskCopy.top_view }}</button>
@@ -220,6 +238,8 @@ onBeforeUnmount(()=>{
 .hardware-label{display:flex;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;height:25px;padding:0 5px;border:1px solid #adbab3;border-radius:5px;background:#f7f9f6;color:#32413c;font:650 13px/1 var(--ui-font,sans-serif);box-shadow:0 1px 2px #263c3212}
 .hardware-label.has-copy{border-color:#7b9b91}.hardware-label b{display:inline-grid;place-items:center;flex:0 0 16px;height:16px;border-radius:3px;background:#285f54;color:white;font:700 11px/1 system-ui,sans-serif}
 .hardware-label.is-inspected{outline:1px solid #588477;outline-offset:1px}
+.mechanism-caption{overflow:hidden;text-overflow:ellipsis}.io-cue-label{width:auto;min-height:18px;padding:0 5px;white-space:nowrap}
+.io-path-key .signal-key{margin-left:12px;background:repeating-linear-gradient(90deg,#996c39 0 4px,transparent 4px 7px)}.io-path-key .signal-key::after{border-left-color:#996c39}
 .bench-offset{position:absolute;pointer-events:none;transform:translate(-50%,-50%);padding:1px 4px;border:1px solid #9c8558;border-radius:4px;background:#fff7de;color:#493c28;white-space:nowrap;font:700 12px/1.35 var(--ui-font,sans-serif)}
 .bench-tools,.bench-part{display:flex;align-items:center;gap:5px;padding:3px 8px;border-top:1px solid #cbd2d8}
 .bench-tools{background:#edf0ef}.bench-part{flex-wrap:wrap;background:#fbfbf7}
