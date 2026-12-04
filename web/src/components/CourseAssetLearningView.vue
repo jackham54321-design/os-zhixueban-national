@@ -2,8 +2,9 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Component } from "vue";
 import { motionEnabledKey } from "../uiPreferences";
 import copy from "../data/courseAssetCopy.json";
+import type { CopyPlayback } from "../visuals/courseAssetModels";
 import { COURSE_ASSET_CONTROL, ownCourseAssetFrame, parseCourseAssetState,
-  type CourseAssetAction, type CourseAssetState, type CourseAssetTopic } from "../courseAssetBridge";
+  type CourseAssetAction, type CourseAssetState, type CourseAssetTopic, type StorageLevel } from "../courseAssetBridge";
 
 const props = defineProps<{ topic: CourseAssetTopic; sourceRoot: HTMLElement | null }>();
 const open = ref(false), failed = ref(false);
@@ -14,6 +15,15 @@ const buffer = computed(() => state.value?.topic === "buffering-basics" ? state.
 const paging = computed(() => state.value?.topic === "address-homework" ? state.value : null);
 const linked = computed(() => state.value?.topic === "file-linked" ? state.value : null);
 const hierarchy = computed(() => state.value?.topic === "storage-hierarchy" ? state.value : null);
+const copyPlayback = shallowRef<CopyPlayback | null>(null);
+const levelNames: Record<StorageLevel, string> = { disk: "外存", memory: "主存", cache: "Cache", register: "寄存器" };
+// Presentation only. The original iframe remains the sole writer of lesson state.
+const activeCopy = computed(() => {
+  const lesson = hierarchy.value, playing = copyPlayback.value;
+  return open.value && !failed.value && lesson?.visible && lesson.step > 0 && playing && lesson.mode === playing.mode
+    && lesson.step === playing.step && lesson.route[lesson.step] === playing.target
+    ? { source: lesson.route[lesson.step - 1]!, target: playing.target } : null;
+});
 const intros: Record<CourseAssetTopic, string> = { "partition-homework": copy.partition_intro, "buffering-basics": copy.buffer_intro,
   "address-homework": copy.paging_intro, "file-linked": copy.linked_intro, "storage-hierarchy": copy.hierarchy_intro };
 const intro = computed(() => intros[props.topic]);
@@ -30,7 +40,11 @@ function receive(event: MessageEvent): void {
   const source = ownCourseAssetFrame(props.sourceRoot, event.source);
   if (!source) return;
   const value = parseCourseAssetState(event.data, props.topic);
-  if (value) { owner = source; state.value = value; }
+  if (value) {
+    if (value.topic !== "storage-hierarchy" || hierarchy.value?.mode !== value.mode
+      || hierarchy.value?.step !== value.step || !value.visible) copyPlayback.value = null;
+    owner = source; state.value = value;
+  }
 }
 function loaded(event: Event): void { if (event.target instanceof HTMLIFrameElement) requestState(); }
 function control(action: CourseAssetAction): void {
@@ -39,6 +53,7 @@ function control(action: CourseAssetAction): void {
 }
 async function toggle(): Promise<void> {
   open.value = !open.value; const current = ++generation;
+  copyPlayback.value = null;
   clearTimeout(timeout);
   if (!open.value) { scene.value = null; return; }
   failed.value = false; requestState();
@@ -56,6 +71,7 @@ watch(() => props.sourceRoot, (root, previous) => {
 watch(() => props.topic, () => {
   generation++; clearTimeout(timeout); open.value = false; failed.value = false;
   scene.value = null; state.value = null; owner = null; void nextTick(requestState);
+  copyPlayback.value = null;
 });
 window.addEventListener("message", receive);
 onBeforeUnmount(() => {
@@ -72,7 +88,7 @@ onBeforeUnmount(() => {
       <p v-if="failed" class="asset-message" role="status">{{ copy.unavailable }}</p>
       <p v-else-if="!scene || !state" role="status">{{ copy.loading }}</p>
       <template v-else>
-        <component v-if="canInspect" :is="scene" :state="state" :active="open && !failed" :motion="motion" @unavailable="failed = true; scene = null" />
+        <component v-if="canInspect" :is="scene" :state="state" :active="open && !failed" :motion="motion" @copy-playback="copyPlayback = $event" @unavailable="failed = true; scene = null; copyPlayback = null" />
         <div class="asset-course-controls">
           <p v-if="!state.visible" class="asset-message">{{ copy.locked }}</p>
           <template v-if="partition">
@@ -100,7 +116,7 @@ onBeforeUnmount(() => {
             <div class="asset-actions"><button type="button" :disabled="!state.visible || linked.traceIndex >= linked.targetLogical || linked.targetRead" @click="control('next')">沿表下一块</button><button type="button" :disabled="!state.visible || linked.traceIndex !== linked.targetLogical || linked.targetRead" @click="control('read')">读取目标块</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
           </template>
           <template v-else-if="hierarchy">
-            <p v-if="state.visible" class="asset-step">第 {{ hierarchy.step }} / {{ hierarchy.route.length - 1 }} 步 · CPU已取到D：{{ hierarchy.cpuReady ? '是' : '否' }}</p>
+            <p v-if="state.visible" class="asset-step">第 {{ hierarchy.step }} / {{ hierarchy.route.length - 1 }} 步 · <template v-if="activeCopy">复制D：{{ levelNames[activeCopy.source] }} → {{ levelNames[activeCopy.target] }}</template><template v-else>CPU已取到D：{{ hierarchy.cpuReady ? '是' : '否' }}</template></p>
             <div class="asset-actions"><button type="button" :disabled="!state.visible" :aria-pressed="hierarchy.mode === 'first'" @click="control('first')">首次取用</button><button type="button" :disabled="!state.visible" :aria-pressed="hierarchy.mode === 'hit'" @click="control('hit')">缓存命中</button></div>
             <div class="asset-actions"><button type="button" :disabled="!state.visible || hierarchy.step === 0" @click="control('previous')">上一步</button><button type="button" :disabled="!state.visible || hierarchy.cpuReady" @click="control('next')">下一步 →</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
           </template>

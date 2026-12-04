@@ -149,9 +149,14 @@ interface MovingGroup { object:Group; base:number; lift:number }
 export interface UnitPart { id:number; object:Group; targetX:number }
 export interface OffsetDatum { id:"logical"|"physical"|"block"; tip:Group; text:string }
 interface BankLabel { id:string; text:string; anchor:Group; halfWidth:number; halfDepth:number; level?:StorageLevel; resident?:boolean }
+export interface CopyPlayback {mode:"first"|"hit";step:number;target:StorageLevel}
+export interface CopyMarker {
+  source:StorageLevel; target:StorageLevel; progress:number; phase:"departure"|"transit"|"arrival"; object:Group;
+}
 export interface CourseModel {
   root:Group; parts:Map<string,BenchPart>; units:Map<number,UnitPart>; datums:OffsetDatum[]; numerals:Mesh[]; bankLabels:BankLabel[];
   signal:Mesh<BufferGeometry,MeshStandardMaterial>|undefined;
+  copyFlow?:{duration:number;playback:CopyPlayback|null;marker:CopyMarker|null};
   update:(state:CourseAssetState)=>void;
   transition?:((before:CourseAssetState,after:CourseAssetState)=>((progress:number)=>void)|undefined);
   setExplode:(amount:number)=>void;

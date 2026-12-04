@@ -5,7 +5,7 @@ import {
 } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { CourseAssetState, StorageLevel } from "../courseAssetBridge";
-import { buildCourseAsset, type CourseModel } from "./courseAssetModels";
+import { buildCourseAsset, type CopyMarker, type CopyPlayback, type CourseModel } from "./courseAssetModels";
 
 export interface BenchCamera { yaw:number; elevation:number; zoom:number; focusId?:string }
 interface ProjectedNote {
@@ -20,6 +20,8 @@ export interface AssetFrame {
   offsets?:ProjectedNote[];
   banks?:ProjectedNote[];
   selectionCorners?:string;
+  copyPlayback?:CopyPlayback|null;
+  packet?:Omit<CopyMarker,"object">&{x:number;y:number;tipX:number;tipY:number};
 }
 export const defaultBenchCamera = ():BenchCamera=>({yaw:.34,elevation:.59,zoom:1});
 const smooth = (t:number)=>t*t*(3-2*t);
@@ -31,7 +33,7 @@ function eachHardwareCorner(object:Object3D,visit:(point:Vector3)=>void){
   const point=new Vector3();
   object.updateWorldMatrix(true,true);
   object.traverseVisible(node=>{
-    if(!(node instanceof Mesh))return;
+    if(!(node instanceof Mesh)||node.userData.presentationOnly)return;
     const geometry=node.geometry;if(!geometry.boundingBox)geometry.computeBoundingBox();
     const box=geometry.boundingBox!;
     for(let i=0;i<8;i++){
@@ -162,7 +164,8 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
     let previous=initial,stamp=snapshotKey(initial),selected="",lift=0, liftTarget=0;
     let liftMotion:{from:number;start:number}|undefined;
     let action:{start:number;kind:"consume"|"send";positions:Map<number,{x:number;y:number;fresh:boolean}>}|undefined;
-    let cue:{start:number;sample:(progress:number)=>void}|undefined;
+    let cue:{start:number;duration:number;sample:(progress:number)=>void}|undefined;
+    let lastCopyAdvance=-Infinity;
     const ray=new Raycaster(),mouse=new Vector2(),anchor=new Vector3(),bounds=new Box3();
     const focus=new Vector3(),direction=new Vector3(),right=new Vector3(),up=new Vector3(),delta=new Vector3();
     let width=0,height=0,ratio=0;
@@ -185,6 +188,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
     function update(state:CourseAssetState,motion:boolean,time:number){
       const next=snapshotKey(state);
       if(next!==stamp){
+        const interruptedCopy=!!cue&&!!model!.copyFlow&&time-cue.start<cue.duration;
         cue?.sample(1);cue=undefined;
         const continuing=state.topic==="buffering-basics"&&previous.topic===state.topic&&previous.mode===state.mode
           &&state.step===previous.step+1&&state.waiting===null&&state.lastAction!==null;
@@ -192,11 +196,14 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
         for(const [id,unit] of model!.units)positions.set(id,{x:unit.object.position.x,y:unit.object.position.y,fresh:false});
         restoreSelection();
         if(state.topic!==previous.topic){
-          scene.remove(model!.root);model!.dispose();model=buildCourseAsset(state);scene.add(model.root);selected="";
+          scene.remove(model!.root);model!.dispose();model=buildCourseAsset(state);scene.add(model.root);selected="";lastCopyAdvance=-Infinity;
         }else{
           model!.update(state);
-          const sample=motion?model!.transition?.(previous,state):undefined;
-          if(sample)cue={start:time,sample};
+          const advancingCopy=state.topic==="storage-hierarchy"&&previous.topic===state.topic&&previous.mode===state.mode&&state.step===previous.step+1;
+          const skipBurst=advancingCopy&&(interruptedCopy||time-lastCopyAdvance<190);
+          if(advancingCopy)lastCopyAdvance=time;else if(state.topic==="storage-hierarchy")lastCopyAdvance=-Infinity;
+          const sample=motion&&!skipBurst?model!.transition?.(previous,state):undefined;
+          if(sample)cue={start:time,duration:model!.copyFlow?.duration??420,sample};
         }
         action=undefined;
         if(motion&&continuing&&state.topic==="buffering-basics"&&state.lastAction){
@@ -208,7 +215,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
         select(selected);previous=state;stamp=next;
       }
       if(!motion){action=undefined;liftMotion=undefined;lift=liftTarget;cue?.sample(1);cue=undefined;}
-      if(cue){const t=Math.min(1,Math.max(0,(time-cue.start)/420));cue.sample(smooth(t));if(t===1)cue=undefined;}
+      if(cue){const t=Math.min(1,Math.max(0,(time-cue.start)/cue.duration));cue.sample(model!.copyFlow?t:smooth(t));if(t===1)cue=undefined;}
       let progress=1;
       if(action){
         progress=Math.min(1,Math.max(0,(time-action.start)/500));
@@ -278,10 +285,19 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
           }
         }
       }
-      let offsets:ProjectedNote[]|undefined,banks:ProjectedNote[]|undefined,corners:string|undefined;
+      let offsets:ProjectedNote[]|undefined,banks:ProjectedNote[]|undefined,corners:string|undefined,packet:AssetFrame["packet"];
       if(hierarchy){
         banks=hardwareNotes(model!,camera,w,h,part?.object.userData.levels??[]);offsets=[];
         if(part)corners=selectionCorners(part.object,camera,w,h);
+        const marker=model!.copyFlow?.marker;
+        if(marker){
+          marker.object.getWorldPosition(anchor).project(camera);
+          const tipX=(1+anchor.x)*w/2,tipY=(1-anchor.y)*h/2;
+          if(anchor.z>=-1&&anchor.z<=1&&tipX>=0&&tipX<=w&&tipY>=0&&tipY<=h){
+            const x=Math.max(13,Math.min(w-13,tipX)),y=Math.max(42,Math.min(h-42,tipY-17));
+            packet={source:marker.source,target:marker.target,phase:marker.phase,progress:marker.progress,x,y,tipX,tipY};
+          }
+        }
       }else if(model!.bankLabels.length){
         offsets=[];banks=[];
         const obstacles=model!.numerals.map(number=>{
@@ -319,7 +335,7 @@ export function createCourseRenderer(canvas:HTMLCanvasElement,initial:CourseAsse
             [[-23,-13],[-23,12],[0,-22],[-35,0],[0,22],[22,-12],[27,14],[-32,-26],[-33,29],[-44,-15],[40,20]]));
         }
       }
-      return {more:!!action||!!liftMotion||!!cue,selected,pin,offsets,banks,selectionCorners:corners,
+      return {more:!!action||!!liftMotion||!!cue,selected,pin,offsets,banks,selectionCorners:corners,packet,copyPlayback:model!.copyFlow?.playback,
         parts:[...model!.parts.values()].map(({id,label,detail})=>({id,label,detail}))};
     }
     function pick(x:number,y:number){

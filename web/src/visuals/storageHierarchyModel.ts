@@ -1,11 +1,11 @@
 import {
-  BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, ExtrudeGeometry,
-  Float32BufferAttribute, Group, LatheGeometry, Mesh, MeshPhysicalMaterial, Path, Shape, ShapeUtils,
+  BoxGeometry, BufferGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry,
+  Float32BufferAttribute, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, Path, Shape, ShapeUtils,
   SphereGeometry, TorusGeometry, Vector2, Vector3,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { CourseAssetState, HierarchyAssetState, StorageLevel } from "../courseAssetBridge";
-import type { CourseModel } from "./courseAssetModels";
+import type { CopyMarker, CourseModel } from "./courseAssetModels";
 
 type Point = [number,number];
 type Solid = [number,number,number,number,number,number];
@@ -156,6 +156,145 @@ interface Feature { id:string; label:string; detail:string; object:Group }
 interface TeachingTag { id:string; text:string; anchor:Group; halfWidth:number; halfDepth:number; resident:boolean; level:StorageLevel }
 interface Lift { object:Group; start:Vector3; delta:Vector3 }
 const levelNames:Record<StorageLevel,string>={register:"寄存器",cache:"Cache",memory:"主存",disk:"外存"};
+const arrived=(progress:number)=>progress>=.86-1e-10;
+
+// Three explicitly schematic connections. The two inter-device routes enter
+// the open observation aisles; the short third link stays over the die.
+function routePoints(source:StorageLevel,a:Vector3,b:Vector3){
+  const at=(x:number,y:number,z:number)=>new Vector3(x,y,z);
+  if(source==="disk")return [a,at(a.x-.18,a.y+.14,a.z-.14),at(a.x-.68,a.y+.22,a.z-.39),
+    at(.58,Math.max(a.y+.08,b.y+.36),-2.125),at(.12,b.y+.39,-2.16),
+    at(b.x+.41,b.y+.37,-2.12),at(b.x+.04,b.y+.30,b.z-.34),at(b.x,b.y+.13,b.z-.10),b];
+  if(source==="memory")return [a,at(a.x+.04,a.y+.13,a.z+.18),at(a.x+.27,a.y+.15,-.70),
+    at(-.60,Math.max(a.y+.13,b.y+.22),-.60),at(-.20,b.y+.24,-.35),
+    at(-.19,b.y+.22,.47),at(-.45,b.y+.16,.79),at(b.x+.34,b.y+.085,b.z-.014),b];
+  return [a,at(a.x-.13,a.y+.035,a.z+.023),at(a.x-.36,Math.max(a.y,b.y)+.047,b.z-.014),
+    at(b.x+.15,b.y+.027,b.z),b];
+}
+
+function tubeBuffer(segments:number,sides:number){
+  const size=(segments+1)*sides*3,indices:number[]=[];
+  const g=new BufferGeometry();
+  g.setAttribute("position",new Float32BufferAttribute(new Float32Array(size),3).setUsage(DynamicDrawUsage));
+  g.setAttribute("normal",new Float32BufferAttribute(new Float32Array(size),3).setUsage(DynamicDrawUsage));
+  for(let i=0;i<segments;i++)for(let j=0;j<sides;j++){
+    const a=i*sides+j,b=i*sides+(j+1)%sides,c=a+sides,d=b+sides;
+    indices.push(a,b,c,b,d,c);
+  }
+  g.setIndex(indices);return g;
+}
+
+function buildCopyRoutes(root:Group,tags:TeachingTag[]){
+  const group=addGroup(root,"04 Teaching data paths / logical copy order");
+  group.userData={representation:"Logical copy paths between storage levels; not electrical wiring",presentationOnly:true};
+  const idle=new MeshBasicMaterial({color:"#73928c",toneMapped:false});
+  const active=new MeshBasicMaterial({color:"#08786e",toneMapped:false});
+  const arrowIdle=new MeshBasicMaterial({color:"#546f69",toneMapped:false});
+  const arrowActive=new MeshBasicMaterial({color:"#075c53",toneMapped:false});
+  const amber=new MeshBasicMaterial({color:"#ffbd52",toneMapped:false,depthTest:false,depthWrite:false});
+  const light=new MeshBasicMaterial({color:"#fff4c5",toneMapped:false,depthTest:false,depthWrite:false});
+  [idle,active,arrowIdle,arrowActive,amber,light].forEach((material,i)=>{
+    material.name=["Quiet schematic route","Current teaching route","Direction marker","Current direction marker","Moving data pulse","Pulse leading edge"][i]!;
+  });
+  const arrowForm=new ConeGeometry(1,1,6),pulseForm=new SphereGeometry(1,16,10);
+  function cueMesh(parent:Group,name:string,geometry:BufferGeometry,material:MeshBasicMaterial){
+    const m=new Mesh(geometry,material);m.name=name;m.userData.presentationOnly=true;
+    m.raycast=()=>{};parent.add(m);return m;
+  }
+  const head=addGroup(group,"Data pulse / transient teaching cue");
+  head.userData.presentationOnly=true;
+  const pulse=cueMesh(head,"Leading packet envelope",pulseForm,amber);
+  pulse.scale.set(.048,.048,.100);pulse.renderOrder=22;
+  const cap=cueMesh(head,"Luminous packet tip",pulseForm,light);
+  cap.position.z=.039;cap.scale.set(.032,.032,.064);cap.renderOrder=23;
+  head.visible=false;
+  const segments=80,sides=8,tag=(level:StorageLevel)=>tags.find(t=>t.level===level)!.anchor;
+  const edges=([["disk","memory"],["memory","cache"],["cache","register"]] as const).map(([source,target])=>{
+    const internal=source==="cache",edge=addGroup(group,(internal?"On-die":"Inter-device")+" copying / "+source+" to "+target);
+    edge.userData={source,target,internal,presentationOnly:true};
+    const path=cueMesh(edge,"Directed route centreline",tubeBuffer(segments,sides),idle);
+    const trail=cueMesh(edge,"Finite luminous trace",tubeBuffer(segments,sides),amber);
+    trail.renderOrder=21;trail.visible=false;
+    const arrows=(internal?[.53]:[.34,.70]).map((t,i)=>{
+      const mesh=cueMesh(edge,"Forward arrow "+(i+1),arrowForm,arrowIdle);
+      const r=internal?.041:.057;mesh.scale.set(r,internal?.101:.146,r);
+      return {t,mesh};
+    });
+    return {source,target,edge,path,trail,arrows,curve:new CatmullRomCurve3(),internal};
+  });
+  type Edge=typeof edges[number];
+  const up=new Vector3(0,1,0),forward=new Vector3(0,0,1),normal=new Vector3(),center=new Vector3(),tangent=new Vector3();
+  const semantic:NonNullable<CourseModel["copyFlow"]>={duration:1520,playback:null,marker:null};
+  let flying:Edge|undefined,fraction=0,arrivalScale=1;
+  function placePulse(){
+    if(!flying)return;
+    const {curve,trail,internal}=flying;
+    curve.getPointAt(fraction,head.position);curve.getTangentAt(fraction,tangent);
+    head.quaternion.setFromUnitVectors(forward,tangent);
+    head.scale.setScalar((internal?.73:1)*arrivalScale);head.visible=arrivalScale>0;
+    const first=Math.max(0,Math.floor(segments*(fraction-(internal?.17:.098))));
+    const last=Math.min(segments,Math.round(segments*fraction));
+    trail.geometry.setDrawRange(first*sides*6,(last-first)*sides*6);
+    trail.visible=last>first&&arrivalScale>.35;
+  }
+  function reshape(){
+    for(const edge of edges){
+      const {curve,path,trail,internal}=edge;
+      const from=root.worldToLocal(tag(edge.source).getWorldPosition(new Vector3()));
+      const to=root.worldToLocal(tag(edge.target).getWorldPosition(new Vector3()));
+      curve.points=routePoints(edge.source,from,to);curve.updateArcLengths();
+      const frames=curve.computeFrenetFrames(segments,false);
+      for(const [mesh,r] of [[path,internal?.014:.021],[trail,internal?.026:.038]] as const){
+        const p=mesh.geometry.getAttribute("position"),n=mesh.geometry.getAttribute("normal");
+        for(let i=0;i<=segments;i++){
+          const u=i/segments;curve.getPointAt(u,center);
+          const radius=r*Math.min(1,.10+24*Math.min(u,1-u));
+          for(let j=0;j<sides;j++){
+            const angle=j/sides*2*Math.PI;
+            normal.copy(frames.normals[i]!).multiplyScalar(Math.cos(angle)).addScaledVector(frames.binormals[i]!,Math.sin(angle));
+            const k=i*sides+j;p.setXYZ(k,center.x+radius*normal.x,center.y+radius*normal.y,center.z+radius*normal.z);
+            n.setXYZ(k,normal.x,normal.y,normal.z);
+          }
+        }
+        p.needsUpdate=true;n.needsUpdate=true;mesh.geometry.computeBoundingSphere();mesh.geometry.computeBoundingBox();
+      }
+      for(const {mesh,t} of edge.arrows){
+        curve.getPointAt(t,mesh.position);curve.getTangentAt(t,tangent);mesh.quaternion.setFromUnitVectors(up,tangent);
+      }
+    }
+    placePulse();
+  }
+  function stop(){
+    if(flying)flying.trail.visible=false;
+    flying=undefined;head.visible=false;semantic.marker=null;semantic.playback=null;
+  }
+  function showRoute(state:HierarchyAssetState){
+    stop();
+    for(const edge of edges){
+      const i=state.route.indexOf(edge.source);
+      edge.edge.visible=i>=0&&state.route[i+1]===edge.target;
+      const current=edge.edge.visible&&state.step>0&&i===state.step-1;
+      edge.edge.userData.active=current;edge.path.material=current?active:idle;
+      for(const a of edge.arrows)a.mesh.material=current?arrowActive:arrowIdle;
+    }
+  }
+  function transfer(state:HierarchyAssetState,source:StorageLevel,target:StorageLevel,t:number){
+    const edge=edges.find(e=>e.source===source&&e.target===target);
+    if(!edge||t>=1){stop();return;}
+    flying=edge;
+    const travel=Math.min(1,Math.max(0,(t-.10)/.76));
+    fraction=travel*travel*(3-2*travel);
+    const phase:CopyMarker["phase"]=t<.10?"departure":arrived(t)?"arrival":"transit";
+    arrivalScale=phase==="arrival"?Math.max(0,(1-t)/.14):1;
+    semantic.marker={source,target,progress:fraction,phase,object:head};
+    semantic.playback=phase==="arrival"?null:{mode:state.mode,step:state.step,target};
+    placePulse();
+  }
+  return {semantic,showRoute,transfer,reshape,
+    dispose(){stop();for(const edge of edges){edge.path.geometry.dispose();edge.trail.geometry.dispose();}
+      arrowForm.dispose();pulseForm.dispose();for(const mat of [idle,active,arrowIdle,arrowActive,amber,light])mat.dispose();},
+  };
+}
 
 export function buildStorageHierarchy(initial:HierarchyAssetState):CourseModel{
   const w=new Metalwork(),root=new Group();root.name="Storage hierarchy / independent hardware cutaways";
@@ -330,14 +469,16 @@ export function buildStorageHierarchy(initial:HierarchyAssetState):CourseModel{
     material.userData.courseResidentSurface=true;baseColors.set(material,material.color.clone());
   }
   const accent=new Color("#4b9b90"),glow=new Color("#35877b"),restingGlow=.064;
-  function update(state:CourseAssetState){
-    if(state.topic!=="storage-hierarchy")return;
+  const routes=buildCopyRoutes(root,labels);
+  let generation=0,lastLift=-1;
+  function showCopies(state:HierarchyAssetState,pending?:StorageLevel){
     for(const tag of labels){
-      const level=tag.level,present=state.residentLevels.includes(level),part=parts.get(level)!;
+      const level=tag.level,present=state.residentLevels.includes(level)&&level!==pending,part=parts.get(level)!;
       tag.resident=present;tag.text=levelNames[level]+(present?" · D":"");
       tag.anchor.userData={annotation:level,resident:present};
       part.object.userData.hasD=present;part.object.userData.courseSelected=state.selectedLevel===level;
-      part.detail=baseDetails.get(level)!+" · "+(present?"已有数据 D":"暂无数据 D")+(level==="register"&&state.cpuReady?" · CPU 已取得 D":"");
+      part.detail=baseDetails.get(level)!+" · "+(level===pending?"正在接收 D":present?"已有数据 D":"暂无数据 D")+
+        (level==="register"&&state.cpuReady&&present?" · CPU 已取得 D":"");
       for(const material of activeMaterials.get(level)!){
         material.color.copy(baseColors.get(material)!);
         if(present)material.color.lerp(accent,level==="disk"?.26:level==="memory"?.43:.25);
@@ -345,21 +486,34 @@ export function buildStorageHierarchy(initial:HierarchyAssetState):CourseModel{
       }
     }
   }
+  function update(state:CourseAssetState){
+    if(state.topic!=="storage-hierarchy")return;
+    generation++;routes.showRoute(state);showCopies(state);
+  }
   function transition(before:CourseAssetState,after:CourseAssetState){
     if(before.topic!=="storage-hierarchy"||after.topic!==before.topic||before.mode!==after.mode||after.step!==before.step+1)return;
     const source=after.route[after.step-1],target=after.route[after.step];
     if(!source||!target||!before.residentLevels.includes(source)||before.residentLevels.includes(target)||!after.residentLevels.includes(target))return;
+    const ticket=++generation;let pending:boolean|undefined;
     return (t:number)=>{
-      const intensity=t<=0||t>=1?restingGlow:restingGlow+.29*Math.sin(Math.PI*t);
-      for(const mat of activeMaterials.get(target)!)mat.emissiveIntensity=intensity;
+      if(ticket!==generation)return;
+      const travelling=!arrived(t);
+      if(pending!==travelling){showCopies(after,travelling?target:undefined);pending=travelling;}
+      routes.transfer(after,source,target,t);
+      if(!travelling)for(const mat of activeMaterials.get(target)!)
+        mat.emissiveIntensity=restingGlow+(t>=1?0:.22*Math.sin(Math.PI*(t-.86)/.14));
     };
   }
   root.userData={lesson:initial.topic,layout:"Independent component display scales",dieLayout:"Illustrative functional regions",
     dataEncoding:"Surface highlights and projected state annotations"};
-  update(initial);
-  return {root,parts,units:new Map(),datums:[],numerals:[],bankLabels:labels,signal:undefined,update,transition,
-    setExplode(amount){const t=Math.min(1,Math.max(0,amount));for(const item of lifts)item.object.position.copy(item.start).addScaledVector(item.delta,t);},
-    dispose(){w.dispose();root.clear();},
+  function setExplode(amount:number){
+    const t=Math.min(1,Math.max(0,amount));if(t===lastLift)return;lastLift=t;
+    for(const item of lifts)item.object.position.copy(item.start).addScaledVector(item.delta,t);
+    routes.reshape();
+  }
+  setExplode(0);update(initial);
+  return {root,parts,units:new Map(),datums:[],numerals:[],bankLabels:labels,signal:undefined,update,transition,copyFlow:routes.semantic,setExplode,
+    dispose(){generation++;routes.dispose();w.dispose();root.clear();},
   };
 }
 

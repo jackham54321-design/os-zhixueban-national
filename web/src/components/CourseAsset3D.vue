@@ -2,11 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import type { CourseAssetState } from "../courseAssetBridge";
 import type { AssetFrame, BenchCamera, createCourseRenderer } from "../visuals/courseAssets3d";
+import type { CopyPlayback } from "../visuals/courseAssetModels";
 import copy from "../data/courseAssetCopy.json";
 import diskCopy from "../data/disk3dCopy.json";
 
 const props=withDefaults(defineProps<{state:CourseAssetState;active?:boolean;motion?:boolean}>(),{active:true,motion:true});
-const emit=defineEmits<{unavailable:[]}>();
+const emit=defineEmits<{unavailable:[];"copy-playback":[value:CopyPlayback|null]}>();
 const stage=ref<HTMLElement|null>(null),canvas=ref<HTMLCanvasElement|null>(null),canvasKey=ref(0);
 const ready=ref(false),exploded=ref(false),lookingDown=ref(false),dragging=ref(false),selection=ref("");
 const sample=shallowRef<AssetFrame>({more:false,parts:[],selected:"",pin:null});
@@ -22,6 +23,11 @@ let render:ReturnType<typeof createCourseRenderer>|undefined;
 let mounted=false,intersects=false,failed=false,loading=false,epoch=0;
 let raf:number|undefined,timeout:number|undefined,resize:ResizeObserver|undefined,observer:IntersectionObserver|undefined,reduced:MediaQueryList|undefined;
 let finger:{id:number;x:number;y:number;touch:boolean;drag:boolean}|undefined;
+let playback:CopyPlayback|null=null;
+function publishCopy(value:CopyPlayback|null){
+  if(value===playback||value&&playback&&value.mode===playback.mode&&value.step===playback.step&&value.target===playback.target)return;
+  playback=value;emit("copy-playback",value);
+}
 function enabled(){return mounted&&!failed&&props.active&&intersects&&!document.hidden&&!!stage.value?.clientWidth&&!!stage.value?.clientHeight;}
 function motion(){return props.motion&&!reduced?.matches;}
 function releasePointer(){
@@ -29,6 +35,7 @@ function releasePointer(){
   if(old&&canvas.value?.hasPointerCapture?.(old.id))canvas.value.releasePointerCapture(old.id);
 }
 function clearGPU(){
+  publishCopy(null);
   ++epoch;window.clearTimeout(timeout);timeout=undefined;loading=false;
   if(raf!==undefined)cancelAnimationFrame(raf);raf=undefined;releasePointer();
   const old=render;render=undefined;ready.value=false;
@@ -60,6 +67,7 @@ function invalidate(){
       render.update(props.state,motion(),now);
       render.setExploded(exploded.value,motion(),now);
       const output=render.frame(stage.value.clientWidth,stage.value.clientHeight,camera.value);
+      publishCopy(output.copyPlayback??null);
       sample.value=output;selection.value=output.selected;ready.value=true;
       if(camera.value.focusId&&!output.parts.some(p=>p.id===camera.value.focusId))camera.value.focusId=undefined;
       if(output.more)invalidate();
@@ -154,6 +162,7 @@ onBeforeUnmount(()=>{
             </template>
           </g>
           <line v-for="mark in sample.offsets" :key="mark.id" :x1="mark.tipX" :y1="mark.tipY" :x2="mark.x" :y2="mark.y" />
+          <line v-if="sample.packet" class="copy-label-leader" :x1="sample.packet.tipX" :y1="sample.packet.tipY" :x2="sample.packet.x" :y2="sample.packet.y" />
         </svg>
         <span v-for="bank in sample.banks" :key="bank.id" class="bench-bank" :data-bank-label="bank.id"
           :class="{'hardware-label':bank.level,'has-copy':bank.resident,'is-inspected':bank.inspected}" :data-resident="bank.resident" :data-anchor-visible="bank.linked"
@@ -164,8 +173,12 @@ onBeforeUnmount(()=>{
         <span v-for="mark in sample.offsets" :key="mark.id" class="bench-offset" :data-byte-marker="mark.id"
           :aria-label="(mark.id==='logical'?'逻辑页偏移 ':mark.id==='block'?'块内偏移 ':'页框偏移 ')+mark.text"
           :style="{left:mark.x+'px',top:mark.y+'px'}">{{ mark.text }}</span>
+        <span v-if="sample.packet" class="copy-packet-label" aria-hidden="true" :data-copy-packet="sample.packet.phase"
+          :data-source="sample.packet.source" :data-target="sample.packet.target" :data-progress="sample.packet.progress.toFixed(3)"
+          :style="{left:sample.packet.x+'px',top:sample.packet.y+'px'}">D</span>
       </template>
     </div>
+    <div v-if="state.topic==='storage-hierarchy' && ready" class="hardware-path-key"><i aria-hidden="true"></i>本例数据路径</div>
     <div class="bench-tools" role="group" aria-label="三维观察方式">
       <button :disabled="!ready" type="button" :aria-pressed="exploded" @click="exploded=!exploded;invalidate()">{{ copy.explode }}</button>
       <button :disabled="!ready" type="button" :aria-pressed="lookingDown" @click="top">{{ diskCopy.top_view }}</button>
@@ -200,6 +213,10 @@ onBeforeUnmount(()=>{
 .is-hardware .bank-leader{stroke:#64746f;stroke-width:1;opacity:.72}
 .is-hardware .bench-leaders circle{fill:#397469;stroke:#fff;stroke-width:1}
 .is-hardware .hardware-selection{fill:none;stroke:#507768;stroke-width:1.4;stroke-linecap:round}
+.is-hardware .copy-label-leader{stroke:#966125;stroke-width:1}
+.copy-packet-label{position:absolute;pointer-events:none;display:grid;place-items:center;width:17px;height:15px;transform:translate(-50%,-50%);box-sizing:border-box;color:#fff9df;background:#854b17;border:1px solid #f3ce96;border-radius:3px;font:750 11px/1 system-ui,sans-serif}
+.hardware-path-key{display:flex;align-items:center;gap:7px;padding:3px 11px;color:#475e57;background:#f2f4f0;font:600 12px/1.4 var(--ui-font,sans-serif)}
+.hardware-path-key i{width:23px;height:2px;background:#16796d;position:relative}.hardware-path-key i::after{content:"";position:absolute;right:0;top:-3px;border-left:6px solid #16796d;border-block:4px solid transparent}
 .hardware-label{display:flex;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;height:25px;padding:0 5px;border:1px solid #adbab3;border-radius:5px;background:#f7f9f6;color:#32413c;font:650 13px/1 var(--ui-font,sans-serif);box-shadow:0 1px 2px #263c3212}
 .hardware-label.has-copy{border-color:#7b9b91}.hardware-label b{display:inline-grid;place-items:center;flex:0 0 16px;height:16px;border-radius:3px;background:#285f54;color:white;font:700 11px/1 system-ui,sans-serif}
 .hardware-label.is-inspected{outline:1px solid #588477;outline-offset:1px}
