@@ -8,7 +8,8 @@ import { buildIoControl } from "./ioControlModel";
 import { buildProcessThread } from "./processThreadModel";
 import { buildPageFault } from "./pageFaultModel";
 import { buildLinkingModes } from "./linkingModesModel";
-import type { BufferAssetState, CourseAssetState, FaultMode, FaultPage, IoMode, LinkingMode, LinkingModule, PartitionAssetState, StorageLevel } from "../courseAssetBridge";
+import { buildBridge } from "./bridgeModel";
+import type { BridgeDirection, BufferAssetState, CourseAssetState, FaultMode, FaultPage, IoMode, LinkingMode, LinkingModule, PartitionAssetState, StorageLevel } from "../courseAssetBridge";
 
 const COLORS = {
   chassis: "#343c5c", graphite: "#263046", enamel: "#cbd5db", alloy: "#b0c2cf",
@@ -172,6 +173,12 @@ export interface LinkingInstrument {
   playback:LinkingPlayback|null;
   cue:{object:Group;text:string;kind:LinkingPlayback["kind"];module:LinkingModule;progress:number}|null;
 }
+export interface BridgePlayback {key:string;kind:"enter"|"exit";direction:BridgeDirection;walker:number;
+  counts:{SN:number;NS:number};owner:BridgeDirection|null;bridge:0|1}
+export interface BridgeInstrument {
+  playback:BridgePlayback|null;
+  cue:{object:Group;text:string;kind:"enter"|"exit";direction:BridgeDirection;walker:number;progress:number}|null;
+}
 export interface CourseModel {
   root:Group; parts:Map<string,BenchPart>; units:Map<number,UnitPart>; datums:OffsetDatum[]; numerals:Mesh[]; bankLabels:BankLabel[];
   signal:Mesh<BufferGeometry,MeshStandardMaterial>|undefined;
@@ -179,6 +186,7 @@ export interface CourseModel {
   ioInstrument?:IoInstrument;
   faultInstrument?:FaultInstrument;
   linkingInstrument?:LinkingInstrument;
+  bridgeInstrument?:BridgeInstrument;
   transitionDuration?:number;
   update:(state:CourseAssetState)=>void;
   transition?:((before:CourseAssetState,after:CourseAssetState)=>((progress:number)=>void)|undefined);
@@ -186,6 +194,7 @@ export interface CourseModel {
   dispose:()=>void;
 }
 export function buildCourseAsset(initial: CourseAssetState):CourseModel {
+  if(initial.topic==="bridge")return buildBridge(initial);
   if(initial.topic==="linking-modes")return buildLinkingModes(initial);
   if(initial.topic==="page-fault-interrupt")return buildPageFault(initial);
   if(initial.topic==="storage-hierarchy")return buildStorageHierarchy(initial);

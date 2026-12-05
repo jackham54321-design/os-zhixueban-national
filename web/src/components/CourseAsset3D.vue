@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import type { CourseAssetState, ThreadId } from "../courseAssetBridge";
+import { bridgeAssetKey,type CourseAssetState,type ThreadId } from "../courseAssetBridge";
 import type { AssetFrame, BenchCamera, createCourseRenderer } from "../visuals/courseAssets3d";
-import type { CopyPlayback, FaultPlayback, IoPlayback, LinkingPlayback } from "../visuals/courseAssetModels";
+import type { BridgePlayback, CopyPlayback, FaultPlayback, IoPlayback, LinkingPlayback } from "../visuals/courseAssetModels";
 import copy from "../data/courseAssetCopy.json";
 import diskCopy from "../data/disk3dCopy.json";
 
 const props=withDefaults(defineProps<{state:CourseAssetState;active?:boolean;motion?:boolean}>(),{active:true,motion:true});
 const emit=defineEmits<{unavailable:[];"copy-playback":[value:CopyPlayback|null];"io-playback":[value:IoPlayback|null];
-  "fault-playback":[value:FaultPlayback|null];"linking-playback":[value:LinkingPlayback|null];"lesson-action":[value:ThreadId]}>();
+  "fault-playback":[value:FaultPlayback|null];"linking-playback":[value:LinkingPlayback|null];"bridge-playback":[value:BridgePlayback|null];"lesson-action":[value:ThreadId]}>();
 const stage=ref<HTMLElement|null>(null),canvas=ref<HTMLCanvasElement|null>(null),canvasKey=ref(0);
 const ready=ref(false),exploded=ref(false),lookingDown=ref(false),dragging=ref(false),selection=ref("");
 const sample=shallowRef<AssetFrame>({more:false,parts:[],selected:"",pin:null});
@@ -21,6 +21,7 @@ function overview():BenchCamera{
   if(props.state.topic==="process-thread")return {yaw:.085,elevation:.84,zoom:1};
   if(props.state.topic==="page-fault-interrupt")return {yaw:.08,elevation:.96,zoom:1};
   if(props.state.topic==="linking-modes")return {yaw:.11,elevation:.94,zoom:1};
+  if(props.state.topic==="bridge")return {yaw:.22,elevation:.52,zoom:1};
   return {yaw:.34,elevation:.59,zoom:1};
 }
 const camera=ref<BenchCamera>(overview());
@@ -33,6 +34,11 @@ let ioPlayback:IoPlayback|null=null;
 let faultPlayback:FaultPlayback|null=null;
 let linkingPlayback:LinkingPlayback|null=null;
 let linkingFrameKey="";
+let bridgeFrameKey="",bridgePlayback:BridgePlayback|null=null;
+function publishBridge(value:BridgePlayback|null,force=false){
+  if(!force&&(value===bridgePlayback||value&&bridgePlayback&&value.key===bridgePlayback.key&&value.kind===bridgePlayback.kind&&value.walker===bridgePlayback.walker))return;
+  bridgePlayback=value;emit("bridge-playback",value);
+}
 function publishLinking(value:LinkingPlayback|null,force=false){
   if(!force&&(value===linkingPlayback||value&&linkingPlayback&&value.mode===linkingPlayback.mode&&value.step===linkingPlayback.step
     &&value.kind===linkingPlayback.kind&&value.modules.join()===linkingPlayback.modules.join()))return;
@@ -59,6 +65,7 @@ function releasePointer(){
 function clearGPU(){
   publishCopy(null);publishIo(null);publishFault(null);
   publishLinking(null,!!linkingFrameKey||props.state.topic==="linking-modes"&&!!(render||loading));linkingFrameKey="";
+  publishBridge(null,!!bridgeFrameKey||props.state.topic==="bridge"&&!!(render||loading));bridgeFrameKey="";
   ++epoch;window.clearTimeout(timeout);timeout=undefined;loading=false;
   if(raf!==undefined)cancelAnimationFrame(raf);raf=undefined;releasePointer();
   const old=render;render=undefined;ready.value=false;
@@ -95,6 +102,8 @@ function invalidate(){
       publishFault(output.faultPlayback??null);
       const linkKey=props.state.topic==="linking-modes"?props.state.mode+"|"+props.state.step:"";
       publishLinking(output.linkingPlayback??null,!!linkKey&&linkKey!==linkingFrameKey);linkingFrameKey=linkKey;
+      const bridgeKey=props.state.topic==="bridge"?bridgeAssetKey(props.state):"";
+      publishBridge(output.bridgePlayback??null,!!bridgeKey&&bridgeKey!==bridgeFrameKey);bridgeFrameKey=bridgeKey;
       sample.value=output;selection.value=output.selected;ready.value=true;
       if(camera.value.focusId&&!output.parts.some(p=>p.id===camera.value.focusId))camera.value.focusId=undefined;
       if(output.more)invalidate();
@@ -176,7 +185,7 @@ onBeforeUnmount(()=>{
 
 <template>
   <div class="bench-inspector">
-    <div ref="stage" class="bench-stage" :class="{'is-dragging':dragging,'is-hardware':['storage-hierarchy','io-control','process-thread','page-fault-interrupt','linking-modes'].includes(state.topic)}">
+    <div ref="stage" class="bench-stage" :class="{'is-dragging':dragging,'is-hardware':['storage-hierarchy','io-control','process-thread','page-fault-interrupt','linking-modes','bridge'].includes(state.topic)}">
       <canvas :key="canvasKey" ref="canvas" tabindex="0" role="img"
         aria-label="可互动三维实验台。方向键旋转，加减键缩放，Home 键复位。"
         @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="cancel" @lostpointercapture="cancel"
@@ -198,6 +207,7 @@ onBeforeUnmount(()=>{
           <line v-if="sample.ioCue" class="copy-label-leader" :x1="sample.ioCue.tipX" :y1="sample.ioCue.tipY" :x2="sample.ioCue.x" :y2="sample.ioCue.y" />
           <line v-if="sample.faultCue" class="copy-label-leader" :x1="sample.faultCue.tipX" :y1="sample.faultCue.tipY" :x2="sample.faultCue.x" :y2="sample.faultCue.y" />
           <line v-if="sample.linkingCue" class="copy-label-leader" :x1="sample.linkingCue.tipX" :y1="sample.linkingCue.tipY" :x2="sample.linkingCue.x" :y2="sample.linkingCue.y" />
+          <line v-if="sample.bridgeCue" class="copy-label-leader" :x1="sample.bridgeCue.tipX" :y1="sample.bridgeCue.tipY" :x2="sample.bridgeCue.x" :y2="sample.bridgeCue.y" />
         </svg>
         <span v-for="bank in sample.banks" :key="bank.id" class="bench-bank" :data-bank-label="bank.id"
           :class="{'hardware-label':bank.level||bank.mechanism,'has-copy':bank.resident,'is-inspected':bank.inspected}" :data-resident="bank.resident" :data-anchor-visible="bank.linked" :title="bank.mechanism?bank.text:undefined"
@@ -217,12 +227,15 @@ onBeforeUnmount(()=>{
           :data-stage="sample.faultCue.stage" :data-route="sample.faultCue.route" :style="{left:sample.faultCue.x+'px',top:sample.faultCue.y+'px'}">{{ sample.faultCue.text }}</span>
         <span v-if="sample.linkingCue" class="copy-packet-label io-cue-label" aria-hidden="true" :data-linking-cue="sample.linkingCue.kind"
           :data-module="sample.linkingCue.module" :style="{left:sample.linkingCue.x+'px',top:sample.linkingCue.y+'px'}">{{ sample.linkingCue.text }}</span>
+        <span v-if="sample.bridgeCue" class="copy-packet-label io-cue-label bridge-walker-cue" aria-hidden="true" :data-bridge-cue="sample.bridgeCue.kind"
+          :data-walker="sample.bridgeCue.walker" :data-direction="sample.bridgeCue.direction" :style="{left:sample.bridgeCue.x+'px',top:sample.bridgeCue.y+'px'}">{{ sample.bridgeCue.text }}</span>
       </template>
     </div>
     <div v-if="state.topic==='storage-hierarchy' && ready" class="hardware-path-key"><i aria-hidden="true"></i>本例数据路径</div>
     <div v-if="state.topic==='io-control' && ready" class="hardware-path-key io-path-key"><i aria-hidden="true"></i>数据路径<i class="signal-key" aria-hidden="true"></i>控制 / 通知</div>
     <div v-if="state.topic==='process-thread' && ready" class="hardware-path-key">资源归属示意</div>
     <div v-if="state.topic==='linking-modes' && ready" class="hardware-path-key io-path-key"><i aria-hidden="true"></i>装入<i class="signal-key" aria-hidden="true"></i>调用</div>
+    <div v-if="state.topic==='bridge' && ready" class="hardware-path-key bridge-direction-key"><i aria-hidden="true"></i>南→北<i aria-hidden="true"></i>北→南</div>
     <div v-if="state.topic==='page-fault-interrupt' && ready" class="hardware-path-key io-path-key"><template v-if="state.mode!=='external'"><i aria-hidden="true"></i>页调入</template><i class="signal-key" aria-hidden="true"></i>通知 / 返回</div>
     <div class="bench-tools" role="group" aria-label="三维观察方式">
       <button :disabled="!ready" type="button" :aria-pressed="exploded" @click="exploded=!exploded;invalidate()">{{ copy.explode }}</button>
@@ -268,6 +281,9 @@ onBeforeUnmount(()=>{
 .mechanism-caption{overflow:hidden;text-overflow:ellipsis}.io-cue-label{width:auto;min-height:18px;padding:0 5px;white-space:nowrap}
 .io-path-key i{background:#267bdf}.io-path-key i::after{border-left-color:#267bdf}
 .io-path-key .signal-key{margin-left:12px;background:repeating-linear-gradient(90deg,#c16a25 0 4px,transparent 4px 7px)}.io-path-key .signal-key::after{border-left-color:#c16a25}
+.bridge-direction-key i{background:#267bda}.bridge-direction-key i::after{border-left-color:#267bda}
+.bridge-direction-key i:nth-of-type(2){margin-left:12px;background:#bc692e;transform:rotate(180deg)}.bridge-direction-key i:nth-of-type(2)::after{border-left-color:#bc692e}
+.bridge-walker-cue[data-direction=SN]{background:#275e9b;border-color:#bad7f4}
 .bench-offset{position:absolute;pointer-events:none;transform:translate(-50%,-50%);padding:1px 4px;border:1px solid #9c8558;border-radius:4px;background:#fff7de;color:#493c28;white-space:nowrap;font:700 12px/1.35 var(--ui-font,sans-serif)}
 .bench-tools,.bench-part{display:flex;align-items:center;gap:5px;padding:3px 8px;border-top:1px solid #cbd2d8}
 .bench-tools{background:#edf0ef}.bench-part{flex-wrap:wrap;background:#fbfbf7}

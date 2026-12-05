@@ -3,8 +3,8 @@ import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch, ty
 import { motionEnabledKey } from "../uiPreferences";
 import copy from "../data/courseAssetCopy.json";
 import { checkBuildVersion } from "../routeRecovery";
-import type { CopyPlayback, FaultPlayback, IoPlayback, LinkingPlayback } from "../visuals/courseAssetModels";
-import { COURSE_ASSET_CONTROL, ownCourseAssetFrame, parseCourseAssetState,
+import type { BridgePlayback, CopyPlayback, FaultPlayback, IoPlayback, LinkingPlayback } from "../visuals/courseAssetModels";
+import { COURSE_ASSET_CONTROL, bridgeAssetKey, ownCourseAssetFrame, parseCourseAssetState,
   type CourseAssetAction, type CourseAssetState, type CourseAssetTopic, type StorageLevel, type ThreadId } from "../courseAssetBridge";
 
 const props = defineProps<{ topic: CourseAssetTopic; sourceRoot: HTMLElement | null }>();
@@ -31,6 +31,18 @@ const pendingLinking = computed(() => {
   return open.value && !failed.value && s?.visible && p && s.mode === p.mode && s.step === p.step ? p : null;
 });
 const linkingModes=[{id:"static",label:"静态链接"},{id:"load",label:"装入时"},{id:"runtime",label:"运行时"}] as const;
+const bridge = computed(() => state.value?.topic === "bridge" ? state.value : null);
+const bridgePlayback=shallowRef<BridgePlayback|null>(null),bridgeSyncing=ref(false),bridgeLimit=ref(3);
+const bridgeModes=[{id:"one",label:"① 全桥仅1人"},{id:"same",label:"② 同向最多N人"},{id:"asym",label:"③ 南北容量不同"}] as const;
+const pendingBridge=computed(()=>bridge.value?.visible && bridgePlayback.value?.key===bridgeAssetKey(bridge.value) ? bridgePlayback.value : null);
+function updateBridgePlayback(value:BridgePlayback|null):void {
+  if(value && (!bridge.value || value.key!==bridgeAssetKey(bridge.value)))return;
+  bridgeSyncing.value=false;bridgePlayback.value=value;
+}
+function applyBridgeLimit():void {
+  const actions=["N1","N2","N3","N4","N5"] as const;
+  if(Number.isInteger(bridgeLimit.value) && bridgeLimit.value>=1 && bridgeLimit.value<=5)control(actions[bridgeLimit.value-1]!);
+}
 const faultPlayback = shallowRef<FaultPlayback | null>(null);
 const pendingFault = computed(() => {
   const s=fault.value,p=faultPlayback.value;
@@ -67,9 +79,10 @@ const intros: Record<CourseAssetTopic, string> = { "partition-homework": copy.pa
   "process-thread": "只操作一件事：同进程的线程共享资源，却有各自执行进度和栈。",
   "io-control": "观察同一份4单位输入任务：CPU什么时候等待、什么时候能做别的，以及数据真正由谁搬。",
   "page-fault-interrupt": "按步骤区分缺页异常、调页I/O、就绪、调度与重试，再和一次普通外部中断对照。",
-  "linking-modes": "主模块A会调用B，但备用模块C在本例始终不会被调用。观察调用关系何时接上、哪些模块被装入。" };
+  "linking-modes": "主模块A会调用B，但备用模块C在本例始终不会被调用。观察调用关系何时接上、哪些模块被装入。",
+  "bridge": "①全桥仅一人；②同方向最多N人；③南→北最多N人，北→南仅一人。" };
 const intro = computed(() => intros[props.topic]);
-const requiresOriginalReveal = computed(() => ["file-linked","storage-hierarchy","process-thread","io-control","page-fault-interrupt","linking-modes"].includes(props.topic));
+const requiresOriginalReveal = computed(() => ["file-linked","storage-hierarchy","process-thread","io-control","page-fault-interrupt","linking-modes","bridge"].includes(props.topic));
 const canInspect = computed(() => (!paging.value || paging.value.mode === "paging") && (!requiresOriginalReveal.value || state.value?.visible));
 let owner: Window | null = null, generation = 0;
 let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -83,6 +96,12 @@ function receive(event: MessageEvent): void {
   if (!source) return;
   const value = parseCourseAssetState(event.data, props.topic);
   if (value) {
+    if(value.topic==="bridge"){
+      if(bridge.value && value.visible && open.value && scene.value && bridgeAssetKey(bridge.value)!==bridgeAssetKey(value))bridgeSyncing.value=true;
+      if(!bridge.value || bridge.value.limit!==value.limit || bridge.value.mode!==value.mode)bridgeLimit.value=value.limit;
+      if(!value.visible || !bridge.value || bridgeAssetKey(bridge.value)!==bridgeAssetKey(value))bridgePlayback.value=null;
+      if(!value.visible)bridgeSyncing.value=false;
+    }else{bridgePlayback.value=null;bridgeSyncing.value=false;}
     if (value.topic === "linking-modes" && linking.value && value.visible && open.value && scene.value
       && (linking.value.mode !== value.mode || linking.value.step !== value.step)) linkingSyncing.value = true;
     if (value.topic !== "linking-modes" || !value.visible) linkingSyncing.value = false;
@@ -113,6 +132,7 @@ async function toggle(): Promise<void> {
   faultPlayback.value = null;
   linkingPlayback.value = null;
   linkingSyncing.value = false;
+  bridgePlayback.value=null;bridgeSyncing.value=false;
   clearTimeout(timeout);
   if (!open.value) { scene.value = null; return; }
   checkVersion();
@@ -136,6 +156,7 @@ watch(() => props.topic, () => {
   faultPlayback.value = null;
   linkingPlayback.value = null;
   linkingSyncing.value = false;
+  bridgePlayback.value=null;bridgeSyncing.value=false;
 });
 window.addEventListener("message", receive);
 onBeforeUnmount(() => {
@@ -153,8 +174,8 @@ onBeforeUnmount(() => {
       <p v-else-if="!scene || !state" role="status">{{ copy.loading }}</p>
       <template v-else>
         <component v-if="canInspect" :is="scene" :state="state" :active="open && !failed" :motion="motion"
-          @copy-playback="copyPlayback = $event" @io-playback="ioPlayback = $event" @fault-playback="faultPlayback = $event" @linking-playback="updateLinkingPlayback" @lesson-action="selectThread"
-          @unavailable="failed = true; scene = null; copyPlayback = null; ioPlayback = null; faultPlayback = null; linkingPlayback = null; linkingSyncing = false; checkVersion()" />
+          @copy-playback="copyPlayback = $event" @io-playback="ioPlayback = $event" @fault-playback="faultPlayback = $event" @linking-playback="updateLinkingPlayback" @bridge-playback="updateBridgePlayback" @lesson-action="selectThread"
+          @unavailable="failed = true; scene = null; copyPlayback = null; ioPlayback = null; faultPlayback = null; linkingPlayback = null; linkingSyncing = false; bridgePlayback = null; bridgeSyncing = false; checkVersion()" />
         <div class="asset-course-controls">
           <p v-if="!state.visible" class="asset-message">{{ copy.locked }}</p>
           <template v-if="partition">
@@ -196,6 +217,14 @@ onBeforeUnmount(() => {
             <div class="asset-actions"><button type="button" :disabled="!state.visible" :aria-pressed="fault.mode === 'single'" @click="control('single')">一次缺页</button><button type="button" :disabled="!state.visible" :aria-pressed="fault.mode === 'double'" @click="control('double')">两次缺页</button><button type="button" :disabled="!state.visible" :aria-pressed="fault.mode === 'external'" @click="control('external')">外部中断</button></div>
             <div class="asset-actions"><button type="button" :disabled="!state.visible || fault.step === 0" @click="control('previous')">上一步</button><button type="button" :disabled="!state.visible || fault.completed" @click="control('next')">下一步 →</button><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
           </template>
+          <template v-else-if="bridge">
+            <p v-if="state.visible" class="asset-step"><template v-if="bridgeSyncing">{{ copy.loading }}</template><template v-else-if="pendingBridge">{{ pendingBridge.direction==='SN'?'南→北':'北→南' }} {{ pendingBridge.kind==='enter'?'入桥':'离桥' }}</template><template v-else>桥上总人数 {{ bridge.inside.SN.length+bridge.inside.NS.length }} · {{ bridge.owner ? bridge.owner==='SN'?'南→北':'北→南' : '空桥' }} · bridge许可={{ bridge.bridge }}</template></p>
+            <div class="asset-actions asset-switches bridge-modes"><button v-for="mode in bridgeModes" :key="mode.id" type="button" :disabled="!state.visible" :aria-pressed="bridge.mode===mode.id" @click="control(mode.id)">{{ mode.label }}</button></div>
+            <div class="asset-actions bridge-limit"><label>参数 N <select v-model="bridgeLimit" :disabled="!state.visible||bridge.mode==='one'"><option v-for="n in 5" :key="n" :value="n">{{ n }}</option></select></label><button type="button" :disabled="!state.visible||bridge.mode==='one'" @click="applyBridgeLimit">应用N并重来</button></div>
+            <div class="asset-actions asset-switches"><button type="button" :disabled="!state.visible" @click="control('enterSN')">南→北 入桥</button><button type="button" :disabled="!state.visible||bridge.inside.SN.length===0" @click="control('exitSN')">南→北 离桥</button><button type="button" :disabled="!state.visible" @click="control('enterNS')">北→南 入桥</button><button type="button" :disabled="!state.visible||bridge.inside.NS.length===0" @click="control('exitNS')">北→南 离桥</button></div>
+            <div class="asset-actions"><button type="button" :disabled="!state.visible" @click="control('reset')">重来</button></div>
+            <p v-if="state.visible&&!bridgeSyncing&&!pendingBridge" class="asset-message" role="status">{{ bridge.notice }}</p>
+          </template>
           <template v-else-if="linking">
             <p v-if="state.visible" class="asset-step">第 {{ linking.step }} / {{ linking.totalSteps }} 步 · <template v-if="linkingSyncing">{{ copy.loading }}</template><template v-else-if="pendingLinking">{{ {link:'链接',load:'装入',call:'调用'}[pendingLinking.kind] }}：{{ pendingLinking.modules.join('、') }}</template><template v-else>已装入 {{ linking.loadedUnits }} 教学单位 · 链接：{{ linking.linkedTargets.join('、') || '尚未链接' }}</template></p>
             <div class="asset-actions"><button v-for="mode in linkingModes" :key="mode.id" type="button" :disabled="!state.visible" :aria-pressed="linking.mode === mode.id" @click="control(mode.id)">{{ mode.label }}</button></div>
@@ -216,4 +245,5 @@ onBeforeUnmount(() => {
 <style scoped>
 .course-asset{margin:0 0 20px;min-width:0;color:var(--ink,#243047)}.asset-entry{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:50px;padding:12px 16px;border:1px solid var(--control-line,#9297a4);border-radius:12px;background:var(--lavender-soft,#f3efff);font:650 15px/1.5 var(--ui-font,sans-serif);color:inherit;cursor:pointer}.asset-body{padding-top:14px}.asset-intro{font-size:15px;line-height:1.7;margin:0 0 12px}.asset-message{padding:10px 12px;border-radius:9px;background:var(--lime-soft,#f3f9d0);font-size:14px;line-height:1.7}.asset-step{font-size:14px;line-height:1.7;font-variant-numeric:tabular-nums;margin:12px 0 8px}.asset-note{font-size:12px;color:var(--muted,#5b6474);line-height:1.7}.asset-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.asset-actions button{min-height:44px;padding:8px 13px;border:1px solid var(--control-line,#9297a4);border-radius:9px;background:var(--panel,#fff);color:inherit;font:600 14px/1.5 var(--ui-font,sans-serif);cursor:pointer}.asset-actions button[aria-pressed=true]{background:var(--lime-soft,#f3f9d0)}.asset-actions button:disabled{opacity:.45;cursor:default}.course-asset button:focus-visible{outline:3px solid var(--accent,#354fda);outline-offset:3px}@media(max-width:480px){.asset-intro{font-size:14px}.asset-actions button{flex:1}}
 @media(max-width:480px){.asset-switches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.asset-switches button{white-space:nowrap}}
+.bridge-limit{align-items:center}.bridge-limit label{display:flex;gap:10px;align-items:center;font-size:14px}.bridge-limit select{min-height:44px;min-width:64px;border:1px solid var(--control-line,#9297a4);border-radius:9px;background:var(--panel,#fff);color:inherit;font:inherit;padding:6px 10px}.bridge-limit select:focus-visible{outline:3px solid var(--accent,#354fda);outline-offset:3px}@media(max-width:480px){.bridge-modes button:last-child{grid-column:1/-1}.bridge-limit label{flex:1}}
 </style>

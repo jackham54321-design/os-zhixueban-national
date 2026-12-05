@@ -1,6 +1,6 @@
 // Public scene facts only. Original lesson HTML owns operations and learning state.
-export type CourseAssetTopic = "partition-homework" | "buffering-basics" | "address-homework" | "file-linked" | "storage-hierarchy" | "process-thread" | "io-control" | "page-fault-interrupt" | "linking-modes";
-export type CourseAssetAction = "request" | "next" | "previous" | "finish" | "reset" | "send" | "consume" | "buffered" | "unbuffered" | "paging" | "read" | "first" | "hit" | "run" | "write" | "stack" | "P1" | "P2" | "Q1" | "Q2" | "direct" | "interrupt" | "dma" | "channel" | "single" | "double" | "external" | "static" | "load" | "runtime";
+export type CourseAssetTopic = "partition-homework" | "buffering-basics" | "address-homework" | "file-linked" | "storage-hierarchy" | "process-thread" | "io-control" | "page-fault-interrupt" | "linking-modes" | "bridge";
+export type CourseAssetAction = "request" | "next" | "previous" | "finish" | "reset" | "send" | "consume" | "buffered" | "unbuffered" | "paging" | "read" | "first" | "hit" | "run" | "write" | "stack" | "P1" | "P2" | "Q1" | "Q2" | "direct" | "interrupt" | "dma" | "channel" | "single" | "double" | "external" | "static" | "load" | "runtime" | "one" | "same" | "asym" | "enterSN" | "enterNS" | "exitSN" | "exitNS" | "N1" | "N2" | "N3" | "N4" | "N5";
 export interface PartitionAssetState {
   topic: "partition-homework";
   visible: boolean;
@@ -112,7 +112,25 @@ export interface LinkingAssetState {
   loadCounts: { A: 0 | 1; B: 0 | 1; C: 0 | 1 };
   completed: boolean;
 }
-export type CourseAssetState = PartitionAssetState | BufferAssetState | PagingAssetState | LinkedAssetState | HierarchyAssetState | ProcessThreadAssetState | IoControlAssetState | PageFaultAssetState | LinkingAssetState;
+export type BridgeMode = "one" | "same" | "asym";
+export type BridgeDirection = "SN" | "NS";
+export interface BridgeAssetState {
+  topic: "bridge";
+  visible: boolean;
+  mode: BridgeMode;
+  limit: number;
+  inside: { SN: number[]; NS: number[] };
+  owner: BridgeDirection | null;
+  bridge: 0 | 1;
+  slots: { SN: number; NS: number };
+  seq: number;
+  notice: string;
+}
+// A visual transition key only; rejection feedback does not create a new walker.
+export function bridgeAssetKey(s: BridgeAssetState): string {
+  return [s.mode,s.limit,s.seq,s.inside.SN.join(','),s.inside.NS.join(',')].join('|');
+}
+export type CourseAssetState = PartitionAssetState | BufferAssetState | PagingAssetState | LinkedAssetState | HierarchyAssetState | ProcessThreadAssetState | IoControlAssetState | PageFaultAssetState | LinkingAssetState | BridgeAssetState;
 export const COURSE_ASSET_STATE = "os-agent:course-asset-state:v1";
 export const COURSE_ASSET_CONTROL = "os-agent:course-asset-control:v1";
 
@@ -142,6 +160,23 @@ function integer(value: unknown, low: number, high: number): value is number {
 }
 export function parseCourseAssetState(value: unknown, topic: CourseAssetTopic): CourseAssetState | null {
   if (!record(value) || value.type !== COURSE_ASSET_STATE || value.topic !== topic || typeof value.visible !== "boolean") return null;
+  if (topic === "bridge") {
+    const mode=value.mode;
+    if (mode !== "one" && mode !== "same" && mode !== "asym" || !integer(value.limit,1,5)
+      || !integer(value.seq,0,Number.MAX_SAFE_INTEGER) || !record(value.inside) || !record(value.slots)
+      || typeof value.notice !== "string" || value.notice.length > 600) return null;
+    const inside=value.inside,slots=value.slots,seq=value.seq,limit=value.limit;
+    if (!Array.isArray(inside.SN) || !Array.isArray(inside.NS)
+      || [...inside.SN,...inside.NS].some(id=>!integer(id,1,seq))) return null;
+    const sn=inside.SN as number[],ns=inside.NS as number[],total=sn.length+ns.length;
+    const capSN=mode === "one" ? 1 : limit,capNS=mode === "same" ? limit : 1;
+    if (sn.length>capSN || ns.length>capNS || sn.length && ns.length
+      || new Set([...sn,...ns]).size !== total || value.owner !== (sn.length ? "SN" : ns.length ? "NS" : null)
+      || value.bridge !== (total ? 0 : 1) || slots.SN !== capSN-sn.length || slots.NS !== capNS-ns.length
+      || sn.some((id,i)=>i>0 && id<=sn[i-1]!) || ns.some((id,i)=>i>0 && id<=ns[i-1]!)) return null;
+    return {topic,visible:value.visible,mode,limit,inside:{SN:[...sn],NS:[...ns]},owner:value.owner as BridgeDirection|null,
+      bridge:total?0:1,slots:{SN:capSN-sn.length,NS:capNS-ns.length},seq,notice:value.notice};
+  }
   if (topic === "linking-modes") {
     const mode=value.mode;
     if (mode !== "static" && mode !== "load" && mode !== "runtime") return null;
