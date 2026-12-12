@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-defineProps<{ compact?: boolean }>();
+import { schedulingCases } from "../learningDemos";
+import CpuExperiment from "./cpu/CpuExperiment.vue";
+defineProps<{ compact?: boolean; lesson?: boolean }>();
+defineEmits<{ inspect: [question:string] }>();
 const mode = ref<"SJF" | "SRTF">("SRTF");
 const position = ref(0);
 const schedules = {
@@ -23,7 +26,10 @@ watch(mode, () => { position.value = 0; });
 </script>
 
 <template>
-  <section class="scheduling-trace" :class="{ 'trace-compact': compact }" aria-label="CPU 调度时间线实验">
+  <CpuExperiment v-if="lesson" :jobs="schedulingCases[0]!.jobs" :probe="0" initial-mode="SRTF" lesson @inspect="$emit('inspect',$event)">
+    <template #step="{mode: algorithm, index}">第 {{ index+1 }} 段　{{ schedules[algorithm][index]?.reason }}</template>
+  </CpuExperiment>
+  <section v-else class="scheduling-trace" :class="{ 'trace-compact': compact }" aria-label="CPU 调度时间线实验">
     <header><span class="eyebrow">可交互推演 / 固定负载</span><strong>A (0,7) · B (2,4) · C (4,1)</strong></header>
     <p class="trace-definition">括号依次为到达时刻、CPU 需求；忽略切换开销。</p>
     <div class="trace-modes" aria-label="选择调度算法">

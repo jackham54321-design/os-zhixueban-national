@@ -41,6 +41,7 @@ import { bindAuthenticatedSession, clearAuthenticatedSession, onSessionExpired }
 import { authenticationErrorMessage } from "./authErrors";
 import SessionRecoveryPanel from "./components/SessionRecoveryPanel.vue";
 import GlobalCourseAgent from "./components/GlobalCourseAgent.vue";
+import { isCpuLesson } from "./scheduleLens";
 import { courseAgentContextKey, type AgentPageSlot } from "./courseAgentContext";
 
 interface SystemState {
@@ -56,7 +57,7 @@ const isPublicName = (name: unknown) => ["public-home", "public-welcome", "publi
 const publicLearning = computed(() => isPublicName(route?.name));
 const cpuSample = computed(() => route?.name === "public-home" || route?.name === "public-welcome"
   || (route?.name === "public-demo" && route.params.slug === "cpu-scheduling")
-  || (route?.name === "knowledge-point" && ["KP-03-007", "OS408-SC-KP-02"].includes(String(route.params.pointId))));
+  || (route?.name === "knowledge-point" && isCpuLesson(route.params.pointId)));
 const appRoot = ref<HTMLElement | null>(null);
 const sessionUserId = ref("anonymous");
 const sessionValidated = ref(false);

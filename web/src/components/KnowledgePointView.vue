@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { topicLabel } from "../learningLabels";
+import { isCpuLesson } from "../scheduleLens";
 import { useCourseAgentContext } from "../courseAgentContext";
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -24,6 +25,7 @@ import { usePageHelp } from "../pageHelp";
 import finalReviewSources from "../data/finalReviewSources.json";
 import { correctedFinalSource } from "../finalReviewScope";
 import "../exam408Learning.css";
+import "./cpu/cpuReader.css";
 
 const props = defineProps<{ accessToken: string; refreshKey: number }>();
 const emit = defineEmits<{ readerContext: [context: { courseId: string; version: string; binding: string | null }] }>();
@@ -31,6 +33,7 @@ const route = useRoute();
 
 const point = ref<KnowledgePointNavigation | null>(null);
 const hasReadingLayers = computed(() => point.value?.teaching_blocks.some(block => block.payload && !Array.isArray(block.payload) && block.payload.reading_layer === "brief") ?? false);
+const cpuReader = computed(() => isCpuLesson(point.value?.source_id) && !hasReadingLayers.value);
 const pointVisible = ref(false);
 const pastExamPanel = ref<HTMLDetailsElement | null>(null);
 const loading = ref(false);
@@ -44,6 +47,8 @@ const positionEventId = ref<string | null>(null);
 const readingFont = ref(18);
 const focusedReading = ref(false);
 const heroExpanded = ref(false);
+const exampleQuestion = ref("");
+watch(() => [point.value?.course_id, point.value?.content_version_id, point.value?.source_id], () => { exampleQuestion.value = ""; }, {flush:"sync"});
 const sharedHelp = usePageHelp(computed(() => point.value && pointVisible.value && !hasReadingLayers.value ? [{
   title: "本课版本与范围",
   text: `${point.value.chapter} · ${point.value.learning_unit ?? "暂未分组"} · ${point.value.content_version_label}${point.value.mastery_requirement ? `。掌握要求：${point.value.mastery_requirement.replace(/[。；]+$/, "")}` : ""}${point.value.teaching_scope ? `。课程范围：${point.value.teaching_scope === "full_operating_system_course" ? "操作系统全课程" : point.value.teaching_scope}` : ""}`
@@ -58,6 +63,11 @@ const hasCheckpoint = computed(() => point.value?.teaching_blocks.some(block => 
 let loadGeneration = 0;
 useCourseAgentContext(() => point.value && pointVisible.value && courseId.value ? {
   label: point.value.name,
+  getExampleQuestion: () => {
+    if (!cpuReader.value || teacherReviewOnline.value || !pointVisible.value) return;
+    if (activePathType.value === "exam_408" && !heroExpanded.value) return;
+    return exampleQuestion.value || undefined;
+  },
   page: { course_id: courseId.value, path_type: activePathType.value,
     content_version_id: point.value.content_version_id,
     course_path_binding_id: point.value.course_path_binding_id ?? undefined,
@@ -356,7 +366,7 @@ watch(() => route.hash, async hash => {
 </script>
 
 <template>
-  <section class="learning-page fusion-reader" :data-course-id="courseId" :data-ui-version="point?.content_version_id" :class="{ 'exam408-reader': activePathType === 'exam_408', 'exam408-focused': focusedReading, 'editorial-reader': hasReadingLayers }" :style="{ '--exam408-reading-size': `${readingFont}px` }" aria-labelledby="knowledge-point-title">
+  <section class="learning-page fusion-reader" :data-course-id="courseId" :data-ui-version="point?.content_version_id" :class="{ 'exam408-reader': activePathType === 'exam_408', 'exam408-focused': focusedReading, 'editorial-reader': hasReadingLayers, 'cpu-reader':cpuReader }" :style="{ '--exam408-reading-size': `${readingFont}px` }" aria-labelledby="knowledge-point-title">
     <nav class="learning-breadcrumb" aria-label="学习位置">
       <RouterLink v-if="!hasReadingLayers" to="/learn">学习首页</RouterLink>
       <span v-if="!hasReadingLayers" aria-hidden="true">/</span>
@@ -422,12 +432,29 @@ watch(() => route.hash, async hash => {
 
     <div v-if="point" v-show="pointVisible" class="knowledge-point-content">
       <header class="knowledge-point-hero fusion-lesson-hero">
-        <CourseCharacter class="lesson-character" :variant="activePathType === 'exam_408' ? 'memory' : 'cpu'" />
+        <CourseCharacter v-if="!cpuReader" class="lesson-character" :variant="activePathType === 'exam_408' ? 'memory' : 'cpu'" />
         <div class="fusion-lesson-intro">
-          <p class="eyebrow">{{ point.chapter }}</p>
+          <p class="eyebrow">{{ point.chapter }}<span v-if="cpuReader && !teacherReviewOnline && positionSaved && !positionError" role="status" class="cpu-saved">学习位置已保存</span></p>
           <h2 id="knowledge-point-title" tabindex="-1">{{ hasReadingLayers ? point.name : topicLabel(point.name) }}</h2>
+          <details v-if="cpuReader" class="cpu-guide" data-ui-key="cpu-guide">
+            <summary>目标与前置</summary>
+            <div>
+              <p v-if="point.learning_objective"><b>本课目标</b>　{{ point.learning_objective }}</p>
+              <p v-if="point.aliases.length || topicLabel(point.name)!==point.name"><b>完整名称与别名</b>　{{ [point.name,...point.aliases].join('、') }}</p>
+              <div v-for="previous in point.learning_order.required_predecessors" :key="previous.source_id">
+                <b>需要先掌握</b>　<RouterLink :to="pointUrl(previous.source_id)">{{ topicLabel(previous.name) }}</RouterLink>
+              </div>
+              <div v-if="point.learning_order.recommended_predecessor">
+                <b>建议接着学</b>　<RouterLink :to="pointUrl(point.learning_order.recommended_predecessor.source_id)">{{ topicLabel(point.learning_order.recommended_predecessor.name) }}</RouterLink>
+              </div>
+              <div v-for="item in point.prerequisites" :key="'remedy-'+item.source_id">
+                <p>{{ item.explanation }}</p>
+                <RouterLink :to="prerequisiteUrl(item.source_id,item.stage_source_id)">补学「{{ topicLabel(item.name) }}」再回来 →</RouterLink>
+              </div>
+            </div>
+          </details>
           <details
-            v-if="!hasReadingLayers && (point.aliases.length || topicLabel(point.name) !== point.name)"
+            v-else-if="!hasReadingLayers && (point.aliases.length || topicLabel(point.name) !== point.name)"
             class="knowledge-point-aliases"
             aria-label="规范别名"
           >
@@ -437,23 +464,25 @@ watch(() => route.hash, async hash => {
               <li v-for="alias in point.aliases" :key="alias">{{ alias }}</li>
             </ul>
           </details>
-          <a v-if="!hasReadingLayers && (activePathType === 'exam_408' || point.teaching_blocks.length)" class="fusion-begin-reading" href="#fusion-lesson-body">开始阅读 <span aria-hidden="true">↓</span></a>
+          <a v-if="!hasReadingLayers && (activePathType === 'exam_408' || point.teaching_blocks.length)" :class="cpuReader ? 'cpu-read-link' : 'fusion-begin-reading'" href="#fusion-lesson-body">开始阅读 <span aria-hidden="true">↓</span></a>
+          <a v-if="cpuReader && activePathType==='beginner' && heroExample" class="fusion-explore-link cpu-read-link" href="#fusion-worked-title">例题推演 <span aria-hidden="true">↓</span></a>
         </div>
         <details v-if="!hasReadingLayers && activePathType === 'exam_408' && point.source_id === 'OS408-SC-KP-02'" class="exam408-scheduling-lab fusion-hero-object" data-ui-key="lesson-hero" :open="heroExpanded" @toggle="heroExpanded = ($event.target as HTMLDetailsElement).open">
-          <summary>动手实验：比较 SJF 与 SRTF 的每次选择</summary>
-          <p>独立的固定负载演示，不计入正式成绩。</p>
-          <SchedulingTrace />
+          <summary>动手实验 · 比较 SJF 与 SRTF 的每次选择</summary>
+          <p>单 CPU，A (0,7) · B (2,4) · C (4,1)。括号内依次为到达时刻与运行时长。无 I/O，忽略切换开销。实验不计分。</p>
+          <SchedulingTrace lesson @inspect="exampleQuestion=$event" />
         </details>
-        <details v-else-if="!hasReadingLayers && heroExample" class="fusion-hero-object" data-ui-key="lesson-hero" :open="heroExpanded" @toggle="heroExpanded = ($event.target as HTMLDetailsElement).open">
+        <details v-else-if="!cpuReader && !hasReadingLayers && heroExample" class="fusion-hero-object" data-ui-key="lesson-hero" :open="heroExpanded" @toggle="heroExpanded = ($event.target as HTMLDetailsElement).open">
           <summary>例题推演</summary>
           <a class="fusion-explore-link" :href="`#teaching-block-${heroExample.source_id}`">进入例题 →</a>
         </details>
-        <span v-else-if="!hasReadingLayers" class="position-badge">阶段内第 {{ point.position }} 项</span>
+        <span v-else-if="!cpuReader && !hasReadingLayers" class="position-badge">阶段内第 {{ point.position }} 项</span>
       </header>
 
       <Exam408ReadingTools
         v-if="!hasReadingLayers && (activePathType === 'exam_408' || point.teaching_blocks.length)"
-        :has-questions="point.past_exam_questions.length > 0"
+        :pilot="cpuReader"
+        :has-questions="point.past_exam_questions.length > 0 && (!cpuReader || !teacherReviewOnline)"
         :has-qa="!teacherReviewOnline"
         :has-worked="hasWorkedExample"
         :has-checkpoints="hasCheckpoint"
@@ -489,13 +518,14 @@ watch(() => route.hash, async hash => {
         </button>
       </div>
       <p
-        v-else-if="!teacherReviewOnline && positionSaved && !hasReadingLayers"
+        v-else-if="!teacherReviewOnline && positionSaved && !hasReadingLayers && !cpuReader"
         class="position-state"
         role="status"
       >
         学习位置已保存
       </p>
 
+      <template v-if="!cpuReader">
       <component :is="hasReadingLayers ? 'details' : 'article'"
         v-if="
           point.learning_order.required_predecessors.length ||
@@ -551,6 +581,7 @@ watch(() => route.hash, async hash => {
         <h3 id="learning-objective-title">本课目标</h3>
         <p class="learning-objective-text">{{ point.learning_objective }}</p>
       </article>
+      </template>
 
       <section v-if="lessonReturnUrl" class="continue-panel">
         <p>补齐这一点后，回到刚才的题继续。作答草稿仍保留在当前标签页。</p>
@@ -563,6 +594,8 @@ watch(() => route.hash, async hash => {
         tabindex="-1"
         :access-token="props.accessToken"
         :blocks="displayedTeachingBlocks"
+        :dispatch-lab="cpuReader && point.source_id === 'KP-03-007' && activePathType==='beginner' && !teacherReviewOnline"
+        @inspect-dispatch="exampleQuestion=$event"
         :path-type="activePathType"
         :interactive-examples="true"
         :fusion-sections="true"

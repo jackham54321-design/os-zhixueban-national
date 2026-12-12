@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { ApiError } from "../api";
+import { isCpuLesson } from "../scheduleLens";
 import { ASSESSMENT_INTENT_EVENT, assessmentRoute, pendingAssessments, type AssessmentIntent } from "../assessmentIntent";
 import recoveryCopy from "../data/assessmentRecoveryCopy.json";
 import studyCopy from "../data/studyToolCopy.json";
@@ -47,7 +48,7 @@ const compact = ref(media?.matches ?? false);
 const navSlot = ref<HTMLElement | null>(null);
 onMounted(() => { navSlot.value = document.getElementById("course-agent-nav"); });
 const inHeader = computed(() => !!navSlot.value && (compact.value ||
-  (route.name === "knowledge-point" && ["KP-03-007", "OS408-SC-KP-02"].includes(String(route.params.pointId)))));
+  (route.name === "knowledge-point" && isCpuLesson(route.params.pointId))));
 const onMedia = () => { compact.value = media?.matches ?? false; };
 media?.addEventListener("change", onMedia);
 let assessmentChannel: BroadcastChannel | null = null;
@@ -76,6 +77,15 @@ const page = computed<AgentPage | null>(() => {
 });
 const pageLabel = computed(() => props.context?.label || ({ beginner: "初学路线", exam_408: "408学习", final_review: "本校期末" }[page.value?.path_type ?? "beginner"]));
 const signature = computed(() => JSON.stringify(page.value));
+const cpuLesson = computed(() => route.name === "knowledge-point" && isCpuLesson(route.params.pointId));
+const exampleQuestion = computed(() => {
+  if (!cpuLesson.value || !open.value || view.value !== "chat" || !policy.value?.consented
+    || props.suspended || busy.value || loading.value || pending.value || receipt.value
+    || draft.value || toolProblem.value || useMyAnswer.value || assessmentRequestPending.value
+    || page.value?.formal_assessment || props.context?.page.point_source_id !== route.params.pointId
+    || props.context.page.course_id !== courseId.value) return;
+  return props.context.getExampleQuestion?.();
+});
 const modal = computed(() => compact.value || expanded.value);
 const effectivePage = (): AgentPage => {
   if (!page.value) throw new Error("missing_course");
@@ -121,6 +131,7 @@ function saveDraft(): void {
   });
 }
 watch([draft, conversationId, pending, receipt, toolProblem], saveDraft, { deep: true });
+watch(draft, value => { if (!value) pageChanged.value = false; });
 async function initialize(): Promise<void> {
   if (assessmentRequestPending.value) { turns.value = []; return; }
   const current = ++generation;
@@ -137,7 +148,7 @@ async function initialize(): Promise<void> {
     draft.value = restored.text; conversationId.value = restored.conversationId; pending.value = restored.pending; receipt.value = restored.receipt;
     toolProblem.value = restored.toolProblem;
     draftScope = nextScope; pageChanged.value = false;
-  } else if (draft.value) pageChanged.value = true;
+  }
   try {
     if (!page.value) {
       const result = await agentCourses(props.accessToken);
@@ -168,7 +179,10 @@ async function initialize(): Promise<void> {
   } finally { if (current === generation) loading.value = false; }
 }
 watch(() => [props.userId, props.accessToken, signature.value] as const, (next, previous) => {
-  if (previous && next[2] !== previous[2]) turns.value = [];
+  if (previous && next[2] !== previous[2]) {
+    turns.value = [];
+    if (draft.value) pageChanged.value = true;
+  }
   if (previous && next[0] !== previous[0]) legacyAssessmentPending = false;
   if (refreshStoredAssessments(true)) return;
   void initialize();
@@ -316,7 +330,7 @@ watch([open, modal, available], async () => {
 });
 watch([turns, view, open, modal, loading], async () => {
   await nextTick();
-  if (threadBody.value) threadBody.value.scrollTop = showEarlierTurns ? 0 : threadBody.value.scrollHeight;
+  if (threadBody.value) threadBody.value.scrollTop = showEarlierTurns || !turns.value.length ? 0 : threadBody.value.scrollHeight;
   showEarlierTurns = false;
 });
 async function openPanel(): Promise<void> {
@@ -493,7 +507,12 @@ function safeHref(url: string): string | null {
       ? parsed.pathname + parsed.search + parsed.hash : null;
   } catch { return null; }
 }
-function suggest(text: string): void { draft.value = text; input.value?.focus(); }
+function suggest(text: string): void {
+  // A suggestion never replaces an unsent question and never initiates sending.
+  if (draft.value || props.suspended || pending.value || receipt.value || busy.value || assessmentRequestPending.value) return;
+  draft.value = text;
+  input.value?.focus();
+}
 function askWithTool(problem: StudyProblem, question: string): void {
   if (busy.value || props.suspended || assessmentRequestPending.value || policy.value?.tools_available === false) return;
   useMyAnswer.value = false; historyIds.value = []; toolProblem.value = problem;
@@ -533,7 +552,7 @@ onBeforeUnmount(() => {
         <template v-else><CourseCharacter mini />课程助教 <span aria-hidden="true">↗</span></template>
       </button>
     </Teleport>
-    <dialog v-if="open" ref="panel" class="agent-panel" :class="{ 'agent-expanded': modal }" aria-labelledby="agent-title" @cancel="cancelPanel" @keydown.esc="!modal && closePanel()">
+    <dialog v-if="open" ref="panel" class="agent-panel" :class="{ 'agent-expanded': modal, 'cpu-agent':cpuLesson }" aria-labelledby="agent-title" @cancel="cancelPanel" @keydown.esc="!modal && closePanel()">
       <header class="agent-header"><div class="agent-identity"><CourseCharacter mini /><h2 id="agent-title">课程助教</h2></div><div><button v-if="!compact" type="button" @click="expanded = !expanded">{{ expanded ? '收起' : '展开' }}</button><button type="button" aria-label="关闭课程助教" @click="closePanel">关闭</button></div></header>
       <div class="agent-context"><strong>{{ pageLabel }}</strong><span>当前课程资料{{ policy?.consented ? ' · 默认结合相关学习摘要' : '' }}</span><span>{{ useMyAnswer ? '本次已启用作答参考' : '作答正文未共享' }}</span></div>
       <div v-if="courses.length > 1" class="agent-course"><label>课程 <select v-model="chosenCourse"><option v-for="course in courses" :key="course.id" :value="course.id">{{ course.title }}</option></select></label></div>
@@ -547,7 +566,11 @@ onBeforeUnmount(() => {
         <section v-if="view === 'history'" class="agent-history"><p v-if="!conversationList.length">还没有保存的对话。</p><article v-for="item in conversationList" :key="item.id"><button type="button" :disabled="busy || suspended" @click="restoreConversation(item.id)">{{ item.title }}</button><button type="button" class="agent-subtle" :disabled="busy || suspended" @click="forgetConversation(item)">删除</button></article></section>
         <section v-else-if="view === 'memory'" class="agent-memory"><p>记忆帮助衔接疑问和调整讲法，不代表正式掌握度。</p><p v-if="!memories.length">目前没有可用记忆。助教会从你明确表达的偏好、目标和疑问中逐步整理。</p><article v-for="item in memories" :key="item.id"><span class="agent-tag">{{ memoryLabels[item.kind] ?? '讨论记录' }}{{ item.manual ? ' · 你已纠正' : '' }}</span><template v-if="memoryEditId === item.id"><label :for="`memory-${item.id}`">修改记忆</label><textarea :id="`memory-${item.id}`" v-model="memoryEditText" maxlength="240"/><button type="button" :disabled="busy || suspended || !memoryEditText.trim()" @click="changeMemory(item)">保存修改</button><button type="button" @click="memoryEditId = null">取消</button></template><template v-else><p>{{ item.text }}</p><button type="button" :disabled="busy || suspended" @click="memoryEditId = item.id; memoryEditText = item.text">纠正</button><button type="button" :disabled="busy || suspended" @click="changeMemory(item, true)">遗忘</button></template></article><details><summary>关闭助教</summary><p>停止使用个人答疑上下文。对话与记忆可单独删除，课程作答保持原样。</p><button type="button" :disabled="busy || suspended" @click="consent(false)">关闭课程助教</button></details></section>
         <section v-else-if="view !== 'tools'" ref="threadBody" class="agent-thread" aria-label="答疑对话" aria-live="polite">
-          <div v-if="!turns.length" class="agent-empty"><h3>这里哪里还没想明白？</h3><p>可以问概念、追问当前步骤，也可以让我带你回到相关图解。</p><button type="button" @click="suggest('请用一个具体例子解释当前知识点。')">先用例子讲一遍</button></div>
+          <div v-if="!turns.length" class="agent-empty">
+            <h3>{{ cpuLesson ? '哪一步还没想明白？' : '这里哪里还没想明白？' }}</h3>
+            <p>可以问概念、追问当前步骤，也可以让我带你回到相关图解。</p>
+            <button type="button" :disabled="!!draft || !!pending || !!receipt || busy || suspended || assessmentRequestPending" @click="suggest('请用一个具体例子解释当前知识点。')">先用例子讲一遍</button>
+          </div>
           <article v-for="turn in turns" :key="turn.id" class="agent-turn">
             <p class="agent-question">{{ turn.question }}</p>
             <template v-if="turn.response">
@@ -585,6 +608,9 @@ onBeforeUnmount(() => {
           <p v-if="toolProblem" class="agent-tool-attached">已附{{ studyToolNames[toolProblem.kind] }}的本次条件 <button type="button" :disabled="busy" @click="toolProblem = undefined">移除</button></p>
           <p v-if="pageChanged" class="agent-muted">页面上下文已更新，保留的提问会参考当前页面；“重试刚才的问题”沿用原上下文。</p>
           <p v-if="storageWarning" class="agent-notice">此浏览器暂时无法保存本地草稿，刷新前请先复制提问。</p>
+          <button v-if="exampleQuestion" class="cpu-example-action" type="button" @click="suggest(exampleQuestion)">
+            将当前图解条件填入草稿 <span aria-hidden="true">↓</span>
+          </button>
           <div class="agent-compose-heading"><label for="global-agent-question">你的问题</label><span id="agent-draft-count">{{ draft.length }}/2000 · 草稿随账号保留</span></div>
           <div class="agent-compose-entry">
             <textarea id="global-agent-question" ref="input" v-model="draft" maxlength="2000" rows="2" aria-describedby="agent-draft-count"/>
@@ -654,6 +680,18 @@ onBeforeUnmount(() => {
 .agent-empty h3 { font-size: 21px; margin: 0 0 10px; line-height: 1.5; }
 .agent-empty p, .agent-muted { color: var(--muted); font-size: 13px; }
 .agent-empty button { margin-top: 12px; background: var(--panel); }
+.agent-panel.cpu-agent { border-color: var(--line); box-shadow: 0 12px 60px -18px #17244144; }
+.cpu-agent .agent-header { background: var(--paper); border-color: var(--line); }
+.cpu-agent .agent-header h2 { font-size: 18px; }
+.cpu-agent .agent-context { background: #f1f4ff; padding-block: 10px; }
+.cpu-agent .agent-tabs button { padding-inline: 8px; }
+.cpu-agent .agent-tabs button[aria-current] { color: var(--accent); background: #e8eeff; border-color: transparent; box-shadow: none; }
+.cpu-agent .agent-empty { background: white; border-color: var(--line); border-radius: 14px; padding: 16px; }
+.cpu-agent .agent-empty h3 { font-size: 18px; }
+.cpu-agent .agent-empty p { margin-block: 7px; }
+.cpu-agent .agent-primary { border-color: var(--accent); box-shadow: none; }
+.cpu-agent button.cpu-example-action { width: 100%; color: var(--accent); border: 1px solid #ced7f5; background: #f2f5ff; text-align: left; margin: 0 0 6px; }
+.cpu-agent button.cpu-example-action > span { float: right; }
 .agent-question { margin: 6px 0 20px 24px; padding: 13px 16px; border: 1px solid var(--ink); border-radius: 14px 14px 3px 14px; background: var(--accent); color: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-turn + .agent-turn { margin-top: 30px; }
 .agent-tag { font-size: 12px; color: var(--ink); background: var(--lavender); padding: 4px 8px; border: 1px solid var(--ink); border-radius: 6px; }
@@ -700,6 +738,16 @@ onBeforeUnmount(() => {
   .agent-trigger { right: 14px; bottom: 18px; }
   .agent-thread { padding: 18px; }
   .agent-context { padding: 6px 16px; }
+}
+@media (max-width: 440px) {
+  .cpu-agent .agent-context { padding: 6px 12px; line-height: 1.55; }
+  .cpu-agent .agent-tabs { padding: 4px 6px; gap: 0; justify-content: space-between; }
+  .cpu-agent .agent-tabs button { padding: 5px 4px; font-size: 12px; }
+  .cpu-agent .agent-thread { padding: 12px; }
+  .cpu-agent .agent-composer { padding: 8px 12px max(6px,env(safe-area-inset-bottom)); }
+  .cpu-agent .agent-empty { padding: 12px; }
+  .cpu-agent .agent-empty button { margin-top: 3px; }
+  .cpu-agent .agent-empty h3 { margin: 0; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .agent-panel { scroll-behavior: auto; } }
 </style>

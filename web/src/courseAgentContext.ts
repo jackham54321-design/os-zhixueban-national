@@ -17,6 +17,8 @@ export interface AgentPageContribution {
   label: string;
   page: AgentPage;
   getSharedAnswer?: () => string;
+  // A read-only prompt from a displayed example. Never serialized in AgentPage.
+  getExampleQuestion?: () => string | undefined;
 }
 export type AgentPageSlot = (AgentPageContribution & { owner: symbol }) | null;
 export const courseAgentContextKey: InjectionKey<ShallowRef<AgentPageSlot>> = Symbol("course-agent-context");

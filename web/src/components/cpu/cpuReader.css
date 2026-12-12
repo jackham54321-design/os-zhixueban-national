@@ -1,0 +1,244 @@
+/* This surface is deliberately limited to the two existing CPU scheduling lessons. */
+.system-fusion .access-page:has(.cpu-reader) {
+  --cpu-line: #dcdfe6;
+  --cpu-ink: #192039;
+  --cpu-soft: #f0f3ff;
+  max-width: 1220px;
+}
+.system-fusion .fusion-workspace:has(.cpu-reader) {
+  margin-top: 12px;
+  align-items: start;
+}
+@media (min-width: 701px) {
+  .system-fusion .access-page:has(.cpu-reader) .session-bar:has(> .fusion-account-menu:only-child) {
+    padding: 0; margin: 0; min-height: 43px; border-bottom: 0;
+  }
+  .system-fusion .access-page:has(.cpu-reader) { padding-top: 4px; }
+  .system-fusion .fusion-workspace:has(.cpu-reader) { margin-top: 4px; }
+}
+.system-fusion .fusion-workspace:has(.cpu-reader) .fusion-navigation {
+  padding-right: 14px;
+}
+.system-fusion .fusion-workspace:has(.cpu-reader) .fusion-service-nav { margin-bottom: 18px; padding-bottom: 17px; }
+.system-fusion .fusion-workspace:has(.cpu-reader) .fusion-service-nav a { color: #444b64; }
+.system-fusion .fusion-workspace:has(.cpu-reader) .fusion-service-nav a:hover { color: var(--accent); }
+.system-fusion .fusion-reader.cpu-reader {
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  max-width: min(100%, 730px);
+  margin: 0 auto;
+  color: var(--cpu-ink);
+}
+.system-fusion .cpu-reader .learning-breadcrumb {
+  display: flex; align-items: center; flex-wrap: wrap;
+  margin: 0; min-height: 36px; gap: 9px;
+  color: var(--muted); font-size: 13px; line-height: 1.6;
+}
+.cpu-reader .learning-breadcrumb a { color: var(--accent); text-decoration: none; }
+.cpu-reader .learning-breadcrumb a:hover { text-decoration: underline; }
+.system-fusion .access-page .cpu-reader .fusion-lesson-hero {
+  padding: 20px 0 9px;
+  margin: 0;
+  display: block;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.system-fusion .access-page .cpu-reader .fusion-lesson-intro {
+  min-height: 0; padding: 0;
+  display: flex; align-items: baseline; flex-wrap: wrap;
+  gap: 0 24px;
+}
+.system-fusion .access-page .cpu-reader .fusion-lesson-intro > .eyebrow {
+  width: 100%; display: flex; align-items: center; gap: 10px;
+  margin: 0 0 10px; padding: 0;
+  font: 600 14px/1.6 var(--ui-font); color: var(--accent); letter-spacing: .015em;
+  background: transparent; border: 0; border-radius: 0;
+}
+.cpu-reader .cpu-saved {
+  display: inline-flex; align-items: center; gap: 5px; margin-left: auto;
+  font-size: 12px; color: #48614b; letter-spacing: 0; font-weight: 450;
+}
+.cpu-saved::before { content: ''; width: 6px; height: 6px; background: #507a4c; border-radius: 100%; }
+.system-fusion .cpu-reader .fusion-lesson-hero h2 {
+  width: 100%; margin: 0 auto 5px; padding: 0;
+  color: var(--cpu-ink);
+  font: 775 clamp(28px,3.35vw,44px)/1.3 var(--ui-font); letter-spacing: -.035em;
+}
+.system-fusion .cpu-reader .cpu-guide { margin: 0; font-size: 14px; line-height: 1.65; }
+.cpu-reader .cpu-guide[open] { width: 100%; }
+.cpu-reader .cpu-guide summary, .cpu-reader .cpu-read-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0; min-height: 44px;
+  font-size: 14px; font-weight: 530; line-height: 1.4;
+  text-decoration: none; color: var(--accent);
+}
+.cpu-reader .cpu-guide summary { color: var(--muted); }
+.cpu-reader .cpu-guide summary::before { content: "+"; margin-right: 6px; }
+.cpu-reader .cpu-guide[open] summary::before { content: "−"; }
+.cpu-reader .cpu-guide summary::-webkit-details-marker { display: none; }
+.system-fusion .access-page .cpu-reader .fusion-hero-object {
+  margin: 4px 0 10px;
+  border: 1px solid #cfd7f3; border-radius: 13px;
+  padding: 0 16px;
+  background: var(--cpu-soft);
+}
+.system-fusion .access-page .cpu-reader .fusion-hero-object[open] { background: white; }
+.cpu-reader .fusion-hero-object > summary, .cpu-reader .cpu-dispatch > summary {
+  min-height: 46px; padding: 12px 0;
+  line-height: 1.55; font-size: 14px; font-weight: 620;
+  color: var(--accent); cursor: pointer;
+}
+.cpu-reader .fusion-hero-object > p { margin: 5px 0; }
+.cpu-reader .fusion-hero-object .cpu-case { border: 0; padding: 10px 0; box-shadow: none; }
+.system-fusion .cpu-reader .cpu-tools {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0;
+  padding: 3px 0;
+  background: var(--paper);
+  border: 0;
+  border-block: 1px solid var(--cpu-line);
+  z-index: 6;
+}
+.system-fusion .cpu-reader .cpu-tools nav {
+  display: flex; flex-wrap: nowrap; gap: 4px;
+}
+.system-fusion .cpu-reader .cpu-tools nav button,
+.system-fusion .cpu-reader .cpu-tools .cpu-settings-trigger {
+  color: var(--muted);
+  font: 560 14px var(--ui-font); line-height: 1.4;
+  min-width: 45px; min-height: 44px; padding: 0 12px;
+  border: 0; background: none; border-radius: 8px;
+  box-shadow: none; white-space: nowrap;
+}
+.system-fusion .cpu-reader .cpu-tools nav button[aria-current],
+.system-fusion .cpu-reader .cpu-tools nav button:hover {
+  background: #e9eeff;
+  color: #2946bf;
+  font-weight: 670;
+}
+.cpu-tools .cpu-settings-trigger { display: none; }
+.cpu-tools .exam408-reading-settings { align-items: center; gap: 6px; flex-wrap: nowrap; }
+.system-fusion .cpu-tools .exam408-reading-settings :is(select,button) {
+  min-height: 42px; padding: 5px 8px;
+  font-size: 13px; color: var(--ink);
+  border: 1px solid #c6cbd6; background: white;
+  border-radius: 8px; box-shadow: none;
+}
+.system-fusion .cpu-tools .exam408-reading-settings button[aria-pressed=true] { background: var(--accent); color: white; border-color: var(--accent); }
+.cpu-tools .cpu-progress {
+  position: absolute; left: 0; bottom: -1px; width: 100%; height: 2px;
+  appearance: none; background: transparent; border: 0; color: var(--accent);
+}
+.cpu-tools .cpu-progress::-webkit-progress-bar { background: transparent; }
+.cpu-tools .cpu-progress::-webkit-progress-value { background: var(--accent); }
+.cpu-tools .cpu-progress::-moz-progress-bar { background: var(--accent); }
+.system-fusion .cpu-reader :is(.knowledge-point-content h3[id],#fusion-lesson-body,.teaching-block,#past-exam-section-title,#exam408-qa-anchor) { scroll-margin-top: 70px; }
+.cpu-reader .cpu-guide > div {
+  margin-bottom: 8px;
+  padding: 15px 18px;
+  border-radius: 12px;
+  background: var(--cpu-soft);
+  color: #343b55;
+  font-size: max(16px, var(--exam408-reading-size,18px) - 1px);
+  line-height: 1.8;
+}
+.cpu-reader .cpu-guide > div p { margin: 0 0 8px; }
+.cpu-reader .cpu-guide > div > div { margin: 8px 0 0; }
+.cpu-reader .cpu-guide > div a { color: var(--accent); text-underline-offset: 4px; }
+.cpu-reader .cpu-guide > div b { color: var(--ink); }
+.system-fusion .cpu-reader .original-teaching-content { padding: 0; margin: 22px 0; }
+.cpu-reader .fusion-checkpoint-note { font-size: 13px; margin: 0 0 8px; }
+.cpu-reader .fusion-reading-section { margin: 10px 0 28px; }
+.system-fusion .access-page .cpu-reader .fusion-section-title {
+  font-size: 24px; line-height: 1.35; letter-spacing: -.02em;
+  border: 0; padding: 5px 0; margin: 14px 0 0; gap: 10px;
+}
+.system-fusion .access-page .cpu-reader .fusion-reading-section h3.fusion-section-title > span {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 35px; height: 30px; border-radius: 7px;
+  font: 670 15px ui-monospace, Menlo, monospace;
+  border: 0; background: #e6ebfe; color: var(--accent);
+  box-shadow: none;
+}
+.system-fusion .cpu-reader .original-teaching-content .teaching-block {
+  font-size: var(--exam408-reading-size,18px); line-height: 1.85;
+  border: none; border-radius: 0; padding: 13px 0; margin: 0;
+  color: var(--cpu-ink);
+}
+.system-fusion .cpu-reader .original-teaching-content .teaching-block :is(p:not(.teaching-block-label),li) {
+  color: inherit; font-size: inherit; line-height: 1.85; margin: 0 0 .5em;
+}
+.system-fusion .cpu-reader .original-teaching-content .teaching-block :is(p,li):last-child { margin-bottom: 0; }
+.system-fusion .cpu-reader .original-teaching-content .teaching-block h4 { font-size: 1.08em; margin: 4px 0 9px; line-height: 1.6; }
+.system-fusion .cpu-reader .original-teaching-content .teaching-block .teaching-block-label {
+  background: none; color: #444d6b; font-size: 14px; margin: 0; padding: 0;
+}
+.system-fusion .cpu-reader .original-teaching-content .teaching-block:is(.teaching-block-definition,.teaching-block-exam_tip,.teaching-block-warning,.teaching-block-summary) {
+  margin: 12px 0; padding: 18px 20px; border-radius: 14px; background: #f0f2f9;
+}
+.system-fusion .cpu-reader .original-teaching-content .teaching-block-warning { background: #fff0e7; }
+.system-fusion .cpu-reader .original-teaching-content .teaching-block-image figure { margin: 0; }
+.system-fusion .cpu-reader .original-teaching-content .teaching-block-image .cpu-figure-wrap { padding: 0; border: 0; background: none; box-shadow: none; }
+.cpu-figure-wrap .dispatch-figure-actions { display: flex; gap: 15px; align-items: center; justify-content: flex-end; }
+.system-fusion .cpu-reader .cpu-figure-wrap .dispatch-figure-actions :is(button,a) {
+  display: inline-flex; align-items: center; min-height: 44px; font: 500 14px var(--ui-font);
+  color: var(--accent); background: none; border: none; margin: 0; padding: 0; box-shadow: none;
+  text-decoration: none;
+}
+.cpu-reader .teaching-block-image img { display: block; height: auto; max-width: 100%; margin-inline: auto; }
+.cpu-reader .teaching-block-image figcaption { color: var(--muted); font-size: 13px; }
+.cpu-reader .cpu-dispatch { margin-top: 18px; padding: 0 14px; border: 1px solid #cdd8f6; border-radius: 14px; background: #f1f4ff; }
+.cpu-reader .cpu-dispatch[open] { background: white; }
+.system-fusion .cpu-reader .example-step-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 10px; }
+.system-fusion .cpu-reader .example-step-controls button { min-height: 44px; margin: 0; padding: 8px 14px; font-size: 14px; box-shadow: none; border: 1px solid #bec6da; background: white; color: var(--ink); }
+.system-fusion .cpu-reader .example-step-controls button:first-child:not(:disabled) { color: white; background: var(--accent); border-color: var(--accent); }
+.system-fusion .cpu-reader .example-step-controls button:disabled { background: #eff0f3; color: var(--muted); border: 1px solid var(--line); }
+@media (max-width: 1120px) {
+  .system-fusion .cpu-reader .cpu-tools nav button { padding-inline: 8px; }
+}
+@media (max-width: 900px) {
+  .system-fusion .cpu-reader .cpu-tools .cpu-settings-trigger { display: block; padding-inline: 5px; font-size: 16px; }
+  .cpu-reader .cpu-tools .exam408-reading-settings { display: none; }
+  .system-fusion .cpu-reader .cpu-tools.settings-open .exam408-reading-settings {
+    display: flex; position: absolute; top: calc(100% + 4px); right: 0; width: max-content;
+    background: var(--panel); border: 1px solid var(--line); padding: 12px; border-radius: 12px;
+    box-shadow: 0 6px 24px -8px #1b2a4850;
+  }
+}
+@media (max-width:700px) {
+  .system-fusion .access-page .cpu-reader .fusion-lesson-hero { padding-top: 12px; padding-bottom: 4px; }
+  .system-fusion .access-page .cpu-reader .fusion-lesson-intro { gap: 0 16px; }
+  .system-fusion .cpu-reader .learning-breadcrumb { min-height: 28px; font-size: 12px; }
+  .cpu-reader .learning-breadcrumb [aria-current=page], .cpu-reader .learning-breadcrumb span:has(+ [aria-current=page]) { display: none; }
+  .system-fusion .cpu-reader .fusion-lesson-hero h2 { font-size: clamp(21px,6.2vw,31px); }
+  .system-fusion .access-page .cpu-reader .fusion-lesson-intro > .eyebrow { margin-bottom: 5px; font-size: 13px; }
+  .cpu-reader .cpu-read-link, .cpu-reader .cpu-guide summary { font-size: 13px; }
+  .system-fusion .cpu-reader .cpu-tools nav { flex-direction: row; width: auto; gap: 3px; }
+  .system-fusion .cpu-reader .cpu-tools nav button { font-size: 14px; min-width: 44px; padding: 0 6px; }
+  .system-fusion .access-page .cpu-reader .fusion-section-title { margin-top: 8px; font-size: 21px; }
+  .cpu-reader .fusion-reading-section { margin-top: 6px; }
+  .system-fusion .cpu-reader .original-teaching-content { margin: 12px 0; }
+  .system-fusion .access-page .cpu-reader .fusion-hero-object { padding: 0 10px; }
+  .cpu-reader .cpu-dispatch { padding: 0 8px; }
+  .cpu-reader .fusion-hero-object > summary, .cpu-reader .cpu-dispatch > summary { font-size: 13px; }
+}
+@media (max-width:355px) {
+  .system-fusion .access-page .cpu-reader .fusion-lesson-hero { padding: 6px 0 0; }
+  .system-fusion .access-page .cpu-reader .fusion-section-title { font-size: 19px; margin: 0; }
+  .system-fusion .cpu-reader .original-teaching-content .teaching-block-paragraph { padding-top: 7px; }
+  .system-fusion .cpu-reader .original-teaching-content { margin-top: 7px; }
+  .system-fusion .access-page .cpu-reader .fusion-lesson-intro { gap: 0 11px; }
+  .system-fusion .cpu-reader .cpu-tools nav { gap: 1px; }
+  .system-fusion .cpu-reader .cpu-tools { gap: 1px; }
+  .cpu-reader .cpu-read-link, .cpu-reader .cpu-guide summary { font-size: 12px; }
+}

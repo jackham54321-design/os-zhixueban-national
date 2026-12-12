@@ -8,7 +8,6 @@ import {
 import LearningHome from "./components/LearningHome.vue";
 import LearningNotFound from "./components/LearningNotFound.vue";
 import PublicLearningHome from "./components/PublicLearningHome.vue";
-import PublicLearningDemo from "./components/PublicLearningDemo.vue";
 import { revealKnowledgePointHash, waitForKnowledgePointRendered } from "./routeScroll";
 import { schoolFinalRoutesEnabled } from "./schoolFinalRelease";
 
@@ -61,7 +60,7 @@ export function createAppRouter(
     }] : []),
       { path: "/", name: "public-home", component: PublicLearningHome },
       { path: "/welcome", name: "public-welcome", component: PublicLearningHome },
-      { path: "/try/:slug", name: "public-demo", component: PublicLearningDemo },
+      { path: "/try/:slug", name: "public-demo", component: () => import("./components/PublicLearningDemo.vue") },
       {
         path: "/learn",
         name: "learning-home",

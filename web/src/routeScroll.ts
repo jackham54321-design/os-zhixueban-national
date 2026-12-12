@@ -13,10 +13,14 @@ export function revealKnowledgePointHash(hash: string): { el: HTMLElement; top?:
   } catch { return null; }
   if (!target) return null;
   revealUiTarget(target);
-  const toolbarHeight = target.closest(".fusion-reader")?.querySelector(".exam408-reading-tools")?.getBoundingClientRect().height ?? 0;
+  const toolbar = target.closest(".fusion-reader")?.querySelector(".exam408-reading-tools");
+  const toolbarHeight = toolbar?.getBoundingClientRect().height ?? 0;
+  // Vue Router uses an explicit offset for deep links, unlike scrollIntoView.
+  const toolbarTop = toolbar && getComputedStyle(toolbar).position === "sticky"
+    ? Math.max(0, Number.parseFloat(getComputedStyle(toolbar).top) || 0) : 0;
   const top = Math.max(
     Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0,
-    toolbarHeight > 0 ? toolbarHeight + 24 : 0,
+    toolbarHeight > 0 ? toolbarTop + toolbarHeight + 24 : 0,
     hash.startsWith("#past-exam-") ? 128 : 0
   );
   target.focus({ preventScroll: true });

@@ -1,0 +1,20 @@
+.cpu-palette {
+  --cpu-a: #b9c8ff;
+  --cpu-b: #daf379;
+  --cpu-c: #ffb89c;
+  --cpu-d: #d7c4fc;
+  --cpu-paper: #faf9f3;
+  --cpu-line: #dcdee6;
+}
+.cpu-palette [data-job="A"] { --task: var(--cpu-a); }
+.cpu-palette [data-job="B"] { --task: var(--cpu-b); }
+.cpu-palette [data-job="C"] { --task: var(--cpu-c); }
+.cpu-palette [data-job="D"] { --task: var(--cpu-d); }
+.cpu-palette :is(a, button):not(:disabled) {
+  transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.cpu-palette :is(button, summary, a):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.cpu-palette :is(button,a):not(:disabled):active { transform: translateY(1px); }
