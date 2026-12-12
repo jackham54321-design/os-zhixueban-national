@@ -15,6 +15,8 @@ const pathFilter = ref("");
 const chapterFilter = ref("");
 const pointFilter = ref("");
 const typeFilter = ref("");
+const showFilters = ref(false);
+const filterCount = computed(() => [pathFilter.value, chapterFilter.value, pointFilter.value, typeFilter.value].filter(Boolean).length);
 const category = ref("course");
 let generation = 0;
 
@@ -77,7 +79,12 @@ watch(() => [props.accessToken, courseId.value], () => { void load(); }, { immed
     <p v-if="loading" role="status">正在读取错题…</p>
     <div v-else-if="error" role="alert"><p>{{ error }}</p><button v-if="courseId" type="button" @click="load">重新读取错题</button></div>
     <template v-else>
-      <div class="mistake-filters">
+      <button type="button" class="mistake-filter-toggle" :aria-expanded="showFilters" aria-controls="mistake-filters"
+        @click="showFilters = !showFilters">
+        <span>{{ filterCount ? `已选 ${filterCount} 项 · ` : "" }}共 {{ filtered.length }} 道</span>
+        <span>{{ showFilters ? "收起筛选 −" : "筛选 ＋" }}</span>
+      </button>
+      <div id="mistake-filters" class="mistake-filters" :class="{ 'filters-open': showFilters }">
         <label>学习路径
           <select v-model="pathFilter">
             <option value="">全部</option>
@@ -114,3 +121,20 @@ watch(() => [props.accessToken, courseId.value], () => { void load(); }, { immed
     </template>
   </main>
 </template>
+
+<style scoped>
+.mistake-filter-toggle { display: none; }
+@media (max-width: 700px) {
+  .learning-mistakes .mistake-filter-toggle {
+    display: flex; justify-content: space-between; align-items: center;
+    width: 100%; min-height: 44px; margin: 12px 0; padding: 10px 12px;
+    background: var(--panel); color: var(--accent); border: 1px solid var(--line);
+  }
+  .learning-mistakes .mistake-filters:not(.filters-open) { display: none; }
+  .learning-mistakes .learning-section-heading { gap: 4px; margin: 0 0 10px; }
+  .learning-mistakes .learning-section-heading :is(p,h1) { margin-block: 0; }
+  .learning-mistakes .learning-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+  .learning-mistakes .learning-actions button { padding: 6px; min-height: 44px; }
+  .learning-mistakes .learning-actions button[aria-pressed=false] { background: var(--panel); color: var(--accent); }
+}
+</style>

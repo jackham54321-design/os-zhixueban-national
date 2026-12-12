@@ -5,7 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { learningDemos } from "../learningDemos";
 import LearningAccessNotice from "./LearningAccessNotice.vue";
 import CourseCharacter from "./CourseCharacter.vue";
-import { learningAccessMode } from "./learningAccess";
+import { learningAccessMode, learningWritesAllowed } from "./learningAccess";
 import {
   ApiError,
   loadLearningOverview,
@@ -23,7 +23,7 @@ const router = useRouter();
 const overview = ref<LearningOverview[]>([]);
 const primaryAction = computed(() => {
   const priorities = { resume: 0, review: 1, remediate: 2, continue: 3, next: 4, start_first: 5 };
-  return overview.value.flatMap(course => course.next_action ? [course.next_action] : [])
+  return overview.value.flatMap(course => learningWritesAllowed(course) && course.next_action ? [course.next_action] : [])
     .sort((a, b) => priorities[a.kind] - priorities[b.kind])[0];
 });
 const dueReviews = ref<LearningReviewScheduleItem[]>([]);
@@ -36,6 +36,29 @@ const staleDueReviews = computed(() =>
   dueReviews.value.filter((item) => !item.content_version_is_current)
 );
 const rechecks = ref<StudentRecheckAssignment[]>([]);
+// Only group the display. Completion of each requirement still comes from its own API.
+const rechecksByReview = computed(() => {
+  const matched = new Map<LearningReviewScheduleItem, StudentRecheckAssignment[]>();
+  const others: StudentRecheckAssignment[] = [];
+  for (const assignment of rechecks.value) {
+    const review = currentDueReviews.value.find(item =>
+      item.course_id === assignment.course_id && item.content_version_label === assignment.content_version_label
+      && item.target_url === assignment.target_url);
+    if (!review) others.push(assignment);
+    else matched.set(review, [...(matched.get(review) ?? []), assignment]);
+  }
+  return { matched, others };
+});
+function beginnerProgress(course: LearningOverview) {
+  const passed = course.stages.filter(stage => stage.latest_passed === true).length;
+  const started = course.continue_target?.path_type === "beginner" ||
+    course.stages.some(stage => stage.attempts_used > 0 || stage.latest_passed !== null);
+  return `${started && !passed ? "已开始 · " : ""}已通过 ${passed} / ${course.stages.length} 个阶段`;
+}
+function dueLabel(date: string) {
+  const d = new Date(date);
+  return Number.isFinite(d.valueOf()) ? ` · ${d.getMonth() + 1}月${d.getDate()}日截止` : "";
+}
 const loading = ref(false);
 const error = ref<string | null>(null);
 let refreshGeneration = 0;
@@ -144,7 +167,7 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
       <div class="continue-copy"><p class="route-kicker">现在先做这一件</p><h3>{{ primaryAction.title }}</h3></div>
       <p class="continue-description">{{ primaryAction.kind === 'next' ? topicLabel(primaryAction.reason) : primaryAction.reason }}</p>
       <CourseCharacter class="continue-character" />
-      <RouterLink :to="primaryAction.target_url" class="learning-link learning-link-primary">{{ primaryAction.title }} →</RouterLink>
+      <RouterLink :to="primaryAction.target_url" class="learning-link learning-link-primary">{{ primaryAction.kind === 'continue' ? '继续学习' : primaryAction.title }} →</RouterLink>
     </section>
 
     <details data-fold-section="home-due-reviews-title"
@@ -153,12 +176,13 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
       aria-labelledby="home-due-reviews-title"
       data-home-due-reviews
     >
-      <summary class="fold-summary"><h3 id="home-due-reviews-title">该复习的知识点 <small class="fold-count">{{ currentDueReviews.length + staleDueReviews.length }} 项</small></h3></summary>
+      <summary class="fold-summary"><h3 id="home-due-reviews-title">该复习的知识点 <small class="fold-count">{{ currentDueReviews.length + staleDueReviews.length }} 项{{ rechecksByReview.matched.size ? ' · 含老师布置的复习' : '' }}</small></h3></summary>
       <div class="route-list">
         <RouterLink
           v-for="item in currentDueReviews"
-          :key="item.target_url ?? item.knowledge_point_source_id"
+          :key="item.course_id + ':' + (item.target_url ?? item.knowledge_point_source_id)"
           :data-home-due-review="item.course_id"
+          :data-home-recheck="rechecksByReview.matched.has(item) ? '' : undefined"
           class="route-card route-card-link"
           :to="item.target_url ?? '/learn'"
         >
@@ -166,6 +190,9 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
             <p class="route-kicker">{{ item.course_title }}</p>
             <h3>{{ reviewLabel(item.title) }}</h3>
             <p>复习间隔 {{ item.interval_days }} 天</p>
+            <p v-for="entry in rechecksByReview.matched.get(item)" :key="entry.due_at">
+              老师布置{{ dueLabel(entry.due_at) }}，正式作答正确一次后完成。
+            </p>
           </div>
           <span aria-hidden="true" class="route-card-arrow">进入 →</span>
         </RouterLink>
@@ -185,12 +212,12 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
     </details>
 
     <details data-fold-section="home-rechecks-title"
-      v-if="rechecks.length"
+      v-if="rechecksByReview.others.length"
       class="learning-section"
       aria-labelledby="home-rechecks-title"
       data-home-rechecks
     >
-      <summary class="fold-summary"><h3 id="home-rechecks-title">待完成的版本复核 <small class="fold-count">{{ rechecks.length }} 项</small></h3></summary>
+      <summary class="fold-summary"><h3 id="home-rechecks-title">老师布置的复习 <small class="fold-count">{{ rechecksByReview.others.length }} 项</small></h3></summary>
         <div class="learning-section-heading">
         <p class="route-kicker">教师安排</p>
 
@@ -198,14 +225,14 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
       </div>
       <div class="route-list">
         <RouterLink
-          v-for="item in rechecks"
-          :key="item.target_url ?? item.knowledge_point_name"
+          v-for="item in rechecksByReview.others"
+          :key="item.course_id + ':' + item.target_url + ':' + item.due_at"
           data-home-recheck
           class="route-card route-card-link"
           :to="item.target_url ?? '/learn'"
         >
           <div>
-            <p class="route-kicker">{{ item.course_title }}</p>
+            <p class="route-kicker">{{ item.course_title }}{{ dueLabel(item.due_at) }}</p>
             <h3>{{ topicLabel(item.knowledge_point_name) }}</h3>
           </div>
           <span aria-hidden="true" class="route-card-arrow">进入 →</span>
@@ -268,7 +295,7 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
             <span class="route-index">01</span>
             <div>
               <h3>初学者学习路线</h3>
-              <p>按章建立知识框架。</p>
+              <p>{{ course.stages.length && learningWritesAllowed(course) ? beginnerProgress(course) : "按章建立知识框架。" }}</p>
             </div>
             <span aria-hidden="true" class="route-card-arrow">→</span>
           </RouterLink>
@@ -346,8 +373,8 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
           >
             <span class="route-index">历史</span>
             <div>
-              <h3>版本学习历史</h3>
-              <p>回看当时版本的正式作答。</p>
+              <h3>历次作答</h3>
+              <p>回看当时的题目与作答结果。</p>
             </div>
             <span aria-hidden="true" class="route-card-arrow">查看 →</span>
           </RouterLink>
@@ -367,7 +394,7 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
           >
             <span class="route-index">复核</span>
             <div>
-              <h3>教师安排的版本复核</h3>
+              <h3>老师布置的复习</h3>
               <p>完成正式正确作答后计为完成。</p>
             </div>
             <span aria-hidden="true" class="route-card-arrow">查看 →</span>

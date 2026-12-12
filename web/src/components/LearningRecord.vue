@@ -127,6 +127,7 @@ onBeforeUnmount(() => {
       <RouterLink to="/learn">学习首页</RouterLink>
       <span aria-hidden="true">/</span>
       <span>学习档案</span>
+      <RouterLink v-if="courseId" class="record-history-link" :to="{ path: '/learn/history', query: { courseId } }">历次作答 →</RouterLink>
     </nav>
 
     <header class="learning-page-heading">

@@ -30,6 +30,9 @@
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
 body { background: var(--paper); }
+html:has(#course-agent-nav:not(:empty)) { scroll-padding-top: 64px; }
+.system-fusion:has(#course-agent-nav:not(:empty)) :is(.editorial-reader-bar, .exam408-reading-tools:not(.editorial-reading-tools)) { top: 58px; }
+.system-fusion:has(#course-agent-nav:not(:empty)) .fusion-navigation { top: 72px; max-height: calc(100dvh - 84px); }
 .system-fusion { min-height: 100vh; }
 .session-expired-notice { width: min(92%, 1080px); margin: 24px auto; padding: 24px; border: 2px solid var(--accent); border-radius: 12px; background: var(--panel); }
 .session-expired-notice button { margin: 8px 12px 8px 0; }
@@ -415,4 +418,25 @@ body { background: var(--paper); }
   .system-fusion .editorial-checkpoints legend { font-size: 20px; }
   .system-fusion .editorial-checkpoints .checkpoint-option { padding: 13px 10px; gap: 8px; font-size: 14px; }
   .system-fusion .editorial-lesson-card > .teaching-source-index { margin-inline: 20px; }
+}
+
+/* Keep account controls beside the course map on small screens. Multi-role
+   pages keep a full-width row for their role labels and view switch. */
+@media (max-width: 700px) {
+  .system-fusion .access-page:has(.session-bar > .fusion-account-menu:only-child):has(.learning-home, .exam408-catalog, .learning-mistakes, .cpu-reader) {
+    padding-top: 8px;
+  }
+  .system-fusion .access-page:has(.learning-home, .exam408-catalog, .learning-mistakes, .cpu-reader) .session-bar:has(> .fusion-account-menu:only-child) {
+    min-height: 44px; margin: 0; padding: 0; border: none;
+  }
+  .system-fusion .session-bar:has(> .fusion-account-menu:only-child) + .learner-view .fusion-workspace:has(.learning-home, .exam408-catalog, .learning-mistakes, .cpu-reader) {
+    margin-top: 0;
+  }
+  .session-bar:has(> .fusion-account-menu:only-child) + .learner-view .fusion-workspace:has(.learning-home, .exam408-catalog, .learning-mistakes, .cpu-reader) .fusion-navigation {
+    margin: -44px 0 12px; width: 100%; position: static; height: auto; max-height: none;
+  }
+  .session-bar:has(> .fusion-account-menu:only-child) + .learner-view .fusion-workspace:has(.learning-home, .exam408-catalog, .learning-mistakes, .cpu-reader) .fusion-mobile-catalog {
+    position: static; width: calc(100% - 122px); padding: 4px 0; min-height: 44px; border: 0;
+    justify-content: start; gap: 8px; font-size: 14px;
+  }
 }

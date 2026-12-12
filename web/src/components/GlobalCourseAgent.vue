@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { ApiError } from "../api";
 import { ASSESSMENT_INTENT_EVENT, assessmentRoute, pendingAssessments, type AssessmentIntent } from "../assessmentIntent";
@@ -44,6 +44,10 @@ const trigger = ref<HTMLButtonElement | null>(null), panel = ref<HTMLElement | n
 const threadBody = ref<HTMLElement | null>(null);
 const media = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 1099px)") : null;
 const compact = ref(media?.matches ?? false);
+const navSlot = ref<HTMLElement | null>(null);
+onMounted(() => { navSlot.value = document.getElementById("course-agent-nav"); });
+const inHeader = computed(() => !!navSlot.value && (compact.value ||
+  (route.name === "knowledge-point" && ["KP-03-007", "OS408-SC-KP-02"].includes(String(route.params.pointId)))));
 const onMedia = () => { compact.value = media?.matches ?? false; };
 media?.addEventListener("change", onMedia);
 let assessmentChannel: BroadcastChannel | null = null;
@@ -518,7 +522,17 @@ onBeforeUnmount(() => {
 
 <template>
   <template v-if="available !== false">
-    <button v-if="!open && available" ref="trigger" class="agent-trigger" type="button" :disabled="suspended" @click="openPanel"><CourseCharacter mini />课程助教 <span aria-hidden="true">↗</span></button>
+    <Teleport :to="navSlot ?? 'body'" :disabled="!inHeader">
+      <button v-if="available && (!open || inHeader)" ref="trigger" class="agent-trigger" :class="{ 'agent-in-nav': inHeader }"
+        type="button" :disabled="suspended" :aria-expanded="open" @click="open ? closePanel() : openPanel()">
+        <template v-if="inHeader">
+          <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65">
+            <path d="M17.5 9.4a7.4 7.4 0 0 1-9.8 7L2 18l1.3-5a7.5 7.5 0 1 1 14.2-3.6Z" stroke-linejoin="round" />
+          </svg>{{ open ? "收起助教" : "问助教" }}
+        </template>
+        <template v-else><CourseCharacter mini />课程助教 <span aria-hidden="true">↗</span></template>
+      </button>
+    </Teleport>
     <dialog v-if="open" ref="panel" class="agent-panel" :class="{ 'agent-expanded': modal }" aria-labelledby="agent-title" @cancel="cancelPanel" @keydown.esc="!modal && closePanel()">
       <header class="agent-header"><div class="agent-identity"><CourseCharacter mini /><h2 id="agent-title">课程助教</h2></div><div><button v-if="!compact" type="button" @click="expanded = !expanded">{{ expanded ? '收起' : '展开' }}</button><button type="button" aria-label="关闭课程助教" @click="closePanel">关闭</button></div></header>
       <div class="agent-context"><strong>{{ pageLabel }}</strong><span>当前课程资料{{ policy?.consented ? ' · 默认结合相关学习摘要' : '' }}</span><span>{{ useMyAnswer ? '本次已启用作答参考' : '作答正文未共享' }}</span></div>
@@ -594,6 +608,24 @@ onBeforeUnmount(() => {
 .agent-trigger { position: fixed; right: 22px; bottom: 24px; z-index: 45; display: flex; align-items: center; gap: 10px; padding: 7px 16px 7px 8px; border: 1px solid var(--ink); border-radius: 15px; color: var(--panel); background: var(--accent); box-shadow: var(--brand-shadow); font: 700 14px/1.5 var(--ui-font); cursor: pointer; }
 .agent-trigger > span:last-child { margin-left: 8px; font-size: 20px; }
 .agent-trigger:disabled { color: var(--muted); background: var(--tint); box-shadow: none; cursor: default; }
+.agent-trigger.agent-in-nav {
+  position: static;
+  z-index: auto;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 11px;
+  white-space: nowrap;
+  color: var(--accent);
+  font: 600 14px/1.3 var(--ui-font);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: none;
+}
+.agent-trigger.agent-in-nav:hover { background: var(--tint); }
+@media(max-width: 520px) {
+  .agent-trigger.agent-in-nav { padding: 4px 6px; gap: 3px; font-size: 13px; }
+}
 .agent-panel { position: fixed; z-index: 70; inset: 14px 14px 14px auto; width: 420px; max-width: calc(100vw - 28px); height: calc(100dvh - 28px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--ink); border-radius: 20px; box-shadow: 5px 6px 0 var(--ink); color: var(--ink); padding: 0; margin: 0; font: 15px/1.75 var(--ui-font); overflow: clip; }
 .agent-panel.agent-expanded { inset: 3dvh auto auto 50%; transform: translateX(-50%); width: min(900px,96vw); height: 94dvh; max-height: 94dvh; margin: 0; }
 .agent-panel::backdrop { background: #22233370; }

@@ -54,6 +54,9 @@ const route = useRoute();
 const router = useRouter();
 const isPublicName = (name: unknown) => ["public-home", "public-welcome", "public-demo"].includes(String(name));
 const publicLearning = computed(() => isPublicName(route?.name));
+const cpuSample = computed(() => route?.name === "public-home" || route?.name === "public-welcome"
+  || (route?.name === "public-demo" && route.params.slug === "cpu-scheduling")
+  || (route?.name === "knowledge-point" && ["KP-03-007", "OS408-SC-KP-02"].includes(String(route.params.pointId))));
 const appRoot = ref<HTMLElement | null>(null);
 const sessionUserId = ref("anonymous");
 const sessionValidated = ref(false);
@@ -81,6 +84,7 @@ motionQuery?.addEventListener("change", updateMotion);
 onBeforeUnmount(() => { homeGeneration++; sessionGeneration++; motionQuery?.removeEventListener("change", updateMotion); });
 watch(sessionUserId, owner => { motion.value = readUiPreference(owner, "motion") !== false; });
 function toggleMotion(): void {
+  if (reducedMotion.value) return;
   motion.value = !motion.value;
   writeUiPreference(sessionUserId.value, "motion", motion.value);
 }
@@ -107,6 +111,35 @@ const isTeacher = computed(
 const isAdmin = computed(
   () => pilotStatus.value?.roles.includes("admin") ?? false
 );
+// Switching a view is presentation only. Keep the original access gates, account
+// checks and draft owners mounted; never infer a permission from a selected tab.
+const canLearn = computed(() => isStudent.value && Boolean(pilotStatus.value?.learning_access_allowed ?? pilotStatus.value?.current_consent_granted));
+const viewNames = { student: "学习视角", teacher: "教师视角", admin: "系统管理" };
+type WorkspaceView = keyof typeof viewNames;
+const workspaces = computed<WorkspaceView[]>(() => {
+  const choices: WorkspaceView[] = [];
+  if (canLearn.value) choices.push("student");
+  if (isTeacher.value) choices.push("teacher");
+  if (isAdmin.value) choices.push("admin");
+  return choices;
+});
+const selectedView = ref<WorkspaceView>("student");
+const currentView = computed(() => workspaces.value.includes(selectedView.value) ? selectedView.value : workspaces.value[0]);
+watch(sessionUserId, () => { selectedView.value = "student"; });
+watch(() => route?.name, name => {
+  if (name !== "learning-home") selectedView.value = "student";
+});
+async function selectWorkspace(view: WorkspaceView) {
+  if (currentView.value === view || !workspaces.value.includes(view)) return;
+  const generation = sessionGeneration;
+  if (canLearn.value && view !== "student" && route?.name !== "learning-home") {
+    // A rejected navigation (e.g. an unsaved exam) keeps the current view.
+    const courseId = typeof route?.query.courseId === "string" ? route.query.courseId : undefined;
+    if (await router.push({ path: "/learn", query: { courseId } })) return;
+    if (route?.name !== "learning-home") return;
+  }
+  if (generation === sessionGeneration && workspaces.value.includes(view)) selectedView.value = view;
+}
 const adminView = computed(() => {
   if (pilotStatus.value) return false;
   const roles = sessionRoles.value ?? [];
@@ -541,7 +574,9 @@ watch(() => route?.fullPath, async (_path, previous) => {
 
 <template>
   <div ref="appRoot" class="system-fusion system-cplus" :class="{ 'agent-docked': agentDocked }" :data-motion="motion && !reducedMotion ? 'on' : 'off'">
-  <FusionMasthead :has-session="sessionValidated" :workspace-label="adminView ? '管理工作台' : isTeacher && !isStudent ? '教师工作台' : '我的学习'" :motion-enabled="motion && !reducedMotion" @toggle-motion="toggleMotion" />
+  <FusionMasthead :has-session="sessionValidated" :cpu-sample="cpuSample"
+    :workspace-label="adminView || currentView === 'admin' ? '管理工作台' : currentView === 'teacher' ? '教师工作台' : '我的学习'"
+    :motion-enabled="motion && !reducedMotion" :motion-reduced="reducedMotion" @toggle-motion="toggleMotion" />
   <p v-if="homeChecking" class="home-session-state" role="status">正在确认登录状态…</p>
   <div v-else-if="homeCheckError && route?.name === 'public-home'" class="home-session-state" role="status">暂时无法确认登录状态，可先浏览公开内容。<button type="button" @click="checkHomeSession">重试</button></div>
   <section v-if="sessionExpired" class="session-expired-notice" data-session-expired aria-labelledby="session-expired-title">
@@ -643,12 +678,17 @@ watch(() => route?.fullPath, async (_path, previous) => {
         退出登录
       </button>
     </section></template>
+    <nav v-if="workspaces.length > 1" class="workspace-views" aria-label="切换工作区">
+      <button v-for="view in workspaces" :key="view" type="button" :aria-pressed="currentView === view"
+        @click="selectWorkspace(view)">{{ viewNames[view] }}</button>
+    </nav>
     <AdminRolePage
       v-if="isAdmin"
+      :hidden="currentView !== 'admin'"
       :access-token="pilotToken"
     />
+    <div v-if="canLearn" class="learner-view" :hidden="currentView !== 'student'">
     <StudentRosterGate
-      v-if="isStudent && (pilotStatus?.learning_access_allowed ?? pilotStatus?.current_consent_granted)"
       :access-token="pilotToken"
       :required="pilotStatus?.roster_required === true"
       :bound="pilotStatus?.roster_bound === true"
@@ -656,8 +696,10 @@ watch(() => route?.fullPath, async (_path, previous) => {
     >
       <StudentWorkspace :key="`student:${sessionUserId}`" :access-token="pilotToken" />
     </StudentRosterGate>
+    </div>
     <TeacherWorkspace
       v-if="isTeacher"
+      :hidden="currentView !== 'teacher'"
       :key="`teacher:${sessionUserId}`"
       :access-token="pilotToken"
     />
@@ -672,6 +714,29 @@ watch(() => route?.fullPath, async (_path, previous) => {
 </template>
 
 <style scoped>
+.learner-view:not([hidden]) { display: contents; }
+.learner-view[hidden], .admin-roles[hidden], .teacher-workspace[hidden] { display: none !important; }
+.workspace-views {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  width: min(100%, 420px);
+  padding: 4px;
+  gap: 4px;
+  margin: 14px 0;
+  background: var(--tint);
+  border-radius: 12px;
+}
+.workspace-views button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 2px;
+  color: var(--ink);
+  background: transparent;
+  border: none;
+  font-size: 14px;
+}
+.workspace-views button[aria-pressed=true] { background: var(--accent); color: var(--panel); }
 @media (min-width: 1100px) {
   .system-fusion.agent-docked { padding-right: 448px; }
 }
