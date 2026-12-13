@@ -257,7 +257,7 @@
 /* Class register */
 .fresh-layout .system-fusion .teacher-workspace { max-width:1100px; width:100%; margin:4px auto 0; }
 .fresh-layout .system-fusion .teacher-workspace .fusion-operation-nav { position:static; display:flex; gap:6px 19px; align-items:center; flex-wrap:wrap; padding:0 0 10px; margin:0 0 21px; border:0; border-bottom:1px solid var(--review-rule); background:transparent; }
-.fresh-layout .teacher-workspace .fusion-operation-nav a { color:#404e6e; text-decoration:none; font-size:14px; padding:7px 0; }
+.fresh-layout .teacher-workspace .fusion-operation-nav a { display:inline-flex; align-items:center; min-height:44px; color:#404e6e; text-decoration:none; font-size:14px; padding:7px 0; }
 .fresh-layout .teacher-workspace .fusion-operation-nav a:first-child { color:var(--accent); font-weight:680; }
 .fresh-layout .system-fusion .teacher-workspace .teacher-inbox { padding:0; margin:0; border:0; background:transparent; }
 .fresh-layout .teacher-workspace .teacher-inbox summary { padding:7px 0; }
@@ -460,6 +460,15 @@
 }
 @media(max-width:700px) {
   .fresh-layout .system-fusion .access-page:has(.teacher-workspace) .session-bar>div:not(.fusion-account-menu) { font-size:13px; }
-  .fresh-layout .system-fusion .teacher-workspace .fusion-operation-nav { flex-wrap:nowrap; overflow-x:auto; white-space:nowrap; gap:16px; }
-  .fresh-layout .system-fusion .teacher-workspace .fusion-operation-nav a { flex:none; min-height:40px; display:inline-flex; align-items:center; }
+  .fresh-layout .system-fusion .teacher-workspace .fusion-operation-nav {
+    display:flex; flex-wrap:wrap; gap:4px;
+    position:static; overflow:visible; padding:4px; background:#f1eee7; border:0; border-radius:14px;
+  }
+  .fresh-layout .system-fusion .teacher-workspace .fusion-operation-nav a {
+    display:flex; align-items:center; justify-content:center; min-height:44px;
+    flex:1 1 calc(25% - 4px); min-width:0; padding:4px 0; border-radius:10px; background:white;
+    font-size:clamp(12px,3.4vw,14px); color:var(--review-ink); white-space:normal; text-align:center;
+  }
+  .fresh-layout .system-fusion .teacher-workspace .fusion-operation-nav a:first-child { background:var(--course-lime); }
+  .fresh-layout .system-fusion .teacher-workspace .fusion-operation-nav a:is(:hover,:focus-visible) { background:#e2ddff; }
 }

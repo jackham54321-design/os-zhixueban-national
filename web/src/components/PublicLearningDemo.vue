@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { learningDemos, processCases, processTransition, stateLabels, pagingCases, translateAddress, type ProcessState } from "../learningDemos";
+import LessonIllustration from "./LessonIllustration.vue";
 import CpuPrediction from "./cpu/CpuPrediction.vue";
 const route = useRoute();
 const demo = computed(() => learningDemos.find(item => item.slug === route.params.slug));
@@ -41,7 +42,10 @@ async function share(): Promise<void> {
 <template>
   <main v-if="demo" class="learning-page public-learning public-demo" :class="{ 'cpu-practice cpu-palette':demo.slug==='cpu-scheduling' }" aria-labelledby="demo-title">
     <nav class="fusion-inline-nav"><RouterLink to="/">← 所有体验</RouterLink><a href="#independent-question">直接挑战新题</a></nav>
-    <header class="learning-page-heading"><div><p class="route-kicker">{{ demo.topic }} · 原创免登录体验</p><h1 id="demo-title">{{ demo.title }}</h1><p>{{ demo.lead }}</p></div></header>
+    <header class="learning-page-heading">
+      <div><p class="route-kicker">{{ demo.topic }} · 原创免登录体验</p><h1 id="demo-title">{{ demo.title }}</h1><p>{{ demo.lead }}</p></div>
+      <LessonIllustration v-if="demo.slug !== 'cpu-scheduling'" class="demo-illustration cpu-palette" :slug="demo.slug" />
+    </header>
     <CpuPrediction v-if="demo.slug === 'cpu-scheduling'" />
     <template v-else>
     <section class="demo-reading">

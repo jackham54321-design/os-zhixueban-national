@@ -85,6 +85,17 @@ function pretty(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
+function inheritanceReason(code: string): string {
+  switch (code) {
+    case "mapping_requires_review": return "新旧知识点的对应关系需要复核";
+    case "target_unmapped": return "新版知识点尚未建立对应关系";
+    case "mapping_ambiguous": return "新版知识点有多个对应关系";
+    case "target_mastery_exists": return "新版已有掌握记录";
+    case "stable_mapping": return "知识点对应关系稳定";
+    default: return code;
+  }
+}
+
 function dispositionActionLabel(action: string): string {
   const labels: Record<string, string> = {
     none: "无需后续",
@@ -727,7 +738,7 @@ onMounted(refresh);
           <small>{{ review.source_content_version_label }} → {{ review.target_content_version_label }}</small>
         </div>
         <p class="inheritance-review-meta">
-          原因：{{ review.reason_code }} · 影响 {{ review.affected_learner_count }} 名学生
+          原因：<span :title="review.reason_code">{{ inheritanceReason(review.reason_code) }}</span> · 影响 {{ review.affected_learner_count }} 名学生
         </p>
         <label class="review-note">
           <span>后续计划</span>
@@ -785,7 +796,7 @@ onMounted(refresh);
           <span>{{ topicLabel(record.target_knowledge_point_name) }}</span>
           <small>{{ record.source_content_version_label }} → {{ record.target_content_version_label }}</small>
         </div>
-        <p class="inheritance-review-meta">原因：{{ record.reason_code }}</p>
+        <p class="inheritance-review-meta">原因：<span :title="record.reason_code">{{ inheritanceReason(record.reason_code) }}</span></p>
         <div v-for="disposition in record.dispositions" :key="`${record.review_key}:${disposition.decided_at}`">
           <p class="inheritance-review-meta">
             {{ disposition.status === "current" ? "当前有效" : "已被替代" }} ·
@@ -865,7 +876,7 @@ onMounted(refresh);
           <small>{{ handoff.source_content_version_label }} → {{ handoff.revision_base_content_version_label }}</small>
         </div>
         <p class="inheritance-review-meta">
-          修订基线：{{ handoff.revision_base_content_version_label }} · 原因：{{ handoff.reason_code }} · 规则：{{ handoff.rule_version }}
+          修订基线：{{ handoff.revision_base_content_version_label }} · 原因：<span :title="handoff.reason_code">{{ inheritanceReason(handoff.reason_code) }}</span> · 规则：{{ handoff.rule_version }}
         </p>
         <p v-if="handoff.note" class="inheritance-review-meta">教师说明：{{ handoff.note }}</p>
         <p
@@ -899,7 +910,7 @@ onMounted(refresh);
           <small>{{ plan.source_content_version_label }} → {{ plan.target_content_version_label }}</small>
         </div>
         <p class="inheritance-review-meta">
-          原因：{{ plan.reason_code }} · 符合条件 {{ plan.eligible_learner_count }} 名学生
+          原因：<span :title="plan.reason_code">{{ inheritanceReason(plan.reason_code) }}</span> · 符合条件 {{ plan.eligible_learner_count }} 名学生
         </p>
         <p v-if="plan.status === 'assigned'" class="assignment-status">
           已创建 {{ plan.assigned_learner_count }} 项学习任务；已完成

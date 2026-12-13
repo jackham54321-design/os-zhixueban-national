@@ -88,7 +88,7 @@ async function submit(): Promise<void> {
           autocomplete="new-password"
           aria-describedby="cp-password-help cp-password-error"
           :aria-invalid="newPassword && passwordError ? 'true' : 'false'"
-          placeholder="至少 8 位，含大小写字母、数字与特殊字符"
+          placeholder="输入新密码"
           required
         />
         <p id="cp-password-error" class="inline-error" role="alert">{{ newPassword ? passwordError : '' }}</p>

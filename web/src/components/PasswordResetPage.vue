@@ -96,8 +96,9 @@ async function reset(): Promise<void> {
             <label for="password-reset-code">邮箱验证码</label>
             <input id="password-reset-code" v-model="emailCode" inputmode="numeric" autocomplete="one-time-code" />
             <label for="password-reset-password">新密码</label>
+            <p id="password-reset-help" class="access-help">8 至 512 位，需包含大小写字母、数字与特殊字符。</p>
             <input id="password-reset-password" v-model="password" type="password" autocomplete="new-password"
-              placeholder="至少8位，含大小写字母、数字与特殊字符" />
+              aria-describedby="password-reset-help" placeholder="输入新密码" />
             <label for="password-reset-repeat">确认新密码</label>
             <input id="password-reset-repeat" v-model="passwordRepeat" type="password" autocomplete="new-password" />
           </template>
