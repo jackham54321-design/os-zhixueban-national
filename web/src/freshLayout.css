@@ -157,6 +157,14 @@
 .fresh-layout .learning-home .route-card[data-path-entry=final_review] .route-index::before { background:#ff9877; }
 .fresh-layout .learning-home .route-card[data-path-entry=exam_408] .route-index::before { background:#b7a1ff; }
 .fresh-layout .learning-home progress { display:block; margin:12px 0 6px; width:100%; height:6px; accent-color:#6a50cb; }
+.fresh-layout .motion-studio .finder-results .route-card{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;background:white;border:1px solid #dcddd7;box-shadow:none;border-radius:16px}
+.fresh-layout .motion-studio .finder-results small{color:#55586e;font-size:14px}
+.fresh-layout .motion-studio .finder-results h3{color:#243fbe;font-size:17px;line-height:1.65;margin:5px 0 0}
+.fresh-layout .motion-studio .finder-results .route-card-arrow{color:#3253ce;background:none;min-width:auto;font-size:21px}
+@media(prefers-reduced-motion:no-preference){
+  .motion-studio[data-motion=on] :is(.finder-results .route-card,.exam408-stage,.beginner-chapter[open] .macro-route-list){animation:find-lesson .28s cubic-bezier(.18,.8,.3,1)}
+  @keyframes find-lesson{from{opacity:.62;transform:translateY(6px)}}
+}
 @media(prefers-reduced-motion:no-preference) {
   .fresh-layout .motion-studio[data-motion=on] .learning-home .continue-panel[data-learning-next-action] {
     background:radial-gradient(ellipse 245px 170px at calc(100% - 112px) 50%, #eeeaff 0%, transparent 95%), white;
@@ -210,7 +218,10 @@
 .fresh-layout .system-fusion .exam408-catalog .exam408-course-summary { display:inline-flex; padding:4px 0; margin:0; border:0; background:none; color:var(--review-soft); gap:14px; font-size:14px; }
 .fresh-layout .exam408-catalog .exam408-course-search { display:flex; align-items:center; gap:10px; margin:10px 0 16px; padding:0; flex-wrap:wrap; }
 .fresh-layout .exam408-catalog .exam408-course-search label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.fresh-layout .system-fusion .exam408-catalog #exam408-course-search { flex:1 1 240px; width:100%; min-height:50px; border:1px solid #aab6ce; border-radius:12px; background:white; padding:10px 15px; font-size:16px; }
+.fresh-layout .system-fusion .exam408-catalog .exam408-course-search:not(.finder) #exam408-course-search { flex:1 1 240px; width:100%; min-height:50px; border:1px solid #aab6ce; border-radius:12px; background:white; padding:10px 15px; font-size:16px; }
+.fresh-layout .system-fusion .exam408-catalog .finder.exam408-course-search { display:block; padding:0; }
+.fresh-layout .system-fusion .access-page .exam408-module-jump.during-search:not(.links-open) { display:none; }
+.fresh-layout .system-fusion .exam408-catalog .module-toggle.during-search { display:flex; align-items:center;justify-content:space-between;gap:18px;background:white;border:1px solid #dcdee7;color:#364dbd;min-height:42px;padding:7px 12px;box-shadow:none;border-radius:11px;font-size:14px; }
 .fresh-layout .system-fusion .access-page .exam408-module-jump { gap:6px; margin-bottom:20px; }
 .fresh-layout .system-fusion .access-page .exam408-module-jump a { min-height:42px; border:1px solid var(--review-rule); color:#303b57; background:white; border-radius:9px; font-weight:500; text-align:left; }
 .fresh-layout .system-fusion .access-page .exam408-module-jump a:hover { color:var(--accent); background:var(--review-sky); }

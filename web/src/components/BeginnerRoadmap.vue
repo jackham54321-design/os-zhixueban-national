@@ -3,6 +3,9 @@ import { stageTopics, topicLabel } from "../learningLabels";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import LearningAccessNotice from "./LearningAccessNotice.vue";
+import CourseSearch from "./CourseSearch.vue";
+import { findSections, suggestedTopics } from "../courseSearch";
+import { studioEnabled } from "../motionStudio";
 import { learningAccessMode, learningWritesAllowed } from "./learningAccess";
 import {
   ApiError,
@@ -100,6 +103,14 @@ const stageGroups = computed(() => {
   }
   return [...groups.values()];
 });
+
+const search = ref("");
+watch([requestedCourseId, stageId, () => props.accessToken], () => { search.value = ""; });
+const searchable = computed(() => stageGroups.value.flatMap(group => group.stages.map((stage,index) => ({
+  stage, number:index+1, chapter:stage.chapter, topics:[stage.objective,...stageTopics(stage.objective)]
+}))));
+const suggestions = computed(() => suggestedTopics(searchable.value.flatMap(item=>[item.chapter,...item.topics])));
+const results = computed(() => findSections(searchable.value,search.value));
 
 const firstPointId = computed(
   () => roadmap.value?.ordered_source_ids[0] ?? null
@@ -368,8 +379,21 @@ watch(
     </p>
 
     <template v-else-if="currentCourse && !stageMode">
+      <CourseSearch v-if="studioEnabled && searchable.length" id="beginner-course-search" v-model="search"
+        :terms="suggestions" :count="results.length" :total="searchable.length" unit="小节" />
+      <div v-if="studioEnabled && search.trim()" class="finder-results route-list">
+        <RouterLink v-for="{stage,number} in results" :key="stage.source_id"
+          class="route-card route-card-link" :to="stageUrl(stage.source_id)">
+          <div>
+            <small>{{stage.chapter}} · 第 {{number}} 节 · {{stageState(stage)}}</small>
+            <h3>{{stageTopics(stage.objective).join("、") || stage.chapter}}</h3>
+          </div>
+          <span aria-hidden="true" class="route-card-arrow">→</span>
+        </RouterLink>
+      </div>
       <details
         v-for="(group, groupIndex) in stageGroups"
+        v-show="!search.trim()"
         :key="group.chapter"
         class="learning-section beginner-chapter"
         :open="groupIndex === 0"

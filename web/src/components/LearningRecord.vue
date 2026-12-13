@@ -13,6 +13,8 @@ import {
 } from "../api";
 import LearningRecordCourseQaCard from "./LearningRecordCourseQaCard.vue";
 import LearningRecordQaCard from "./LearningRecordQaCard.vue";
+import { studioEnabled } from "../motionStudio";
+import ChapterPulse from "./ChapterPulse.vue";
 
 const props = defineProps<{ accessToken: string; refreshKey: number }>();
 const route = useRoute();
@@ -115,7 +117,11 @@ async function refreshRecord(): Promise<void> {
 
 onMounted(refreshRecord);
 watch(() => props.refreshKey, refreshRecord);
-watch(courseId, refreshRecord);
+watch([courseId,()=>props.accessToken], () => {
+  record.value=null;
+  dueReviews.value=[];
+  void refreshRecord();
+});
 onBeforeUnmount(() => {
   refreshGeneration += 1;
 });
@@ -171,6 +177,7 @@ onBeforeUnmount(() => {
         <div><h3>{{ record.next_action.title }}</h3><p>{{ record.next_action.reason }}</p></div>
         <RouterLink :to="record.next_action.target_url" class="learning-link learning-link-primary">现在继续 →</RouterLink>
       </section>
+      <ChapterPulse v-if="studioEnabled && record.chapters.length" :record="record" :key="record.course_id+':'+record.content_version_id" />
       <details class="learning-section" aria-labelledby="record-summary-title" data-ui-key="record-summary">
         <summary class="fold-summary"><h3 id="record-summary-title">学习概览</h3></summary>
         <article class="record-summary" data-summary-card>

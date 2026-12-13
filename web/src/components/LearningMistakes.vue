@@ -1,12 +1,25 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 
 import { loadWrongBook, type WrongBookItem } from "../api";
 import { topicLabel } from "../learningLabels";
 import ExamTrainingReviewList from "./ExamTrainingReviewList.vue";
 import { useFreshLayout } from "../uiPreferences";
+import { studioEnabled, useMotionMode } from "../motionStudio";
+import RecallDeck from "./RecallDeck.vue";
 const freshLayout = useFreshLayout();
+const mode = useMotionMode();
+const recalling = ref(false);
+const startButton = ref<HTMLButtonElement>();
+const reviewArea = ref<HTMLElement>();
+async function changeReview(value:boolean){
+  recalling.value=value;
+  await nextTick();
+  const target=value ? reviewArea.value : startButton.value;
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView?.({block:"start",behavior:mode.value==="focus"?"auto":"smooth"});
+}
 
 const props = defineProps<{ accessToken: string }>();
 const route = useRoute();
@@ -20,6 +33,7 @@ const typeFilter = ref("");
 const showFilters = ref(false);
 const filterCount = computed(() => [pathFilter.value, chapterFilter.value, pointFilter.value, typeFilter.value].filter(Boolean).length);
 const category = ref("course");
+watch([category,pathFilter,chapterFilter,pointFilter,typeFilter],()=>{recalling.value=false;},{flush:"sync"});
 let generation = 0;
 
 const courseId = computed(() => typeof route.query.courseId === "string" ? route.query.courseId : "");
@@ -66,7 +80,12 @@ async function load(): Promise<void> {
   }
 }
 
-watch(() => [props.accessToken, courseId.value], () => { void load(); }, { immediate: true });
+watch([() => props.accessToken,courseId], () => {
+  recalling.value=false;
+  chapterFilter.value=pointFilter.value=typeFilter.value="";
+  loading.value=false;
+  void load();
+}, { immediate: true });
 </script>
 
 <template>
@@ -113,6 +132,25 @@ watch(() => [props.accessToken, courseId.value], () => { void load(); }, { immed
       </div>
       <p v-if="!items.length">还没有需要回看的错题。</p>
       <p v-else-if="!filtered.length">当前筛选条件下没有错题。</p>
+      <template v-else-if="studioEnabled">
+        <section v-if="!recalling" class="recall-start" :class="{vivid:mode==='immersive'}">
+          <svg viewBox="0 0 74 64" width="74" height="64" fill="none" stroke="#25283c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="8" y="14" width="40" height="44" rx="7" transform="rotate(-10 28 36)" fill="#b8affa"/>
+            <g class="review-sheet" transform="rotate(7 41 32)">
+              <rect x="21" y="7" width="41" height="49" rx="7" fill="#fff"/>
+              <path d="M30 19h21M30 26h16M30 33h10"/>
+              <circle cx="55" cy="46" r="14" fill="#dbf765"/>
+              <path d="M49 40v6h6m-6 0a6 6 0 1 1 3 5"/>
+            </g>
+          </svg>
+          <div><h2>先不看答案，再想一次</h2><p>用当前的 {{filtered.length}} 道错题自查，不计分。</p></div>
+          <button ref="startButton" type="button" @click="changeReview(true)">开始自查 →</button>
+        </section>
+        <div v-else ref="reviewArea" class="recall-area" tabindex="-1">
+          <RecallDeck :items="filtered" @close="changeReview(false)" />
+        </div>
+      </template>
+      <template v-if="!recalling">
       <details data-fold-section="wrong-question" :data-ui-key="`wrong-question-${item.entry_id}`" v-for="item in filtered" :key="item.entry_id" class="mistake-card">
         <summary class="fold-summary"><h2>{{ item.prompt }} <small class="fold-count">{{ item.content_version_label }} · 累计出错 {{ item.error_count }} 次</small></h2></summary>
         <p>{{ item.chapter }} · {{ item.question_type }} · {{ item.content_version_label }}</p>
@@ -131,12 +169,28 @@ watch(() => [props.accessToken, courseId.value], () => { void load(); }, { immed
         <RouterLink v-if="item.target_url" :to="item.target_url">返回当前课程补学</RouterLink>
         <p v-else>这是历史版本记录，可回看但不能在当前课程直接续做。</p>
       </details>
+      </template>
     </template>
     </template>
   </main>
 </template>
 
 <style scoped>
+.recall-area,.recall-start button{scroll-margin-top:88px}
+.recall-start{display:flex;align-items:center;gap:18px;background:#f0effe;border:1px solid #dcdcf0;border-radius:17px;padding:18px 23px;margin:9px 0 22px}
+.recall-start svg{flex:none}
+.system-fusion .recall-start h2{font-size:19px;margin:0 0 4px;line-height:1.45}
+.system-fusion .recall-start p{font-size:14px;color:#555670;line-height:1.65;margin:0}
+.system-fusion .recall-start button{flex:none;margin-left:auto;background:#364fd4;color:white;border-radius:12px;border:none;padding:12px 20px;min-height:46px;font-size:15px;font-weight:600;box-shadow:none;cursor:pointer}
+@media(prefers-reduced-motion:no-preference){
+ .vivid .review-sheet{transform-origin:41px 32px;transform:rotate(7deg);transition:transform .26s ease}
+ .vivid:is(:focus-within,:hover) .review-sheet{transform:translateY(-3px) rotate(15deg)}
+}
+@media(max-width:610px){
+ .recall-start{display:grid;grid-template-columns:50px minmax(0,1fr);gap:10px;padding:16px}
+ .recall-start svg{width:50px;height:auto}.system-fusion .recall-start h2{font-size:17px}
+ .system-fusion .recall-start button{grid-column:1/-1;width:100%;margin:4px 0 0}
+}
 .mistake-filter-toggle { display: none; }
 @media (max-width: 700px) {
   .learning-mistakes .mistake-filter-toggle {
