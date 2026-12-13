@@ -23,6 +23,12 @@ class PageEntry(ToolInput):
     frame: Count | None = None
     present: bool = True
 
+    @model_validator(mode="after")
+    def check_absent_frame(self) -> "PageEntry":
+        if not self.present and self.frame is not None:
+            raise ValueError("absent_page_cannot_have_a_frame")
+        return self
+
 
 class PagingProblem(ToolInput):
     kind: Literal["paging"]
