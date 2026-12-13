@@ -160,6 +160,18 @@ function errorText(caught: unknown): string {
   return "暂时无法连接服务，请稍后重试当前操作。";
 }
 
+// R16 has no fence endpoint. Only an explicit domain rejection can conclude
+// a local intent. A lost response or an unknown status must remain recoverable.
+async function reconcileRejection(error: ApiError, ...args: Parameters<typeof fenceStageAssembly>) {
+  if (import.meta.env.VITE_OS_API_CONTRACT !== "production-r16") return fenceStageAssembly(...args);
+  if (error.status === 409 && [
+    "stage_already_passed", "stage_retest_opportunities_exhausted",
+    "final_review_diagnosis_already_completed", "insufficient_no_repeat_pool",
+    "retest_weak_point_coverage_missing", "school_final_legacy_pool_isolated"
+  ].includes(error.code)) return {status:"cancelled"} as const;
+  throw error;
+}
+
 function canRetryAssembly(code: string): boolean {
   return !["stage_already_passed", "stage_retest_opportunities_exhausted",
     "final_review_diagnosis_already_completed"].includes(code);
@@ -742,7 +754,7 @@ async function startStage(
           intent = await resolveAssessment(intent, stageAttemptId);
         } else if (caught instanceof ApiError && caught.status >= 400 && caught.status < 500 &&
                    caught.status !== 401 && caught.status !== 403) {
-          const fenced = await fenceStageAssembly(token, activeSessionId, stage.source_id,
+          const fenced = await reconcileRejection(caught, token, activeSessionId, stage.source_id,
             mode === "chapter_practice" && chapterOrder && questionCount
               ? { chapterOrder, questionCount } : undefined, intent.requestId);
           if (fenced.status === "assembled" && typeof fenced.stage_attempt_id === "string") {
@@ -1064,7 +1076,7 @@ async function startRetest(resume?: { requestId: string; retryCancelled: boolean
           intent = await resolveAssessment(intent, stageAttemptId);
         } else if (caught instanceof ApiError && caught.status >= 400 && caught.status < 500 &&
                    caught.status !== 401 && caught.status !== 403) {
-          const fenced = await fenceStageAssembly(token, activeSessionId, recovery.stage.sourceId,
+          const fenced = await reconcileRejection(caught, token, activeSessionId, recovery.stage.sourceId,
             undefined, intent.requestId);
           if (fenced.status === "assembled" && typeof fenced.stage_attempt_id === "string") {
             stageAttemptId = fenced.stage_attempt_id;

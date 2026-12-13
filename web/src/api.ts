@@ -2079,7 +2079,9 @@ export async function assembleStage(
         stage_source_id: stageSourceId,
         chapter_order: options?.chapterOrder,
         question_count: options?.questionCount,
-        client_request_id: clientRequestId
+        // The deployed R16 schema rejects unknown properties. It identifies
+        // an open assessment by session and stage, including on recovery.
+        client_request_id: import.meta.env.VITE_OS_API_CONTRACT === "production-r16" ? undefined : clientRequestId
       })
     },
     accessToken

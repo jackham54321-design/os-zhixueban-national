@@ -134,6 +134,24 @@ function saveDraft(): void {
 }
 watch([draft, conversationId, pending, receipt, toolProblem], saveDraft, { deep: true });
 watch(draft, value => { if (!value) pageChanged.value = false; });
+// Only the pinned, pre-revision course service uses this contract. It still
+// authorizes every read. Never substitute a made-up revision for its response.
+function checkedPolicy(result: AgentPolicy, context: AgentPage): AgentPolicy {
+  if (typeof result.visibility_revision === "string" && /^[0-9a-f]{64}$/.test(result.visibility_revision)) return result;
+  const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+  if (import.meta.env.VITE_OS_API_CONTRACT === "production-r16"
+    && !("visibility_revision" in result) && !("tools_available" in result)
+    && result.enabled === true && typeof result.consented === "boolean"
+    && result.notice_version === "global-course-agent-v1"
+    && result.notice_sha256 === "233facce3bbce2fb60bd599744864a6e29c1d9f89f94af899ba0ebd0778646f5"
+    && typeof result.notice === "string" && result.notice.trim()
+    && uuid.test(result.content_version_id) && uuid.test(result.binding_id)
+    && (!context.content_version_id || context.content_version_id === result.content_version_id)
+    && (!context.course_path_binding_id || context.course_path_binding_id === result.binding_id)) {
+    return { ...result, tools_available:false };
+  }
+  throw new Error("missing_visibility_revision");
+}
 async function initialize(): Promise<void> {
   if (assessmentRequestPending.value) { turns.value = []; return; }
   const current = ++generation;
@@ -160,13 +178,14 @@ async function initialize(): Promise<void> {
       else available.value = false;
       return;
     }
-    const result = await agentPolicy(props.accessToken, page.value, controller.signal);
+    const context = page.value;
+    const response = await agentPolicy(props.accessToken, context, controller.signal);
     if (current !== generation) return;
-    if (!/^[0-9a-f]{64}$/.test(result.visibility_revision ?? "")) throw new Error("missing_visibility_revision");
+    const result = checkedPolicy(response, context);
     policy.value = result; available.value = result.enabled;
     if ((lastToolRevision && lastToolRevision !== result.visibility_revision)
         || result.tools_available === false) toolPanelGeneration.value++;
-    lastToolRevision = result.visibility_revision;
+    lastToolRevision = result.visibility_revision ?? "";
     if (view.value === 'tools' && result.tools_available === false) view.value = 'chat';
     if (pending.value) error.value = '上次提问尚未完成，草稿已保留。可以重试原问题或读取上次进度。';
     if (open.value && result.consented && conversationId.value) await restoreConversation(conversationId.value);
@@ -212,12 +231,48 @@ async function recheckVisibleState(): Promise<void> {
     const deadline = new Promise<never>((_resolve, reject) => {
       visibilityTimeout = window.setTimeout(() => { probe.abort(); reject(new Error("visibility_timeout")); }, 5000);
     });
-    const latest = await Promise.race([agentPolicy(currentToken, page.value, probe.signal), deadline]);
+    const context = page.value;
+    const response = await Promise.race([agentPolicy(currentToken, context, probe.signal), deadline]);
     if (!stillCurrent()) return;
-    if (!/^[0-9a-f]{64}$/.test(latest.visibility_revision ?? "")) throw new Error("missing_visibility_revision");
-    if (latest.visibility_revision !== previous || !latest.enabled || latest.consented !== policy.value?.consented) {
+    const latest = checkedPolicy(response, context);
+    if (latest.visibility_revision !== previous || !latest.enabled || latest.consented !== policy.value?.consented
+      || latest.binding_id !== policy.value?.binding_id || latest.content_version_id !== policy.value?.content_version_id) {
       clearVisibleHistory(); view.value = "chat";
       void initialize();
+    } else if (!previous) {
+      // R16 cannot vouch for cached history. Re-read authorized rows without
+      // issuing a model request. Never assign a stale poll result to the UI.
+      const live = turns.value, list = conversationList.value, memory = memories.value, answers = answerHistory.value;
+      const id = conversationId.value;
+      const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+      const checks:Promise<boolean>[] = [];
+      async function confirmed(rows: unknown[], read: (offset: number) => Promise<{items:unknown[]; next_offset?:number|null}>, reverse=false) {
+        let offset=0, count=0;
+        while (count<rows.length) {
+          if (!stillCurrent() || probe.signal.aborted) return false;
+          const result=await read(offset);
+          const n=result.items.length;
+          const start=reverse ? rows.length-count-n : count;
+          if (!n || start<0 || !same(result.items,rows.slice(start,start+n))) return false;
+          count+=n;
+          if (count===rows.length) return true;
+          if (!result.next_offset || result.next_offset<=offset) return false;
+          offset=result.next_offset;
+        }
+        return false;
+      }
+      if (live.length) checks.push(id ? confirmed(live,async offset=>{
+        const r=await agentConversation(currentToken,context,id,offset);
+        return {items:r.id===id ? r.turns : [],next_offset:r.next_offset};
+      },true) : Promise.resolve(false));
+      if (list.length) checks.push(confirmed(list,offset=>agentConversations(currentToken,context,offset)));
+      if (memory.length) checks.push(confirmed(memory,offset=>agentMemories(currentToken,context,offset)));
+      if (answers.length) checks.push(agentAnswerHistory(currentToken,context).then(r=>same(r.items,answers)));
+      const valid = await Promise.race([Promise.all(checks), deadline]);
+      if (stillCurrent() && valid.includes(false)) {
+        clearVisibleHistory(); view.value = "chat";
+        void initialize();
+      }
     }
   } catch (failure) {
     if (!stillCurrent()) return;
@@ -390,6 +445,10 @@ async function consent(granted: boolean): Promise<void> {
 }
 async function send(retry = false, prepareProblem = false): Promise<void> {
   if (assessmentRequestPending.value || (!canSend.value && !retry) || busy.value || props.suspended || !policy.value?.consented) return;
+  if (policy.value.tools_available === false && (prepareProblem || toolProblem.value ||
+      (retry && (pending.value?.payload.tool_problem || pending.value?.payload.prepare_problem)))) {
+    error.value = "本次不能附带推演条件，请移除条件后再提问。"; return;
+  }
   if (retry && pending.value?.payload.use_my_answer && !useMyAnswer.value) {
     pending.value = undefined; error.value = '作答共享已关闭。问题仍保留，请按当前共享范围重新发送。'; saveDraft(); return;
   }
@@ -563,7 +622,7 @@ onBeforeUnmount(() => {
       <button v-if="receipt && !busy && policy?.consented && view === 'chat'" type="button" :disabled="suspended" @click="recoverRequest">读取上次提问进度</button>
       <p v-if="loading" class="agent-status" role="status">正在确认课程与助教状态…</p>
       <nav v-if="policy && !loading" class="agent-tabs" aria-label="助教功能"><button type="button" :aria-current="view === 'chat' ? 'page' : undefined" @click="view = 'chat'">对话</button><button v-if="!page?.formal_assessment && policy.tools_available !== false" type="button" :disabled="busy || assessmentRequestPending || suspended" :aria-current="view === 'tools' ? 'page' : undefined" @click="openTools">一起推演</button><button type="button" :disabled="busy" :aria-current="view === 'history' ? 'page' : undefined" @click="showView('history')">历史对话</button><button type="button" :disabled="busy" :aria-current="view === 'memory' ? 'page' : undefined" @click="showView('memory')">我的记忆</button><button v-if="policy.consented" type="button" :disabled="busy || assessmentRequestPending" @click="newConversation">新对话</button></nav>
-      <section v-if="!loading && policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><p>{{ studentCopy.assistant_intro }}</p><details class="agent-full-notice"><summary>{{ studentCopy.full_notice_label }}</summary><QaAnswerText :text="policy.notice"/></details><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">{{ studentCopy.enable_label }}</button><button type="button" @click="closePanel">暂不开启</button><div v-if="toolProblem && draft"><strong>你的问题</strong><p>{{ draft }}</p></div></section>
+      <section v-if="!loading && policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><p>{{ policy.tools_available === false ? studentCopy.chat_intro : studentCopy.assistant_intro }}</p><details class="agent-full-notice"><summary>{{ studentCopy.full_notice_label }}</summary><QaAnswerText :text="policy.notice"/></details><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">{{ studentCopy.enable_label }}</button><button type="button" @click="closePanel">暂不开启</button><div v-if="toolProblem && draft"><strong>你的问题</strong><p>{{ draft }}</p></div></section>
       <template v-else-if="!loading && policy && (policy.consented || view !== 'chat')">
         <section v-if="view === 'history'" class="agent-history"><p v-if="!conversationList.length">还没有保存的对话。</p><article v-for="item in conversationList" :key="item.id"><button type="button" :disabled="busy || suspended" @click="restoreConversation(item.id)">{{ item.title }}</button><button type="button" class="agent-subtle" :disabled="busy || suspended" @click="forgetConversation(item)">删除</button></article></section>
         <section v-else-if="view === 'memory'" class="agent-memory"><p>记忆帮助衔接疑问和调整讲法，不代表正式掌握度。</p><p v-if="!memories.length">目前没有可用记忆。助教会从你明确表达的偏好、目标和疑问中逐步整理。</p><article v-for="item in memories" :key="item.id"><span class="agent-tag">{{ memoryLabels[item.kind] ?? '讨论记录' }}{{ item.manual ? ' · 你已纠正' : '' }}</span><template v-if="memoryEditId === item.id"><label :for="`memory-${item.id}`">修改记忆</label><textarea :id="`memory-${item.id}`" v-model="memoryEditText" maxlength="240"/><button type="button" :disabled="busy || suspended || !memoryEditText.trim()" @click="changeMemory(item)">保存修改</button><button type="button" @click="memoryEditId = null">取消</button></template><template v-else><p>{{ item.text }}</p><button type="button" :disabled="busy || suspended" @click="memoryEditId = item.id; memoryEditText = item.text">纠正</button><button type="button" :disabled="busy || suspended" @click="changeMemory(item, true)">遗忘</button></template></article><details><summary>关闭助教</summary><p>停止使用个人答疑上下文。对话与记忆可单独删除，课程作答保持原样。</p><button type="button" :disabled="busy || suspended" @click="consent(false)">关闭课程助教</button></details></section>
