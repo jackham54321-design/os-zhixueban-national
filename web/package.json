@@ -6,6 +6,7 @@
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "vite",
+    "preview:layouts": "VITE_TEACHER_FINAL_PROGRESS=true VITE_GLOBAL_COURSE_AGENT=true VITE_API_PREFIX='' vite --config vite.cplus-check.config.ts --clearScreen false",
     "build": "vue-tsc --noEmit && vite build",
     "build:preview": "vue-tsc --noEmit && VITE_API_PREFIX=/os-agent-api vite build --base=/os-agent/",
     "build:production": "vue-tsc --noEmit && VITE_API_PREFIX= vite build --base=/",

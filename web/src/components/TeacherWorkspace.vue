@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLayoutSample } from "../uiPreferences";
 import { onMounted, ref } from "vue";
 import { topicLabel } from "../learningLabels";
 import TeacherContentFeedback from "./TeacherContentFeedback.vue";
@@ -31,6 +32,7 @@ import {
 } from "../api";
 
 const props = defineProps<{ accessToken: string }>();
+const layoutSample = useLayoutSample();
 const finalProgressEnabled = import.meta.env.VITE_TEACHER_FINAL_PROGRESS === "true";
 
 const courses = ref<TeacherCourse[]>([]);
@@ -524,7 +526,7 @@ onMounted(refresh);
     <p v-if="error" class="inline-error" role="alert">{{ error }}</p>
     <p v-if="message" class="inline-success" role="status">{{ message }}</p>
 
-    <details data-fold-section="teacher-inbox-title" open
+    <details data-fold-section="teacher-inbox-title" :open="!layoutSample"
       v-if="inbox.length"
       class="teacher-inbox"
       aria-labelledby="teacher-inbox-title"
@@ -571,7 +573,8 @@ onMounted(refresh);
           <span>{{ course.course_title }}</span>
           <small>当前版本 {{ currentVersionLabel(course) }}</small>
         </span>
-        <span class="teacher-course-tab-count">
+        <span v-if="!layoutSample || course.pending_mastery_inheritance_reviews" class="teacher-course-tab-count">
+          <template v-if="layoutSample">待复核 </template>
           {{ course.pending_mastery_inheritance_reviews }}
         </span>
       </button>

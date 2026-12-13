@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { ApiError } from "../api";
 import { isCpuLesson } from "../scheduleLens";
+import { useLayoutSample } from "../uiPreferences";
 import { ASSESSMENT_INTENT_EVENT, assessmentRoute, pendingAssessments, type AssessmentIntent } from "../assessmentIntent";
 import recoveryCopy from "../data/assessmentRecoveryCopy.json";
 import studyCopy from "../data/studyToolCopy.json";
@@ -47,7 +48,8 @@ const media = typeof window.matchMedia === "function" ? window.matchMedia("(max-
 const compact = ref(media?.matches ?? false);
 const navSlot = ref<HTMLElement | null>(null);
 onMounted(() => { navSlot.value = document.getElementById("course-agent-nav"); });
-const inHeader = computed(() => !!navSlot.value && (compact.value ||
+const layoutSample = useLayoutSample();
+const inHeader = computed(() => !!navSlot.value && (layoutSample || compact.value ||
   (route.name === "knowledge-point" && isCpuLesson(route.params.pointId))));
 const onMedia = () => { compact.value = media?.matches ?? false; };
 media?.addEventListener("change", onMedia);
@@ -552,7 +554,7 @@ onBeforeUnmount(() => {
         <template v-else><CourseCharacter mini />课程助教 <span aria-hidden="true">↗</span></template>
       </button>
     </Teleport>
-    <dialog v-if="open" ref="panel" class="agent-panel" :class="{ 'agent-expanded': modal, 'cpu-agent':cpuLesson }" aria-labelledby="agent-title" @cancel="cancelPanel" @keydown.esc="!modal && closePanel()">
+    <dialog v-if="open" ref="panel" class="agent-panel" :class="{ 'agent-expanded': modal, 'cpu-agent':cpuLesson || layoutSample }" aria-labelledby="agent-title" @cancel="cancelPanel" @keydown.esc="!modal && closePanel()">
       <header class="agent-header"><div class="agent-identity"><CourseCharacter mini /><h2 id="agent-title">课程助教</h2></div><div><button v-if="!compact" type="button" @click="expanded = !expanded">{{ expanded ? '收起' : '展开' }}</button><button type="button" aria-label="关闭课程助教" @click="closePanel">关闭</button></div></header>
       <div class="agent-context"><strong>{{ pageLabel }}</strong><span>当前课程资料{{ policy?.consented ? ' · 默认结合相关学习摘要' : '' }}</span><span>{{ useMyAnswer ? '本次已启用作答参考' : '作答正文未共享' }}</span></div>
       <div v-if="courses.length > 1" class="agent-course"><label>课程 <select v-model="chosenCourse"><option v-for="course in courses" :key="course.id" :value="course.id">{{ course.title }}</option></select></label></div>

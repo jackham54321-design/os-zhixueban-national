@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { topicLabel } from "../learningLabels";
 import { isCpuLesson } from "../scheduleLens";
+import { useLayoutSample } from "../uiPreferences";
 import { useCourseAgentContext } from "../courseAgentContext";
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -33,7 +34,9 @@ const route = useRoute();
 
 const point = ref<KnowledgePointNavigation | null>(null);
 const hasReadingLayers = computed(() => point.value?.teaching_blocks.some(block => block.payload && !Array.isArray(block.payload) && block.payload.reading_layer === "brief") ?? false);
-const cpuReader = computed(() => isCpuLesson(point.value?.source_id) && !hasReadingLayers.value);
+const layoutSample = useLayoutSample();
+const cpuReader = computed(() => (isCpuLesson(point.value?.source_id) ||
+  (layoutSample && point.value?.source_id === "OS408-OV-KP-01")) && !hasReadingLayers.value);
 const pointVisible = ref(false);
 const pastExamPanel = ref<HTMLDetailsElement | null>(null);
 const loading = ref(false);
@@ -64,7 +67,7 @@ let loadGeneration = 0;
 useCourseAgentContext(() => point.value && pointVisible.value && courseId.value ? {
   label: point.value.name,
   getExampleQuestion: () => {
-    if (!cpuReader.value || teacherReviewOnline.value || !pointVisible.value) return;
+    if (!isCpuLesson(point.value?.source_id) || !cpuReader.value || teacherReviewOnline.value || !pointVisible.value) return;
     if (activePathType.value === "exam_408" && !heroExpanded.value) return;
     return exampleQuestion.value || undefined;
   },

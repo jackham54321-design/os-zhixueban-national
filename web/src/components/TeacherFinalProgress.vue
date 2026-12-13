@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
+import { useLayoutSample } from "../uiPreferences";
 import { ApiError, loadTeacherFinalProgress, type TeacherFinalProgress } from "../api";
 
 const props = defineProps<{ accessToken: string; courseId: string }>();
@@ -10,6 +11,15 @@ const error = ref("");
 const offset = ref(0);
 const cohorts = ref<string[]>([]);
 const cohort = ref("");
+const layoutSample = useLayoutSample();
+const search = ref("");
+const rows = computed(() => {
+  const students = data.value?.students ?? [];
+  if (!layoutSample) return students;
+  const query = search.value.trim().toLowerCase();
+  return students.filter(s => s.summary && [s.full_name || "名册待匹配", s.student_number || s.student_reference]
+    .some(field => field.toLowerCase().includes(query)));
+});
 let generation = 0;
 
 async function load(): Promise<void> {
@@ -38,6 +48,7 @@ async function load(): Promise<void> {
 }
 
 watch(() => [props.accessToken, props.courseId], () => {
+  search.value = "";
   data.value = null;
   offset.value = 0;
   cohorts.value = [];
@@ -53,6 +64,7 @@ function changeCohort(event: Event): void {
 }
 
 function page(next: number): void {
+  search.value = "";
   offset.value = next;
   void load();
 }
@@ -80,10 +92,33 @@ function topicNames(ids: string[]): string {
     <template v-if="data">
       <p class="counts">本班可查看进度 {{ data.visible_total }} 人</p>
       <p class="note">初学者统计当前版本的阅读位置和阶段测验。期末复习的“学完”由学生自行标记。</p>
+      <label v-if="layoutSample && data.students.length" class="student-search">
+        <span>查找学生</span><input v-model="search" type="search" :placeholder="data.visible_total > data.limit ? '在本页按姓名或学号查找' : '输入姓名或学号'" />
+      </label>
+      <p v-if="layoutSample && search.trim() && !rows.length" role="status">本页没有匹配的学生。</p>
       <div v-if="data.students.length" class="student-list">
-        <article v-for="student in data.students" :key="student.student_reference" class="student-card">
+        <div v-if="layoutSample && rows.length" class="student-summary student-fields" aria-hidden="true">
+          <span>学生</span><span>初学 · 测验通过</span><span>期末 · 自标学完</span><span>曾填写练习</span>
+        </div>
+        <component :is="layoutSample ? 'details' : 'article'" v-for="student in rows" :key="layoutSample ? cohort + ':' + student.student_reference : student.student_reference" class="student-card">
           <template v-if="student.summary">
-            <h4>{{ student.full_name || '名册待匹配' }} <small>{{ student.student_number || student.student_reference }}</small></h4>
+            <summary v-if="layoutSample" class="student-summary">
+              <span class="student-name"><strong>{{ student.full_name || '名册待匹配' }}</strong><small>{{ student.student_number || student.student_reference }}</small></span>
+              <span><small>初学 · 测验通过</small>
+                <template v-if="student.beginner?.total_stages">
+                  {{ student.beginner.passed_stages }} / {{ student.beginner.total_stages }}
+                  <progress aria-label="初学测验通过阶段" :value="student.beginner.passed_stages" :max="student.beginner.total_stages" />
+                </template><template v-else>暂无统计</template>
+              </span>
+              <span><small>期末 · 自标学完</small>
+                <template v-if="student.summary.has_topic_records && data.topic_total">
+                  {{ student.summary.completed_topic_ids.length }} / {{ data.topic_total }}
+                  <progress aria-label="期末自标学完" :value="student.summary.completed_topic_ids.length" :max="data.topic_total" />
+                </template><template v-else>暂无标记</template>
+              </span>
+              <span><small>曾填写练习</small>{{ student.summary.has_saved_practice ? student.summary.answered_questions + ' 题' : '暂无记录' }}</span>
+            </summary>
+            <h4 v-else>{{ student.full_name || '名册待匹配' }} <small>{{ student.student_number || student.student_reference }}</small></h4>
             <h5>初学者</h5>
             <div v-if="student.beginner" class="evidence">
               <span>阅读位置 <strong>{{ student.beginner.has_saved_reading_position ? "已保存" : "暂无记录" }}</strong></span>
@@ -106,7 +141,7 @@ function topicNames(ids: string[]): string {
               有旧版本或无法读取的记录，未计入以上统计。
             </p>
           </template>
-        </article>
+        </component>
       </div>
       <p v-else>当前没有可显示的学生记录。</p>
       <div class="pagination" v-if="data.visible_total > data.limit || data.offset > 0">

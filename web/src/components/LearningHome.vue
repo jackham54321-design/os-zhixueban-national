@@ -5,6 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { learningDemos } from "../learningDemos";
 import LearningAccessNotice from "./LearningAccessNotice.vue";
 import CourseCharacter from "./CourseCharacter.vue";
+import { useLayoutSample } from "../uiPreferences";
 import { learningAccessMode, learningWritesAllowed } from "./learningAccess";
 import {
   ApiError,
@@ -21,11 +22,13 @@ const route = useRoute();
 const router = useRouter();
 
 const overview = ref<LearningOverview[]>([]);
+const layoutSample = useLayoutSample();
 const primaryAction = computed(() => {
   const priorities = { resume: 0, review: 1, remediate: 2, continue: 3, next: 4, start_first: 5 };
   return overview.value.flatMap(course => learningWritesAllowed(course) && course.next_action ? [course.next_action] : [])
     .sort((a, b) => priorities[a.kind] - priorities[b.kind])[0];
 });
+const primaryCourse = computed(() => overview.value.find(c => c.next_action === primaryAction.value));
 const dueReviews = ref<LearningReviewScheduleItem[]>([]);
 const currentDueReviews = computed(() =>
   dueReviews.value.filter(
@@ -164,9 +167,14 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
     </p>
 
     <section v-if="primaryAction" class="continue-panel" data-learning-next-action>
-      <div class="continue-copy"><p class="route-kicker">现在先做这一件</p><h3>{{ primaryAction.title }}</h3></div>
+      <div class="continue-copy"><p class="route-kicker">{{ layoutSample && primaryCourse ? primaryCourse.course_title : '现在先做这一件' }}</p><h3>{{ primaryAction.title }}</h3></div>
       <p class="continue-description">{{ primaryAction.kind === 'next' ? topicLabel(primaryAction.reason) : primaryAction.reason }}</p>
-      <CourseCharacter class="continue-character" />
+      <div v-if="layoutSample && primaryCourse?.stages.length" class="stage-rhythm">
+        <span>初学阶段测验</span>
+        <div aria-hidden="true"><i v-for="stage in primaryCourse.stages" :key="stage.source_id" :class="{ passed:stage.latest_passed===true }"></i></div>
+        <strong>{{ beginnerProgress(primaryCourse) }}</strong>
+      </div>
+      <CourseCharacter v-else class="continue-character" />
       <RouterLink :to="primaryAction.target_url" class="learning-link learning-link-primary">{{ primaryAction.kind === 'continue' ? '继续学习' : primaryAction.title }} →</RouterLink>
     </section>
 
@@ -278,6 +286,7 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
 
       <details
         class="learning-section"
+        :open="layoutSample"
         :aria-labelledby="`available-paths-title-${course.course_id}`"
       >
         <summary class="fold-summary">

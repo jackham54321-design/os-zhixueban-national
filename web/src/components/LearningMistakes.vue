@@ -5,6 +5,8 @@ import { RouterLink, useRoute } from "vue-router";
 import { loadWrongBook, type WrongBookItem } from "../api";
 import { topicLabel } from "../learningLabels";
 import ExamTrainingReviewList from "./ExamTrainingReviewList.vue";
+import { useLayoutSample } from "../uiPreferences";
+const layoutSample = useLayoutSample();
 
 const props = defineProps<{ accessToken: string }>();
 const route = useRoute();
@@ -37,6 +39,12 @@ const filtered = computed(() => items.value.filter((item) =>
 
 function answerText(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value);
+}
+function withOption(value: unknown, options: unknown) {
+  const key = answerText(value);
+  if (!options || Array.isArray(options) || typeof options !== "object" || !Object.hasOwn(options,key)) return key;
+  const text = (options as Record<string,unknown>)[key];
+  return typeof text === "string" ? key + " · " + text : key;
 }
 
 async function load(): Promise<void> {
@@ -110,8 +118,14 @@ watch(() => [props.accessToken, courseId.value], () => { void load(); }, { immed
         <p>{{ item.chapter }} · {{ item.question_type }} · {{ item.content_version_label }}</p>
 
         <p v-if="item.knowledge_point_names.length">相关知识点：{{ item.knowledge_point_names.map(topicLabel).join("、") }}</p>
-        <p>我的答案：{{ answerText(item.response) }}</p>
-        <p>参考答案：{{ item.standard_answer ?? "暂未提供" }}</p>
+        <dl v-if="layoutSample" class="answer-pair">
+          <div><dt>我的答案</dt><dd>{{ withOption(item.response,item.options) }}</dd></div>
+          <div><dt>参考答案</dt><dd>{{ item.standard_answer === null ? '暂未提供' : withOption(item.standard_answer,item.options) }}</dd></div>
+        </dl>
+        <template v-else>
+          <p>我的答案：{{ answerText(item.response) }}</p>
+          <p>参考答案：{{ item.standard_answer ?? "暂未提供" }}</p>
+        </template>
         <p>{{ item.explanation ?? "这道题的逐步解析还在补充中。" }}</p>
 
         <RouterLink v-if="item.target_url" :to="item.target_url">返回当前课程补学</RouterLink>

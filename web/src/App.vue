@@ -42,6 +42,7 @@ import { authenticationErrorMessage } from "./authErrors";
 import SessionRecoveryPanel from "./components/SessionRecoveryPanel.vue";
 import GlobalCourseAgent from "./components/GlobalCourseAgent.vue";
 import { isCpuLesson } from "./scheduleLens";
+import { useLayoutSample } from "./uiPreferences";
 import { courseAgentContextKey, type AgentPageSlot } from "./courseAgentContext";
 
 interface SystemState {
@@ -55,7 +56,8 @@ const route = useRoute();
 const router = useRouter();
 const isPublicName = (name: unknown) => ["public-home", "public-welcome", "public-demo"].includes(String(name));
 const publicLearning = computed(() => isPublicName(route?.name));
-const cpuSample = computed(() => route?.name === "public-home" || route?.name === "public-welcome"
+const layoutSample = useLayoutSample();
+const cpuSample = computed(() => layoutSample || route?.name === "public-home" || route?.name === "public-welcome"
   || (route?.name === "public-demo" && route.params.slug === "cpu-scheduling")
   || (route?.name === "knowledge-point" && isCpuLesson(route.params.pointId)));
 const appRoot = ref<HTMLElement | null>(null);
