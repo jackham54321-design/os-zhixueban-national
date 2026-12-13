@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useFreshLayout } from "../uiPreferences";
 import { studioEnabled, useMotionMode } from "../motionStudio";
+import TopicLines from "./TopicLines.vue";
 import { ApiError, loadTeacherFinalProgress, type TeacherFinalProgress } from "../api";
 
 const props = defineProps<{ accessToken: string; courseId: string }>();
@@ -94,8 +95,9 @@ function page(next: number): void {
   void load();
 }
 
-function topicNames(ids: string[]): string {
-  return data.value?.topics.filter(topic => ids.includes(topic.id)).map(topic => topic.title).join("、") || "暂无";
+function topicNames(ids: string[]): string[] {
+  const titles = data.value?.topics.filter(topic => ids.includes(topic.id)).map(topic => topic.title);
+  return titles?.length ? titles : ["暂无"];
 }
 </script>
 
@@ -179,7 +181,7 @@ function topicNames(ids: string[]): string {
             </div>
             <details v-if="student.summary.has_topic_records">
               <summary>查看自标记的内容</summary>
-              <p>{{ topicNames(student.summary.completed_topic_ids) }}</p>
+              <TopicLines compact :items="topicNames(student.summary.completed_topic_ids)" />
             </details>
             <p v-if="student.summary.has_older_bank_records || student.summary.has_unreadable_records" class="note">
               有旧版本或无法读取的记录，未计入以上统计。

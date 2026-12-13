@@ -113,6 +113,18 @@
 }
 .fresh-layout .system-fusion .beginner-chapter .route-card-meta { margin:0 0 6px; flex-wrap:wrap; gap:6px 14px; }
 .fresh-layout .system-fusion .beginner-chapter .route-topics { gap:5px; margin-top:6px; }
+@media(max-width:600px){
+  /* Keep the section number beside its metadata. Let longer lists use the full row. */
+  .fresh-layout .system-fusion .access-page .learning-page :is(.stage-route-card,[data-stage-record]):has(.many-topics)>div{display:contents}
+  .fresh-layout .system-fusion .access-page .learning-page :is(.stage-route-card,[data-stage-record]):has(.many-topics) :is(.route-card-meta,.record-stage-heading){grid-column:2;grid-row:1;align-self:center;margin:0}
+  .fresh-layout .system-fusion .access-page .learning-page :is(.stage-route-card,[data-stage-record]):has(.many-topics) :is(.topic-lines,small){grid-column:1/-1;margin:0}
+  .fresh-layout .system-fusion .access-page .learning-page .stage-route-card[data-stage-card]:has(.many-topics)>.route-card-arrow{grid-column:1/-1;justify-self:end}
+  .fresh-layout .system-fusion .access-page .learning-page .finder-results .route-card:has(.many-topics){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .fresh-layout .finder-results .route-card:has(.many-topics)>div{display:contents}
+  .fresh-layout .finder-results .route-card:has(.many-topics)>.route-card-arrow{grid-area:1/2}
+  .fresh-layout .finder-results .many-topics{grid-column:1/-1;margin:0}
+  .fresh-layout .system-fusion .route-topics.many-topics{font-size:15px;line-height:1.65}
+}
 .fresh-layout .system-fusion .access-page .record-summary { container-type:inline-size; }
 .fresh-layout .system-fusion .access-page .record-summary-grid {
   grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px;

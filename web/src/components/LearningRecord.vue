@@ -15,6 +15,7 @@ import LearningRecordCourseQaCard from "./LearningRecordCourseQaCard.vue";
 import LearningRecordQaCard from "./LearningRecordQaCard.vue";
 import { studioEnabled } from "../motionStudio";
 import ChapterPulse from "./ChapterPulse.vue";
+import TopicLines from "./TopicLines.vue";
 
 const props = defineProps<{ accessToken: string; refreshKey: number }>();
 const route = useRoute();
@@ -392,7 +393,7 @@ onBeforeUnmount(() => {
                   {{ stageStatusText[stage.status] }}
                 </span>
               </div>
-              <ul class="route-topics" aria-label="阶段知识点"><li v-for="topic in stageTopics(stage.objective)" :key="topic">{{ topic }}</li></ul>
+              <TopicLines v-if="stage.objective" class="route-topics" aria-label="阶段知识点" :items="stageTopics(stage.objective)" />
               <small>
                 {{ stage.attempts_used }} 次正式尝试 · {{ formatScore(stage.latest_score) }}
               </small>

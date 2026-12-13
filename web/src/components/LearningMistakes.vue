@@ -8,6 +8,7 @@ import ExamTrainingReviewList from "./ExamTrainingReviewList.vue";
 import { useFreshLayout } from "../uiPreferences";
 import { studioEnabled, useMotionMode } from "../motionStudio";
 import RecallDeck from "./RecallDeck.vue";
+import TopicLines from "./TopicLines.vue";
 const freshLayout = useFreshLayout();
 const mode = useMotionMode();
 const recalling = ref(false);
@@ -155,7 +156,9 @@ watch([() => props.accessToken,courseId], () => {
         <summary class="fold-summary"><h2>{{ item.prompt }} <small class="fold-count">{{ item.content_version_label }} · 累计出错 {{ item.error_count }} 次</small></h2></summary>
         <p>{{ item.chapter }} · {{ item.question_type }} · {{ item.content_version_label }}</p>
 
-        <p v-if="item.knowledge_point_names.length">相关知识点：{{ item.knowledge_point_names.map(topicLabel).join("、") }}</p>
+        <TopicLines v-if="item.knowledge_point_names.length>1" compact label="相关知识点"
+          :items="item.knowledge_point_names.map(topicLabel)" />
+        <p v-else-if="item.knowledge_point_names.length">相关知识点：{{ topicLabel(item.knowledge_point_names[0]) }}</p>
         <dl v-if="freshLayout" class="answer-pair">
           <div><dt>我的答案</dt><dd>{{ withOption(item.response,item.options) }}</dd></div>
           <div><dt>参考答案</dt><dd>{{ item.standard_answer === null ? '暂未提供' : withOption(item.standard_answer,item.options) }}</dd></div>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
+import TopicLines from "./TopicLines.vue";
 
 import {
   ApiError,
@@ -71,8 +72,8 @@ function scoreText(score: number | null): string {
 }
 
 function summaryText(detail: StageAttemptDetail): string {
-  const weakChapters = detail.weak_chapters?.length
-    ? ` · 薄弱章节：${detail.weak_chapters.join("、")}`
+  const weakChapters = detail.weak_chapters?.length === 1
+    ? ` · 薄弱章节：${detail.weak_chapters[0]}`
     : "";
   return `${detail.question_count} 题 · ${scoreText(detail.score)}${weakChapters}`;
 }
@@ -174,6 +175,8 @@ onBeforeUnmount(() => {
             {{ attempt.passed === true ? "已通过" : attempt.passed === false ? "未通过" : "尚未完成" }}
           </p>
           <p>{{ summaryText(attempt) }}</p>
+          <TopicLines v-if="attempt.weak_chapters && attempt.weak_chapters.length>1" compact
+            label="薄弱章节" :items="attempt.weak_chapters" />
         </div>
       </section>
 

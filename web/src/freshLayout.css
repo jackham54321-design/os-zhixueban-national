@@ -159,7 +159,13 @@
 .fresh-layout .learning-home progress { display:block; margin:12px 0 6px; width:100%; height:6px; accent-color:#6a50cb; }
 .fresh-layout .motion-studio .finder-results .route-card{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;background:white;border:1px solid #dcddd7;box-shadow:none;border-radius:16px}
 .fresh-layout .motion-studio .finder-results small{color:#55586e;font-size:14px}
-.fresh-layout .motion-studio .finder-results h3{color:#243fbe;font-size:17px;line-height:1.65;margin:5px 0 0}
+.fresh-layout .motion-studio .finder-results .route-topics{color:#243fbe;font-size:16px;line-height:1.65;margin:7px 0 0}
+.fresh-layout .system-fusion :is(.finder-results .route-card,.stage-route-card,.record-stage-card):has(.many-topics){align-items:start}
+.fresh-layout .system-fusion :is(.finder-results .route-card,.stage-route-card,.record-stage-card):has(.many-topics)>div{min-width:0}
+.fresh-layout .system-fusion :is(.finder-results .route-card,.stage-route-card):has(.many-topics)>.route-card-arrow{white-space:nowrap}
+.fresh-layout .system-fusion .route-topics.route-topics-heading{margin-top:14px}
+.fresh-layout .system-fusion .learning-page-heading:has(.route-topics-heading.many-topics)>button{align-self:flex-start}
+.fresh-layout .finder-results small span{white-space:nowrap}
 .fresh-layout .motion-studio .finder-results .route-card-arrow{color:#3253ce;background:none;min-width:auto;font-size:21px}
 @media(prefers-reduced-motion:no-preference){
   .motion-studio[data-motion=on] :is(.finder-results .route-card,.exam408-stage,.beginner-chapter[open] .macro-route-list){animation:find-lesson .28s cubic-bezier(.18,.8,.3,1)}

@@ -3,6 +3,8 @@ import { computed, ref, onMounted, defineAsyncComponent, watch, nextTick } from 
 import { useRoute } from "vue-router";
 import type { LearningOverview } from "../api";
 import type { MotionMode } from "../motionStudio";
+import { stageTopics } from "../learningLabels";
+import TopicLines from "./TopicLines.vue";
 import { learningWritesAllowed } from "./learningAccess";
 
 const ChapterTerrain=defineAsyncComponent(()=>import("./ChapterTerrain.vue"));
@@ -48,7 +50,8 @@ watch(requested,reveal);
         <h3>{{ chapter.chapter }}</h3>
         <RouterLink v-for="(s,i) in stages" :key="s.source_id"
           :to="{path:'/learn/stages/'+encodeURIComponent(s.source_id),query:{courseId:course.course_id}}">
-          <b>{{i+1}}</b><span>{{s.objective || '第 '+(i+1)+' 阶段'}}</span>
+          <b>{{i+1}}</b>
+          <TopicLines compact :items="stageTopics(s.objective || '第 '+(i+1)+' 阶段')" />
           <span v-if="s.latest_passed && learningWritesAllowed(course)" class="done">已通过</span><span v-else aria-hidden="true">→</span>
         </RouterLink>
         <RouterLink v-if="!stages.length" :to="{path:'/learn/beginner',query:{courseId:course.course_id}}">打开初学目录 →</RouterLink>
@@ -68,6 +71,9 @@ watch(requested,reveal);
 .atlas .dest h3{font-size:23px;line-height:1.4;letter-spacing:-.035em;margin:8px 0 15px;color:#212337}
 .dest a{display:flex;align-items:center;gap:11px;text-decoration:none;color:#29293b;border-top:1px solid #ddded9;font-size:15px;line-height:1.6;min-height:52px;padding:11px 0}
 .dest b{font-size:13px;color:#344dd1;background:#e1e6ff;line-height:26px;min-width:26px;text-align:center;border-radius:8px}
+.dest a:has(.many-topics){align-items:flex-start}
+.dest .topic-lines{flex:1}
+.dest a:has(.many-topics) > span{line-height:26px}
 .dest a span:last-child{margin-left:auto;color:#304ed4;white-space:nowrap}
 .dest a:hover{color:#304ed4}.dest .done{font-size:12px}
 @media(prefers-reduced-motion:no-preference){.animate .terrain,.animate .dest{animation:rise .28s ease-out}}

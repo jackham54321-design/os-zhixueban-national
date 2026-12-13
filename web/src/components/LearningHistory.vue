@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
+import TopicLines from "./TopicLines.vue";
 
 import {
   ApiError,
@@ -76,8 +77,8 @@ function completedText(completedAt: string | null): string {
 }
 
 function summaryText(attempt: LearningHistoryAttempt): string {
-  const weakChapters = attempt.weak_chapters.length
-    ? ` · 薄弱章节：${attempt.weak_chapters.join("、")}`
+  const weakChapters = attempt.weak_chapters.length === 1
+    ? ` · 薄弱章节：${attempt.weak_chapters[0]}`
     : "";
   return `${attempt.question_count} 题 · ${scoreText(attempt.score)}${weakChapters}`;
 }
@@ -239,6 +240,7 @@ onBeforeUnmount(() => {
                 {{ outcomeText(attempt) }}
               </p>
               <small>{{ summaryText(attempt) }} · {{ completedText(attempt.completed_at) }}</small>
+              <TopicLines v-if="attempt.weak_chapters.length>1" compact label="薄弱章节" :items="attempt.weak_chapters" />
               <button
                 v-if="canResumeChapterPractice(attempt)"
                 type="button"
@@ -294,6 +296,7 @@ onBeforeUnmount(() => {
                 {{ attempt.content_version_is_current ? "当前版本" : `历史版本 ${attempt.content_version_label}` }} ·
                 {{ summaryText(attempt) }}
               </p>
+              <TopicLines v-if="attempt.weak_chapters.length>1" compact label="薄弱章节" :items="attempt.weak_chapters" />
               <small>{{ completedText(attempt.completed_at) }}</small>
               <RouterLink data-action="view-history-attempt" class="learning-link" :to="attempt.detail_url">
                 查看本次作答

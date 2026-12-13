@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import LearningAccessNotice from "./LearningAccessNotice.vue";
 import CourseSearch from "./CourseSearch.vue";
+import TopicLines from "./TopicLines.vue";
 import { findSections, suggestedTopics } from "../courseSearch";
 import { studioEnabled } from "../motionStudio";
 import { learningAccessMode, learningWritesAllowed } from "./learningAccess";
@@ -346,9 +347,8 @@ watch(
         <h2 id="roadmap-title">
           {{ stageMode && roadmap ? roadmap.stage.chapter : "初学者完整课程路线" }}
         </h2>
-        <ul v-if="stageMode && roadmap" class="route-topics route-topics-heading" aria-label="本节知识点">
-          <li v-for="topic in stageTopics(roadmap.stage.objective)" :key="topic">{{ topic }}</li>
-        </ul>
+        <TopicLines v-if="stageMode && roadmap" class="route-topics route-topics-heading" aria-label="本节知识点"
+          :items="stageTopics(roadmap.stage.objective)" />
         <p v-else>按章节学习，展开小节查看知识点。</p>
       </div>
       <button type="button" :disabled="loading" @click="loadRoute">
@@ -385,8 +385,8 @@ watch(
         <RouterLink v-for="{stage,number} in results" :key="stage.source_id"
           class="route-card route-card-link" :to="stageUrl(stage.source_id)">
           <div>
-            <small>{{stage.chapter}} · 第 {{number}} 节 · {{stageState(stage)}}</small>
-            <h3>{{stageTopics(stage.objective).join("、") || stage.chapter}}</h3>
+            <small>{{stage.chapter}} · <span>第 {{number}} 节</span> · <span>{{stageState(stage)}}</span></small>
+            <TopicLines class="route-topics" :items="stageTopics(stage.objective || stage.chapter)" />
           </div>
           <span aria-hidden="true" class="route-card-arrow">→</span>
         </RouterLink>
@@ -422,9 +422,7 @@ watch(
                   <span>{{ stageState(stage) }}</span>
                   <span>{{ stage.question_count }} 道测试题</span>
                 </div>
-                <ul class="route-topics">
-                  <li v-for="topic in stageTopics(stage.objective)" :key="topic">{{ topic }}</li>
-                </ul>
+                <TopicLines class="route-topics" :items="stageTopics(stage.objective)" />
               </div>
               <span aria-hidden="true" class="route-card-arrow">查看知识点 →</span>
             </RouterLink>
