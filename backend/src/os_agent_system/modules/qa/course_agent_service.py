@@ -506,6 +506,7 @@ class CourseAgentService:
                 },
                 key=lambda scope: (scope[0], scope[1] or ""),
             )
+            limited = page.formal_assessment or bool(active_scopes)
             visibility_revision = self._digest({
                 "purpose": "global-qa-visible-state-v1",
                 "user": actor.user_id,
@@ -515,17 +516,12 @@ class CourseAgentService:
                 "notice": data.get("notice_sha256"),
                 "version": authority.version.id,
                 "binding": authority.binding_id,
-                "assessment": page.formal_assessment or (
-                    authority.version.id, authority.binding_id
-                ) in active_scopes,
+                "assessment": limited,
                 "course_assessment_scopes": active_scopes,
             })
             return {
                 "enabled": True,
-                "tools_available": not (
-                    page.formal_assessment
-                    or (authority.version.id, authority.binding_id) in active_scopes
-                ),
+                "tools_available": not limited,
                 "consented": bool(
                     data.get("consent") and data.get("notice_sha256") == NOTICE_SHA256
                 ),
@@ -748,13 +744,11 @@ class CourseAgentService:
             .where(
                 StageAttempt.user_id == actor.user_id,
                 StageAttempt.course_id == page.course_id,
-                StageAttempt.content_version_id == authority.version.id,
-                StageAttempt.course_path_binding_id == authority.binding_id,
                 StageAttempt.completed_at.is_(None),
             )
             .limit(1)
         )
-        # An open assessment constrains the whole bound course path. A client can
+        # An open assessment constrains the whole course. A client can
         # omit or forge page fields, and can ask its question from another page.
         return page.formal_assessment or active is not None
 
@@ -767,8 +761,6 @@ class CourseAgentService:
             .where(
                 StageAttempt.user_id == actor.user_id,
                 StageAttempt.course_id == page.course_id,
-                StageAttempt.content_version_id == authority.version.id,
-                StageAttempt.course_path_binding_id == authority.binding_id,
             )
             .order_by(StageAttempt.id)
         )
@@ -778,33 +770,10 @@ class CourseAgentService:
             digest.update(b"\0")
         return digest.hexdigest()
 
-    def _historical_response_restricted(
-        self, session: Session, actor: Principal, turn: AiInteraction,
-        authority: AgentAuthority, limited: bool,
-        scope_cache: dict[tuple[str | None, str, str | None], bool] | None = None,
-    ) -> bool:
-        """Keep pre-assessment answers hidden only in the matching active scope."""
-        if _data(turn).get("assessment_limited") is True:
-            return False
-        if (turn.content_version_id, turn.course_path_binding_id) == (
-            authority.version.id, authority.binding_id
-        ):
-            return limited
-        scope = (turn.course_id, turn.content_version_id, turn.course_path_binding_id)
-        if scope_cache is None or scope not in scope_cache:
-            active = session.scalar(
-                select(StageAttempt.id).where(
-                    StageAttempt.user_id == actor.user_id,
-                    StageAttempt.course_id == turn.course_id,
-                    StageAttempt.content_version_id == turn.content_version_id,
-                    StageAttempt.course_path_binding_id == turn.course_path_binding_id,
-                    StageAttempt.completed_at.is_(None),
-                ).limit(1)
-            ) is not None
-            if scope_cache is not None:
-                scope_cache[scope] = active
-            return active
-        return scope_cache[scope]
+    @staticmethod
+    def _historical_response_restricted(turn: AiInteraction, limited: bool) -> bool:
+        """The caller has scoped the turn to this user's course. Only hints remain."""
+        return limited and _data(turn).get("assessment_limited") is not True
 
     def _check_assessment_transition(
         self,
@@ -1673,9 +1642,7 @@ class CourseAgentService:
                 ):
                     raise CourseAgentError("content_generation_changed", 409)
                 if turn.processing_status == "completed":
-                    if self._historical_response_restricted(
-                        session, actor, turn, authority, limited
-                    ):
+                    if self._historical_response_restricted(turn, limited):
                         raise CourseAgentError("global_qa_assessment_hints_only", 403)
                     if (
                         _data(turn).get("memory_generation")
@@ -2223,9 +2190,7 @@ class CourseAgentService:
                 "processing" if row.processing_status == "answer_ready" else row.processing_status
             )
             limited = self._assessment_limited(session, actor, authority, page)
-            if response is not None and self._historical_response_restricted(
-                session, actor, row, authority, limited
-            ):
+            if response is not None and self._historical_response_restricted(row, limited):
                 response = None
                 status = "assessment_restricted"
             if response is not None:
@@ -2280,13 +2245,10 @@ class CourseAgentService:
                 .limit(101)
             ).all()
             limited = self._assessment_limited(session, actor, authority, page)
-            scope_cache: dict[tuple[str | None, str, str | None], bool] = {}
 
             def visible_turn(row: AiInteraction) -> dict[str, Any]:
                 restricted = row.processing_status == "completed" and (
-                    self._historical_response_restricted(
-                        session, actor, row, authority, limited, scope_cache
-                    )
+                    self._historical_response_restricted(row, limited)
                 )
                 return {
                     "id": row.id,
