@@ -6,8 +6,10 @@ import { loadMathEngine } from "./mathTextDirective";
 import "./style.css";
 import "./systemFusion.css";
 import "./learningBright.css";
+import { installFreshLayout } from "./freshLayout";
 
 const app = createApp(App);
+installFreshLayout(app);
 const router = createAppRouter();
 installRouteRecovery(router);
 // On a course route, fetch math support alongside navigation; never hold a

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RouterLink, useRoute } from "vue-router";
-import { useLayoutSample } from "../uiPreferences";
-const sampleRoute = useLayoutSample() ? useRoute() : undefined;
+import { useFreshLayout } from "../uiPreferences";
+const studyRoute = useFreshLayout() ? useRoute() : undefined;
 withDefaults(defineProps<{ hasSession: boolean; motionEnabled?: boolean; motionReduced?: boolean; cpuSample?: boolean; workspaceLabel?: string }>(), { motionEnabled: true, workspaceLabel: "我的学习" });
 defineEmits<{ toggleMotion: [] }>();
 </script>
@@ -14,11 +14,11 @@ defineEmits<{ toggleMotion: [] }>();
       <span class="fusion-brand-name">{{ cpuSample ? '智学伴' : '操作系统' }}</span>
     </RouterLink>
     <nav class="masthead-nav" aria-label="主导航">
-      <template v-if="sampleRoute?.name === 'learning-home' && workspaceLabel === '我的学习' && hasSession">
-        <RouterLink :to="{ path:'/learn',query:{courseId:sampleRoute.query.courseId} }" class="home-tab">学习首页</RouterLink>
-        <template v-if="sampleRoute.query.courseId">
-          <RouterLink :to="{ path:'/learn/record',query:{courseId:sampleRoute.query.courseId} }">学习记录</RouterLink>
-          <RouterLink :to="{ path:'/learn/mistakes',query:{courseId:sampleRoute.query.courseId} }">错题本</RouterLink>
+      <template v-if="studyRoute?.name === 'learning-home' && workspaceLabel === '我的学习' && hasSession">
+        <RouterLink :to="{ path:'/learn',query:{courseId:studyRoute.query.courseId} }" class="home-tab">学习首页</RouterLink>
+        <template v-if="studyRoute.query.courseId">
+          <RouterLink :to="{ path:'/learn/record',query:{courseId:studyRoute.query.courseId} }">学习记录</RouterLink>
+          <RouterLink :to="{ path:'/learn/mistakes',query:{courseId:studyRoute.query.courseId} }">错题本</RouterLink>
         </template>
         <RouterLink to="/welcome" class="welcome-tab">探索首页</RouterLink>
       </template>

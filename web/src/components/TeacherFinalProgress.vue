@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useLayoutSample } from "../uiPreferences";
+import { useFreshLayout } from "../uiPreferences";
 import { ApiError, loadTeacherFinalProgress, type TeacherFinalProgress } from "../api";
 
 const props = defineProps<{ accessToken: string; courseId: string }>();
@@ -11,11 +11,11 @@ const error = ref("");
 const offset = ref(0);
 const cohorts = ref<string[]>([]);
 const cohort = ref("");
-const layoutSample = useLayoutSample();
+const freshLayout = useFreshLayout();
 const search = ref("");
 const rows = computed(() => {
   const students = data.value?.students ?? [];
-  if (!layoutSample) return students;
+  if (!freshLayout) return students;
   const query = search.value.trim().toLowerCase();
   return students.filter(s => s.summary && [s.full_name || "名册待匹配", s.student_number || s.student_reference]
     .some(field => field.toLowerCase().includes(query)));
@@ -92,17 +92,17 @@ function topicNames(ids: string[]): string {
     <template v-if="data">
       <p class="counts">本班可查看进度 {{ data.visible_total }} 人</p>
       <p class="note">初学者统计当前版本的阅读位置和阶段测验。期末复习的“学完”由学生自行标记。</p>
-      <label v-if="layoutSample && data.students.length" class="student-search">
+      <label v-if="freshLayout && data.students.length" class="student-search">
         <span>查找学生</span><input v-model="search" type="search" :placeholder="data.visible_total > data.limit ? '在本页按姓名或学号查找' : '输入姓名或学号'" />
       </label>
-      <p v-if="layoutSample && search.trim() && !rows.length" role="status">本页没有匹配的学生。</p>
+      <p v-if="freshLayout && search.trim() && !rows.length" role="status">本页没有匹配的学生。</p>
       <div v-if="data.students.length" class="student-list">
-        <div v-if="layoutSample && rows.length" class="student-summary student-fields" aria-hidden="true">
+        <div v-if="freshLayout && rows.length" class="student-summary student-fields" aria-hidden="true">
           <span>学生</span><span>初学 · 测验通过</span><span>期末 · 自标学完</span><span>曾填写练习</span>
         </div>
-        <component :is="layoutSample ? 'details' : 'article'" v-for="student in rows" :key="layoutSample ? cohort + ':' + student.student_reference : student.student_reference" class="student-card">
+        <component :is="freshLayout ? 'details' : 'article'" v-for="student in rows" :key="freshLayout ? cohort + ':' + student.student_reference : student.student_reference" class="student-card">
           <template v-if="student.summary">
-            <summary v-if="layoutSample" class="student-summary">
+            <summary v-if="freshLayout" class="student-summary">
               <span class="student-name"><strong>{{ student.full_name || '名册待匹配' }}</strong><small>{{ student.student_number || student.student_reference }}</small></span>
               <span><small>初学 · 测验通过</small>
                 <template v-if="student.beginner?.total_stages">

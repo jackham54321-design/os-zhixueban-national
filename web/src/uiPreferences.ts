@@ -2,9 +2,9 @@ import { inject, nextTick, onBeforeUnmount, onMounted, watch, type InjectionKey,
 
 export const uiOwnerKey: InjectionKey<Ref<string>> = Symbol("ui-preference-owner");
 export const motionEnabledKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol("ui-motion-enabled");
-// Only the isolated local review entry provides this. It never grants a role.
-export const layoutSampleKey: InjectionKey<boolean> = Symbol("layout-sample");
-export const useLayoutSample = () => inject(layoutSampleKey, false);
+// Presentation only. Authentication and course access remain with the session.
+export const freshLayoutKey: InjectionKey<boolean> = Symbol("fresh-layout");
+export const useFreshLayout = () => inject(freshLayoutKey, false);
 const prefix = "os-agent:ui:v1:";
 
 export function uiPreferenceKey(owner: string, name: string): string {

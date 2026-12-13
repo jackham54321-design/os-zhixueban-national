@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { topicLabel } from "../learningLabels";
 import { isCpuLesson } from "../scheduleLens";
-import { useLayoutSample } from "../uiPreferences";
+import { useFreshLayout } from "../uiPreferences";
 import { useCourseAgentContext } from "../courseAgentContext";
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -34,9 +34,9 @@ const route = useRoute();
 
 const point = ref<KnowledgePointNavigation | null>(null);
 const hasReadingLayers = computed(() => point.value?.teaching_blocks.some(block => block.payload && !Array.isArray(block.payload) && block.payload.reading_layer === "brief") ?? false);
-const layoutSample = useLayoutSample();
+const freshLayout = useFreshLayout();
 const cpuReader = computed(() => (isCpuLesson(point.value?.source_id) ||
-  (layoutSample && point.value?.source_id === "OS408-OV-KP-01")) && !hasReadingLayers.value);
+  (freshLayout && !!point.value && !teacherReviewOnline.value)) && !hasReadingLayers.value);
 const pointVisible = ref(false);
 const pastExamPanel = ref<HTMLDetailsElement | null>(null);
 const loading = ref(false);

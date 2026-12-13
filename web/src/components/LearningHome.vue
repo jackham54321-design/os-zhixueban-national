@@ -5,7 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { learningDemos } from "../learningDemos";
 import LearningAccessNotice from "./LearningAccessNotice.vue";
 import CourseCharacter from "./CourseCharacter.vue";
-import { useLayoutSample } from "../uiPreferences";
+import { useFreshLayout } from "../uiPreferences";
 import { learningAccessMode, learningWritesAllowed } from "./learningAccess";
 import {
   ApiError,
@@ -22,7 +22,7 @@ const route = useRoute();
 const router = useRouter();
 
 const overview = ref<LearningOverview[]>([]);
-const layoutSample = useLayoutSample();
+const freshLayout = useFreshLayout();
 const primaryAction = computed(() => {
   const priorities = { resume: 0, review: 1, remediate: 2, continue: 3, next: 4, start_first: 5 };
   return overview.value.flatMap(course => learningWritesAllowed(course) && course.next_action ? [course.next_action] : [])
@@ -32,7 +32,7 @@ const primaryCourse = computed(() => overview.value.find(c => c.next_action === 
 const activeChapter = computed(() => {
   const course = primaryCourse.value;
   const target = course?.continue_target;
-  if (!layoutSample || primaryAction.value?.kind !== "continue" || !course ||
+  if (!freshLayout || primaryAction.value?.kind !== "continue" || !course ||
       target?.path_type !== "beginner" || target.url !== primaryAction.value.target_url) return;
   const stageId = target.stage_source_id;
   if (stageId) return course.chapters.find(chapter => chapter.stage_source_ids.includes(stageId));
@@ -147,8 +147,8 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
   <section class="learning-page learning-home" aria-labelledby="learning-home-title">
     <header class="learning-page-heading">
       <div>
-        <p v-if="layoutSample">欢迎回来</p>
-        <h2 id="learning-home-title">{{ layoutSample && primaryAction?.kind === 'continue' ? '从上次停下的地方继续' : '学习首页' }}</h2>
+        <p v-if="freshLayout">欢迎回来</p>
+        <h2 id="learning-home-title">{{ freshLayout && primaryAction?.kind === 'continue' ? '从上次停下的地方继续' : '学习首页' }}</h2>
       </div>
       <button type="button" :disabled="loading" @click="refreshOverview">
         {{ loading ? "读取中…" : "刷新路线" }}
@@ -178,13 +178,13 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
     <section v-if="primaryAction" class="continue-panel" data-learning-next-action>
       <div class="continue-copy">
         <p v-if="activeChapter" class="route-kicker">初学路线 · 第 {{ activeChapter.chapter_order }} 章 {{ activeChapter.chapter }}</p>
-        <p v-else class="route-kicker">{{ layoutSample && primaryCourse ? primaryCourse.course_title : '现在先做这一件' }}</p>
+        <p v-else class="route-kicker">{{ freshLayout && primaryCourse ? primaryCourse.course_title : '现在先做这一件' }}</p>
         <h3>{{ primaryAction.title }}</h3>
       </div>
       <p class="continue-description">{{ primaryAction.kind === 'next' ? topicLabel(primaryAction.reason) : primaryAction.reason }}</p>
-      <span v-if="layoutSample" class="home-chip" aria-hidden="true"></span>
+      <span v-if="freshLayout" class="home-chip" aria-hidden="true"></span>
       <CourseCharacter v-else class="continue-character" />
-      <div v-if="layoutSample" class="home-actions">
+      <div v-if="freshLayout" class="home-actions">
         <RouterLink :to="primaryAction.target_url" class="learning-link learning-link-primary">{{ primaryAction.kind === 'continue' ? '继续学习' : primaryAction.title }} →</RouterLink>
         <RouterLink v-if="activeChapter && primaryCourse?.continue_target?.stage_source_id" class="learning-link"
           :to="{ path: '/learn/stages/' + encodeURIComponent(primaryCourse.continue_target.stage_source_id), query: { courseId: primaryCourse.course_id } }">本阶段目录</RouterLink>
@@ -196,11 +196,11 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
       v-if="currentDueReviews.length || staleDueReviews.length"
       class="learning-section"
       aria-labelledby="home-due-reviews-title"
-      :open="layoutSample"
-      :data-ui-key="layoutSample ? 'sample-today-reviews' : undefined"
+      :open="freshLayout"
+      :data-ui-key="freshLayout ? 'today-reviews' : undefined"
       data-home-due-reviews
     >
-      <summary class="fold-summary"><h3 id="home-due-reviews-title">{{ layoutSample ? '今天要复习' : '该复习的知识点' }} <small class="fold-count">{{ currentDueReviews.length + staleDueReviews.length }} 项{{ rechecksByReview.matched.size ? ' · 含老师布置的复习' : '' }}</small></h3></summary>
+      <summary class="fold-summary"><h3 id="home-due-reviews-title">{{ freshLayout ? '今天要复习' : '该复习的知识点' }} <small class="fold-count">{{ currentDueReviews.length + staleDueReviews.length }} 项{{ rechecksByReview.matched.size ? ' · 含老师布置的复习' : '' }}</small></h3></summary>
       <div class="route-list">
         <RouterLink
           v-for="item in currentDueReviews"
@@ -218,7 +218,7 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
               老师布置{{ dueLabel(entry.due_at) }}，正式作答正确一次后完成。
             </p>
           </div>
-          <span aria-hidden="true" class="route-card-arrow">{{ layoutSample ? '复习' : '进入 →' }}</span>
+          <span aria-hidden="true" class="route-card-arrow">{{ freshLayout ? '复习' : '进入 →' }}</span>
         </RouterLink>
         <article
           v-for="item in staleDueReviews"
@@ -302,12 +302,12 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
 
       <details
         class="learning-section"
-        :open="layoutSample"
+        :open="freshLayout"
         :aria-labelledby="`available-paths-title-${course.course_id}`"
       >
         <summary class="fold-summary">
           <h3 :id="`available-paths-title-${course.course_id}`">
-            {{ layoutSample ? '学习路线' : '课程目录与学习路径' }}
+            {{ freshLayout ? '学习路线' : '课程目录与学习路径' }}
           </h3>
         </summary>
         <div class="route-list">
@@ -317,11 +317,11 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
             class="route-card route-card-link"
             :to="`/learn/beginner?courseId=${encodeURIComponent(course.course_id)}`"
           >
-            <span class="route-index">{{ layoutSample ? '初学路线' : '01' }}</span>
+            <span class="route-index">{{ freshLayout ? '初学路线' : '01' }}</span>
             <div>
-              <h3>{{ layoutSample ? '从零读懂操作系统' : '初学者学习路线' }}</h3>
-              <p v-if="layoutSample">按章建立知识框架，先看懂机制，再动手推演。</p>
-              <progress v-if="layoutSample && course.stages.length && learningWritesAllowed(course)" aria-label="已通过的初学阶段" :max="course.stages.length" :value="course.stages.filter(stage => stage.latest_passed === true).length"></progress>
+              <h3>{{ freshLayout ? '从零读懂操作系统' : '初学者学习路线' }}</h3>
+              <p v-if="freshLayout">按章建立知识框架，先看懂机制，再动手推演。</p>
+              <progress v-if="freshLayout && course.stages.length && learningWritesAllowed(course)" aria-label="已通过的初学阶段" :max="course.stages.length" :value="course.stages.filter(stage => stage.latest_passed === true).length"></progress>
               <p>{{ course.stages.length && learningWritesAllowed(course) ? beginnerProgress(course) : "按章建立知识框架。" }}</p>
             </div>
             <span aria-hidden="true" class="route-card-arrow">→</span>
@@ -332,9 +332,9 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
             class="route-card route-card-link"
             :to="`/learn/final?courseId=${encodeURIComponent(course.course_id)}`"
           >
-            <span class="route-index">{{ layoutSample ? '期末复习' : '02' }}</span>
+            <span class="route-index">{{ freshLayout ? '期末复习' : '02' }}</span>
             <div>
-              <h3>{{ layoutSample ? '考前查漏补缺' : '期末复习路径' }}</h3>
+              <h3>{{ freshLayout ? '考前查漏补缺' : '期末复习路径' }}</h3>
               <p>诊断薄弱点，按章练习。</p>
             </div>
             <span aria-hidden="true" class="route-card-arrow">→</span>
@@ -345,9 +345,9 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
             class="route-card route-card-link"
             :to="`/learn/408?courseId=${encodeURIComponent(course.course_id)}`"
           >
-            <span class="route-index">{{ layoutSample ? '408 考研' : '03' }}</span>
+            <span class="route-index">{{ freshLayout ? '408 考研' : '03' }}</span>
             <div>
-              <h3>{{ layoutSample ? '按考点系统备考' : '408 考研路径' }}</h3>
+              <h3>{{ freshLayout ? '按考点系统备考' : '408 考研路径' }}</h3>
               <p>学习操作系统考点，按年或专题练真题。</p>
             </div>
             <span aria-hidden="true" class="route-card-arrow">→</span>

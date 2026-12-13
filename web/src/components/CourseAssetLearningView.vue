@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Component } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component } from "vue";
 import { motionEnabledKey } from "../uiPreferences";
 import copy from "../data/courseAssetCopy.json";
 import { checkBuildVersion } from "../routeRecovery";
@@ -82,13 +82,14 @@ const intros: Record<CourseAssetTopic, string> = { "partition-homework": copy.pa
   "linking-modes": "主模块A会调用B，但备用模块C在本例始终不会被调用。观察调用关系何时接上、哪些模块被装入。",
   "bridge": "①全桥仅一人；②同方向最多N人；③南→北最多N人，北→南仅一人。" };
 const intro = computed(() => intros[props.topic]);
-const requiresOriginalReveal = computed(() => ["file-linked","storage-hierarchy","process-thread","io-control","page-fault-interrupt","linking-modes","bridge"].includes(props.topic));
-const canInspect = computed(() => (!paging.value || paging.value.mode === "paging") && (!requiresOriginalReveal.value || state.value?.visible));
+const requiresReadyScene = computed(() => ["file-linked","storage-hierarchy","process-thread","io-control","page-fault-interrupt","linking-modes","bridge"].includes(props.topic));
+const canInspect = computed(() => (!paging.value || paging.value.mode === "paging") && (!requiresReadyScene.value || state.value?.visible));
 let owner: Window | null = null, generation = 0;
 let timeout: ReturnType<typeof setTimeout> | undefined;
 function requestState(): void {
   for (const frame of props.sourceRoot?.querySelectorAll<HTMLIFrameElement>("iframe.supplemental-html-demo") ?? []) {
-    frame.contentWindow?.postMessage({ type: COURSE_ASSET_CONTROL, topic: props.topic, action: "request" }, "*");
+    // The lesson owns the simulation. Opening the 3D surface never submits its quiz.
+    frame.contentWindow?.postMessage({ type: COURSE_ASSET_CONTROL, topic: props.topic, action: "request", explore: open.value }, "*");
   }
 }
 function receive(event: MessageEvent): void {
@@ -125,8 +126,8 @@ function selectThread(action: CourseAssetAction): void {
   if (threads.value && threadIds.includes(action as ThreadId)) control(action);
 }
 function checkVersion(): void { window.dispatchEvent(new Event(checkBuildVersion)); }
-async function toggle(): Promise<void> {
-  open.value = !open.value; const current = ++generation;
+async function setOpen(show: boolean): Promise<void> {
+  open.value = show; const current = ++generation;
   copyPlayback.value = null;
   ioPlayback.value = null;
   faultPlayback.value = null;
@@ -134,7 +135,7 @@ async function toggle(): Promise<void> {
   linkingSyncing.value = false;
   bridgePlayback.value=null;bridgeSyncing.value=false;
   clearTimeout(timeout);
-  if (!open.value) { scene.value = null; return; }
+  if (!open.value) { scene.value = null; requestState(); return; }
   checkVersion();
   failed.value = false; requestState();
   timeout = setTimeout(() => { if (generation === current && (!scene.value || !state.value)) failed.value = true; }, 15000);
@@ -143,6 +144,8 @@ async function toggle(): Promise<void> {
     if (generation === current && open.value && !failed.value) scene.value = component;
   } catch { if (generation === current) { failed.value = true; checkVersion(); } }
 }
+// Start on the lesson page only. A late import must not reopen a closed view.
+onMounted(() => { void setOpen(true); });
 watch(() => props.sourceRoot, (root, previous) => {
   previous?.removeEventListener("load", loaded, true);
   root?.addEventListener("load", loaded, true);
@@ -150,7 +153,7 @@ watch(() => props.sourceRoot, (root, previous) => {
 }, { immediate: true });
 watch(() => props.topic, () => {
   generation++; clearTimeout(timeout); open.value = false; failed.value = false;
-  scene.value = null; state.value = null; owner = null; void nextTick(requestState);
+  scene.value = null; state.value = null; owner = null; void setOpen(true);
   copyPlayback.value = null;
   ioPlayback.value = null;
   faultPlayback.value = null;
@@ -167,9 +170,9 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="course-asset" data-course-asset aria-label="三维实验台">
-    <button class="asset-entry" type="button" :aria-expanded="open" @click="toggle"><span>{{ open ? '收起三维模型' : copy.entry }}</span><span aria-hidden="true">{{ open ? '−' : '＋' }}</span></button>
+    <button class="asset-entry" type="button" :aria-expanded="open" @click="setOpen(!open)"><span>{{ open ? '收起三维模型' : copy.entry }}</span><span aria-hidden="true">{{ open ? '−' : '＋' }}</span></button>
     <div v-if="open" class="asset-body">
-      <p v-if="!requiresOriginalReveal || state?.visible" class="asset-intro">{{ intro }}</p>
+      <p v-if="!requiresReadyScene || state?.visible" class="asset-intro">{{ intro }}</p>
       <p v-if="failed" class="asset-message" role="status">{{ copy.unavailable }}</p>
       <p v-else-if="!scene || !state" role="status">{{ copy.loading }}</p>
       <template v-else>

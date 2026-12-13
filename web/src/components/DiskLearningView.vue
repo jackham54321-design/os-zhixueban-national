@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Component } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type Component } from "vue";
 import { motionEnabledKey } from "../uiPreferences";
 import copy from "../data/disk3dCopy.json";
 import { diskSceneControl, ownDiskFrame, parseDiskSceneState,
@@ -23,7 +23,7 @@ let timeout: ReturnType<typeof setTimeout> | undefined;
 
 function requestState(): void {
   for (const candidate of props.sourceRoot?.querySelectorAll<HTMLIFrameElement>("iframe.supplemental-html-demo") ?? []) {
-    candidate.contentWindow?.postMessage(diskSceneControl(props.topic, "request"), "*");
+    candidate.contentWindow?.postMessage({ ...diskSceneControl(props.topic, "request"), explore: open.value }, "*");
   }
 }
 function receive(event: MessageEvent): void {
@@ -66,18 +66,20 @@ const rotation = computed(() => snapshot.value?.topic === "disk-rotation" ? snap
 const seek = computed(() => snapshot.value?.topic === "disk-seek" ? snapshot.value : null);
 const phaseLabel = computed(() => rotation.value ? ({ read: "读取", wait: "等待", process: "CPU处理", idle: "全部完成" }[rotation.value.phase]) : "");
 
-async function toggle(): Promise<void> {
-  open.value = !open.value; const current = ++generation;
+async function setOpen(show: boolean): Promise<void> {
+  open.value = show; const current = ++generation;
   clearTimeout(timeout);
-  if (!open.value) { scene.value = null; return; }
+  if (!open.value) { scene.value = null; requestState(); return; }
   failed.value = false; requestState();
   timeout = setTimeout(() => { if (current === generation && (!scene.value || !snapshot.value)) failed.value = true; }, 15000);
   try {
-    // No Three.js dependency is requested on the ordinary reading path.
+    // Keep the WebGL bundle out of courses without a disk lesson.
     const component = (await import("./DiskScene3D.vue")).default;
     if (current === generation && open.value && !failed.value) scene.value = component;
   } catch { if (current === generation) failed.value = true; }
 }
+// Start on the lesson page only. A late import must not reopen a closed view.
+onMounted(() => { void setOpen(true); });
 watch(() => props.sourceRoot, (root, previous) => {
   previous?.removeEventListener("load", iframeLoaded, true);
   root?.addEventListener("load", iframeLoaded, true);
@@ -87,7 +89,7 @@ watch(() => props.topic, () => {
   generation++; clearTimeout(timeout); open.value = false; failed.value = false;
   scene.value = null; snapshot.value = null; frame = null;
   selectedSurface.value = 0; selectedTrack.value = 30; selectedSector.value = 2;
-  void nextTick(requestState);
+  void setOpen(true);
 });
 window.addEventListener("message", receive);
 onBeforeUnmount(() => {
@@ -99,7 +101,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="disk-learning-view" aria-label="磁盘三维观察" data-disk-3d>
-    <button class="disk-entry" type="button" :aria-expanded="open" @click="toggle">
+    <button class="disk-entry" type="button" :aria-expanded="open" @click="setOpen(!open)">
       <span>{{ open ? copy.return_2d : copy.entry }}</span><span aria-hidden="true">{{ open ? '−' : '＋' }}</span>
     </button>
     <div v-if="open" class="disk-view-content">
