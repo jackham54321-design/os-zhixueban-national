@@ -53,6 +53,7 @@ from os_agent_system.modules.qa.course_agent_authority import (
     CourseAgentError,
     require_agent_authority,
 )
+from os_agent_system.modules.qa.course_agent_budget import reserve_site_budget
 from os_agent_system.modules.qa.course_agent_context import (
     LEGACY_STATIC_CONTENT_SHA256,
     STATIC_CONTENT_SHA256,
@@ -278,10 +279,7 @@ class CourseAgentService:
             lease.release()
 
     def courses(self, actor: Principal) -> dict[str, Any]:
-        if (
-            not self.settings.global_qa_enabled
-            or actor.user_id not in self.settings.global_qa_allowed_user_ids
-        ):
+        if not self.settings.global_qa_may_dispatch(actor.user_id):
             raise CourseAgentError("global_qa_not_enabled", 404)
         with self.sessions.begin() as session:
             if not IdentityDatabaseApi(session).lock_and_validate_token_subject(
@@ -303,6 +301,8 @@ class CourseAgentService:
                 .join(UserRole, UserRole.role_id == Role.id)
                 .where(UserRole.user_id == actor.user_id, Role.code.in_(("student", "teacher")))
             ).all()
+            if actor.user_id not in self.settings.global_qa_allowed_user_ids:
+                assignments = [row for row in assignments if row[0] == "student"]
             teacher_all = any(
                 code == "teacher" and scope == "system" and target is None
                 for code, scope, target in assignments
@@ -559,13 +559,14 @@ class CourseAgentService:
                 }
         return {"consented": granted}
 
-    def _reserve(self, state: AiInteraction, prompt: str, purpose: str) -> None:
+    def _reserve(self, session: Session, state: AiInteraction, prompt: str, purpose: str) -> None:
         if isinstance(self.gateway, DisabledModelGateway):
             raise CourseAgentError("global_qa_provider_not_configured")
         if len(prompt.encode()) > 160000:
             raise CourseAgentError("global_qa_context_too_large", 422)
         data = _data(state)
-        today = utc_now().date().isoformat()
+        now = utc_now()
+        today = now.date().isoformat()
         calls = int(data.get("calls", 0)) if data.get("budget_day") == today else 0
         reserved = int(data.get("reserved_micro_yuan", 0)) if data.get("budget_day") == today else 0
         strong = purpose == "global_course_qa_complex"
@@ -583,6 +584,10 @@ class CourseAgentService:
             or reserved + estimate > self.settings.global_qa_daily_budget_yuan * 1_000_000
         ):
             raise CourseAgentError("global_qa_budget_exhausted", 429)
+        if self.settings.global_qa_student_site_budget_yuan:
+            reserve_site_budget(
+                session, now, estimate, self.settings.global_qa_student_site_budget_yuan, STATE
+            )
         state.structured_output = {
             **data,
             "budget_day": today,
@@ -1831,7 +1836,7 @@ class CourseAgentService:
                 memories=memories,
                 assessment_limited=limited,
             )
-            self._reserve(state, prompt, answer_purpose(request))
+            self._reserve(session, state, prompt, answer_purpose(request))
             # A retry after a code upgrade uses the current prompt, even when the
             # failed turn was created under an older version.
             turn.prompt_version = PROMPT_VERSION
@@ -2469,7 +2474,7 @@ class CourseAgentService:
             if existing and existing.attempt_count >= 3:
                 raise CourseAgentError("global_qa_retry_limit", 409)
             prompt = build_memory_prompt(str(data.get("question", "")), data.get("topics", []))
-            self._reserve(state, prompt, "global_course_memory")
+            self._reserve(session, state, prompt, "global_course_memory")
             job = existing or self._new_row(
                 actor,
                 authority,

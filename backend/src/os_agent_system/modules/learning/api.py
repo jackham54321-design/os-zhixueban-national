@@ -6656,7 +6656,7 @@ def _final_review_v3_prior_correct_source_ids_by_chapter(
 def _guard_assessment_dispatch(db: Session, request: Request, user_id: str) -> None:
     """Order a new assessment with this student's already-connected AI send."""
     settings = request.app.state.settings
-    eligible = settings.global_qa_enabled and user_id in settings.global_qa_allowed_user_ids
+    eligible = settings.global_qa_may_dispatch(user_id)
     path = settings.global_qa_memory_journal_file
     if path is None:
         if not eligible:

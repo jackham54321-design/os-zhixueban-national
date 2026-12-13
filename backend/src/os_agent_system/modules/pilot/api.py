@@ -69,10 +69,7 @@ def _guard_agent_dispatch_until_transaction_end(
     db: Session, principal: Principal, settings: Settings
 ) -> None:
     """Keep account withdrawal ordered with a possible in-flight agent send."""
-    eligible = (
-        settings.global_qa_enabled
-        and principal.user_id in settings.global_qa_allowed_user_ids
-    )
+    eligible = settings.global_qa_may_dispatch(principal.user_id)
     path = settings.global_qa_memory_journal_file
     if path is None:
         if not eligible:

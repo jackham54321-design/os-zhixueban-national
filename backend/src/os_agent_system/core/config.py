@@ -179,6 +179,9 @@ class Settings(BaseSettings):
     model_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
     global_qa_enabled: bool = False
     global_qa_allowed_user_ids: list[str] = Field(default_factory=list)
+    # Positive values enable enrolled students and cap all course-agent reservations.
+    # Zero retains the original allowlist-only policy.
+    global_qa_student_site_budget_yuan: int = Field(default=0, ge=0, le=2000)
     global_qa_fast_model: str = "qwen3.8-flash"
     global_qa_strong_model: str = "deepseek-v4.1-flash-1017"
     global_qa_max_output_tokens: int = Field(default=8192, ge=128, le=16384)
@@ -280,6 +283,13 @@ class Settings(BaseSettings):
                 "production exam 408 stage scope must be derived from released content"
             )
         return self
+
+    def global_qa_may_dispatch(self, user_id: str) -> bool:
+        """Coarse dispatch gate only. Course and identity checks still apply."""
+        return self.global_qa_enabled and (
+            self.global_qa_student_site_budget_yuan > 0
+            or user_id in self.global_qa_allowed_user_ids
+        )
 
     @property
     def model_ready(self) -> bool:

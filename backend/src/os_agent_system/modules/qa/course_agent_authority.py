@@ -61,10 +61,7 @@ def require_actor(
     settings: Settings,
     course_id: str,
 ) -> tuple[Course, bool]:
-    if (
-        not settings.global_qa_enabled
-        or principal.user_id not in settings.global_qa_allowed_user_ids
-    ):
+    if not settings.global_qa_may_dispatch(principal.user_id):
         raise CourseAgentError("global_qa_not_enabled", 404)
     if not IdentityDatabaseApi(session).lock_and_validate_token_subject(
         access_token_id=principal.access_token_id,
@@ -97,9 +94,9 @@ def require_actor(
             )
         )
     )
-    if not roles:
+    teacher = "teacher" in roles and principal.user_id in settings.global_qa_allowed_user_ids
+    if not teacher and "student" not in roles:
         raise CourseAgentError("role_scope_required", 403)
-    teacher = "teacher" in roles
     if not teacher:
         if not session.scalar(
             select(Enrollment.id)
