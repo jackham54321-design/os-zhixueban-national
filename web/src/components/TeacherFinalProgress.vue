@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useFreshLayout } from "../uiPreferences";
+import { studioEnabled, useMotionMode } from "../motionStudio";
 import { ApiError, loadTeacherFinalProgress, type TeacherFinalProgress } from "../api";
 
 const props = defineProps<{ accessToken: string; courseId: string }>();
@@ -12,14 +13,38 @@ const offset = ref(0);
 const cohorts = ref<string[]>([]);
 const cohort = ref("");
 const freshLayout = useFreshLayout();
+const mode = useMotionMode();
 const search = ref("");
-const rows = computed(() => {
+const selectedTopic = ref("");
+const showAllTopics = ref(false);
+const matches = computed(() => {
   const students = data.value?.students ?? [];
   if (!freshLayout) return students;
   const query = search.value.trim().toLowerCase();
   return students.filter(s => s.summary && [s.full_name || "名册待匹配", s.student_number || s.student_reference]
     .some(field => field.toLowerCase().includes(query)));
 });
+// Only count the already-authorized page. Never infer a result for a missing summary.
+const topicCounts = computed(() => {
+  if (!studioEnabled || !freshLayout || !data.value?.topic_total) return [];
+  const counts = new Map<string,number>();
+  for (const {summary} of matches.value) {
+    if (!summary?.has_topic_records) continue;
+    for (const id of new Set(summary.completed_topic_ids)) counts.set(id,(counts.get(id) ?? 0)+1);
+  }
+  return data.value.topics.map(topic=>({...topic, count:counts.get(topic.id) ?? 0}));
+});
+const rows = computed(() => selectedTopic.value
+  ? matches.value.filter(s => s.summary?.has_topic_records && s.summary.completed_topic_ids.includes(selectedTopic.value))
+  : matches.value);
+watch([data, search], () => { selectedTopic.value = ""; }, {flush:"sync"});
+watch(data, () => { showAllTopics.value = false; });
+function toggleTopics(){
+  showAllTopics.value = !showAllTopics.value;
+  if (!showAllTopics.value && !topicCounts.value.slice(0,8).some(t=>t.id===selectedTopic.value)) {
+    selectedTopic.value="";
+  }
+}
 let generation = 0;
 
 async function load(): Promise<void> {
@@ -95,6 +120,25 @@ function topicNames(ids: string[]): string {
       <label v-if="freshLayout && data.students.length" class="student-search">
         <span>查找学生</span><input v-model="search" type="search" :placeholder="data.visible_total > data.limit ? '在本页按姓名或学号查找' : '输入姓名或学号'" />
       </label>
+      <section v-if="topicCounts.length && matches.length && !loading" class="topic-chart" :class="{ grow: mode==='immersive' }" aria-label="期末考点自标学完人数">
+        <div class="chart-title">
+          <strong>期末考点 · 自标学完人数</strong>
+          <span aria-live="polite">{{ search.trim()?'本页匹配':'本页' }} {{ matches.length }} 人{{ selectedTopic ? ' · 已筛选 '+rows.length+' 人' : '' }}</span>
+          <button v-if="selectedTopic" type="button" @click="selectedTopic=''">清除筛选</button>
+          <span v-else>点选考点查看学生</span>
+        </div>
+        <div class="topic-series" :key="cohort + ':' + data.offset">
+          <button v-for="(topic,i) in showAllTopics ? topicCounts : topicCounts.slice(0,8)" :key="topic.id" type="button"
+            :aria-pressed="selectedTopic===topic.id" :disabled="!topic.count"
+            @click="selectedTopic=selectedTopic===topic.id?'':topic.id">
+            <span>{{ topic.title }}</span><strong>{{ topic.count }} 人</strong>
+            <i aria-hidden="true"><b :style="{width: (100*topic.count/matches.length)+'%', animationDelay: Math.min(i,7)*38+'ms'}"></b></i>
+          </button>
+        </div>
+        <button v-if="topicCounts.length>8" type="button" class="more-topics" :aria-expanded="showAllTopics" @click="toggleTopics">
+          {{ showAllTopics ? '收起考点' : '查看全部 '+topicCounts.length+' 个考点' }}
+        </button>
+      </section>
       <p v-if="freshLayout && search.trim() && !rows.length" role="status">本页没有匹配的学生。</p>
       <div v-if="data.students.length" class="student-list">
         <div v-if="freshLayout && rows.length" class="student-summary student-fields" aria-hidden="true">
@@ -154,6 +198,45 @@ function topicNames(ids: string[]): string {
 </template>
 
 <style scoped>
+.topic-chart { --bar:#4361dd; border-radius:15px; padding:15px; background:#f7f8fc; }
+.chart-title { display:flex; flex-wrap:wrap; align-items:center; min-height:32px; gap:6px 14px; margin-bottom:9px; }
+.chart-title strong { font-size:15px; color:#24243b; }
+.chart-title span { font-size:13px; color:#5b5d71; }
+.chart-title :last-child { margin-left:auto; }
+.final-progress .chart-title button { background:none; border:0; padding:0 4px; color:#324dc0; min-height:32px; font-size:14px; box-shadow:none; }
+.topic-series { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.final-progress .more-topics { display:block; margin:6px auto 0; color:#304cc9; font-size:14px; min-height:40px; background:none; border:none; box-shadow:none; }
+.final-progress .topic-series button {
+  display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center; text-align:left;
+  background:white; color:#25263e; padding:12px; min-height:58px; font-size:14px; line-height:1.45;
+  border:1px solid #e1e3ee; border-radius:11px; box-shadow:none; cursor:pointer; min-width:0;
+}
+.topic-series button span { overflow-wrap:anywhere; white-space:normal; font-weight:500; }
+.topic-series button strong { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.topic-series button i { grid-column:1/-1; height:7px; background:#ebeef6; border-radius:8px; overflow:hidden; }
+.topic-series button b { display:block; height:100%; border-radius:inherit; background:var(--bar); transform-origin:left; }
+.final-progress .topic-series button[aria-pressed=true] { --bar:#3354d7; background:#eaf0ff; border-color:#3354d7; }
+.topic-series button:focus-visible { outline:3px solid #4865ea; outline-offset:1px; }
+.final-progress .topic-series button:disabled { cursor:default; color:#666a7e; opacity:1; }
+.final-progress .topic-series button:enabled:hover { border-color:#6177d8; }
+@media(prefers-reduced-motion:no-preference) {
+  .grow .topic-series b { animation:fill-track .48s cubic-bezier(.2,.85,.35,1) backwards; transition:width .28s; }
+  .grow .topic-series button { transition:box-shadow .17s,transform .17s; }
+  .grow .topic-series button:enabled:hover { transform:translateY(-2px); box-shadow:0 4px 0 #d9f479; }
+  @keyframes fill-track { from {transform:scaleX(0)} }
+}
+@media(max-width:960px){.topic-series{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){
+  .final-progress .topic-chart{margin-block:14px;padding:10px}
+  .chart-title strong{width:100%}.chart-title{gap:4px;min-height:60px}
+  .final-progress .topic-series button{padding:9px;gap:6px;font-size:13px}
+  .topic-series{max-height:270px;overflow-y:auto;gap:6px;padding:3px}
+}
+@media(max-width:375px){
+  .final-progress .topic-series button { grid-template-columns:1fr; align-content:center; padding:8px 10px; gap:3px; }
+  .topic-series button strong { color:#405074; font-size:12px; }
+  .topic-series button i { height:5px; }
+}
 .final-progress { margin: 1.25rem 0; padding: 1.25rem; border: 1px solid #dbe4ef; border-radius: 1rem; background: #fff; }
 .final-progress-heading, .pagination { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .final-progress-heading h3, .student-card h4 { margin: 0 0 .35rem; }

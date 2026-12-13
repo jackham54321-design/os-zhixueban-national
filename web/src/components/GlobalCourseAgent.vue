@@ -17,6 +17,8 @@ import type { AgentPage, AgentPageContribution } from "../courseAgentContext";
 import { readAgentDraft, writeAgentDraft, type AgentDraft } from "../courseAgentDraft";
 import QaAnswerText from "./QaAnswerText.vue";
 import CourseCharacter from "./CourseCharacter.vue";
+import AssistantChip from "./AssistantChip.vue";
+import { studioEnabled, useMotionMode } from "../motionStudio";
 import StudyToolsPanel from "./StudyToolsPanel.vue";
 import StudyToolTrace from "./StudyToolTrace.vue";
 import { studyToolNames, type StudyProblem } from "../studyTools";
@@ -34,6 +36,12 @@ const receipt = ref<AgentDraft["receipt"]>();
 const turns = ref<AgentTurn[]>([]), conversationList = ref<AgentConversation[]>([]), memories = ref<AgentMemory[]>([]);
 const nextConversations = ref<number | null>(null), nextMemories = ref<number | null>(null), nextTurns = ref<number | null>(null);
 const view = ref<"chat" | "tools" | "history" | "memory" | "readback">("chat"), memoryEditId = ref<string | null>(null), memoryEditText = ref("");
+const motionMode = useMotionMode();
+const sendingId = ref("");
+const answering = computed(() => busy.value && !!sendingId.value && pending.value?.id===sendingId.value
+  && view.value === "chat" && !props.suspended && policy.value?.consented===true);
+const latestReply = ref("");
+watch([view,open,motionMode,loading],()=>{latestReply.value="";});
 const toolProblem = ref<StudyProblem>();
 const toolPanelGeneration = ref(0);
 let lastToolRevision = "";
@@ -387,8 +395,21 @@ watch([open, modal, available], async () => {
 });
 watch([turns, view, open, modal, loading], async () => {
   await nextTick();
-  if (threadBody.value) threadBody.value.scrollTop = showEarlierTurns || !turns.value.length ? 0 : threadBody.value.scrollHeight;
+  const thread=threadBody.value;
+  if (thread) {
+    const reply=latestReply.value && turns.value.at(-1)?.id===latestReply.value
+      ? thread.querySelector<HTMLElement>(".reply-arrived") : null;
+    if (reply && !showEarlierTurns) {
+      // Keep the beginning of a long reply in view, without moving the lesson.
+      thread.scrollTop += reply.getBoundingClientRect().top - thread.getBoundingClientRect().top - 12;
+    } else thread.scrollTop = showEarlierTurns || !turns.value.length ? 0 : thread.scrollHeight;
+  }
   showEarlierTurns = false;
+});
+watch(answering, async active=>{
+  if(!studioEnabled || !active) return;
+  await nextTick();
+  if(answering.value && threadBody.value) threadBody.value.scrollTop=threadBody.value.scrollHeight;
 });
 async function openPanel(): Promise<void> {
   open.value = true; clearVisibleHistory(); view.value = "chat";
@@ -467,6 +488,7 @@ async function send(retry = false, prepareProblem = false): Promise<void> {
   }
   const current = generation; busy.value = true; error.value = ""; view.value = "chat";
   pending.value = { id: requestId, payload }; receipt.value = { id: requestId, page: payload.page }; saveDraft();
+  sendingId.value = requestId;
   const controllerForAsk = new AbortController(); controller = controllerForAsk;
   try {
     const result = await agentAsk(props.accessToken, payload, requestId, controllerForAsk.signal);
@@ -474,6 +496,7 @@ async function send(retry = false, prepareProblem = false): Promise<void> {
     conversationId.value = result.conversation_id;
     const turn = { id: result.turn_id, question: payload.message, status: "completed", response: result };
     turns.value = [...turns.value.filter(t => t.id !== turn.id), turn];
+    if (studioEnabled && motionMode.value==="immersive" && open.value) latestReply.value = turn.id;
     if (draft.value.trim() === payload.message) draft.value = "";
     toolProblem.value = undefined;
     pending.value = undefined; receipt.value = undefined; pageChanged.value = false; saveDraft();
@@ -482,7 +505,10 @@ async function send(retry = false, prepareProblem = false): Promise<void> {
     error.value = message(failure);
     if (failure instanceof ApiError && ["global_qa_memory_changed", "content_generation_changed", "content_version_changed", "client_request_id_conflict", "global_qa_retry_limit"].includes(failure.code)) pending.value = undefined;
     saveDraft();
-  } finally { if (current === generation) busy.value = false; }
+  } finally {
+    if(controller===controllerForAsk) sendingId.value="";
+    if (current === generation) busy.value = false;
+  }
 }
 async function restoreConversation(id: string, earlier = false): Promise<void> {
   if (!page.value || assessmentRequestPending.value) return;
@@ -606,7 +632,8 @@ onBeforeUnmount(() => {
       <button v-if="available && (!open || inHeader)" ref="trigger" class="agent-trigger" :class="{ 'agent-in-nav': inHeader }"
         type="button" :disabled="suspended" :aria-expanded="open" @click="open ? closePanel() : openPanel()">
         <template v-if="inHeader">
-          <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65">
+          <AssistantChip v-if="studioEnabled" small :working="answering" />
+          <svg v-else viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65">
             <path d="M17.5 9.4a7.4 7.4 0 0 1-9.8 7L2 18l1.3-5a7.5 7.5 0 1 1 14.2-3.6Z" stroke-linejoin="round" />
           </svg>{{ open ? "收起助教" : "问助教" }}
         </template>
@@ -614,7 +641,10 @@ onBeforeUnmount(() => {
       </button>
     </Teleport>
     <dialog v-if="open" ref="panel" class="agent-panel" :class="{ 'agent-expanded': modal, 'cpu-agent':cpuLesson || freshLayout }" aria-labelledby="agent-title" @cancel="cancelPanel" @keydown.esc="!modal && closePanel()">
-      <header class="agent-header"><div class="agent-identity"><CourseCharacter mini /><h2 id="agent-title">课程助教</h2></div><div><button v-if="!compact" type="button" @click="expanded = !expanded">{{ expanded ? '收起' : '展开' }}</button><button type="button" aria-label="关闭课程助教" @click="closePanel">关闭</button></div></header>
+      <header class="agent-header"><div class="agent-identity">
+        <AssistantChip v-if="studioEnabled" :working="answering" />
+        <CourseCharacter v-else mini />
+        <h2 id="agent-title">课程助教</h2></div><div><button v-if="!compact" type="button" @click="expanded = !expanded">{{ expanded ? '收起' : '展开' }}</button><button type="button" aria-label="关闭课程助教" @click="closePanel">关闭</button></div></header>
       <div class="agent-context"><strong>{{ pageLabel }}</strong><span>当前课程资料{{ policy?.consented ? ' · 默认结合相关学习摘要' : '' }}</span><span>{{ useMyAnswer ? '本次已启用作答参考' : '作答正文未共享' }}</span></div>
       <div v-if="courses.length > 1" class="agent-course"><label>课程 <select v-model="chosenCourse"><option v-for="course in courses" :key="course.id" :value="course.id">{{ course.title }}</option></select></label></div>
       <p v-if="suspended" class="agent-notice" role="status">请先恢复登录状态，提问草稿仍保留。</p>
@@ -627,12 +657,12 @@ onBeforeUnmount(() => {
         <section v-if="view === 'history'" class="agent-history"><p v-if="!conversationList.length">还没有保存的对话。</p><article v-for="item in conversationList" :key="item.id"><button type="button" :disabled="busy || suspended" @click="restoreConversation(item.id)">{{ item.title }}</button><button type="button" class="agent-subtle" :disabled="busy || suspended" @click="forgetConversation(item)">删除</button></article></section>
         <section v-else-if="view === 'memory'" class="agent-memory"><p>记忆帮助衔接疑问和调整讲法，不代表正式掌握度。</p><p v-if="!memories.length">目前没有可用记忆。助教会从你明确表达的偏好、目标和疑问中逐步整理。</p><article v-for="item in memories" :key="item.id"><span class="agent-tag">{{ memoryLabels[item.kind] ?? '讨论记录' }}{{ item.manual ? ' · 你已纠正' : '' }}</span><template v-if="memoryEditId === item.id"><label :for="`memory-${item.id}`">修改记忆</label><textarea :id="`memory-${item.id}`" v-model="memoryEditText" maxlength="240"/><button type="button" :disabled="busy || suspended || !memoryEditText.trim()" @click="changeMemory(item)">保存修改</button><button type="button" @click="memoryEditId = null">取消</button></template><template v-else><p>{{ item.text }}</p><button type="button" :disabled="busy || suspended" @click="memoryEditId = item.id; memoryEditText = item.text">纠正</button><button type="button" :disabled="busy || suspended" @click="changeMemory(item, true)">遗忘</button></template></article><details><summary>关闭助教</summary><p>停止使用个人答疑上下文。对话与记忆可单独删除，课程作答保持原样。</p><button type="button" :disabled="busy || suspended" @click="consent(false)">关闭课程助教</button></details></section>
         <section v-else-if="view !== 'tools'" ref="threadBody" class="agent-thread" aria-label="答疑对话" aria-live="polite">
-          <div v-if="!turns.length" class="agent-empty">
+          <div v-if="!turns.length && !(studioEnabled && answering)" class="agent-empty">
             <h3>{{ cpuLesson ? '哪一步还没想明白？' : '这里哪里还没想明白？' }}</h3>
             <p>可以问概念、追问当前步骤，也可以让我带你回到相关图解。</p>
             <button type="button" :disabled="!!draft || !!pending || !!receipt || busy || suspended || assessmentRequestPending" @click="suggest('请用一个具体例子解释当前知识点。')">先用例子讲一遍</button>
           </div>
-          <article v-for="turn in turns" :key="turn.id" class="agent-turn">
+          <article v-for="turn in turns" :key="turn.id" class="agent-turn" :class="{ 'reply-arrived': latestReply && turn.id===latestReply }">
             <p class="agent-question">{{ turn.question }}</p>
             <template v-if="turn.response">
               <StudyToolTrace v-if="turn.response.tool_result" :result="turn.response.tool_result" />
@@ -663,7 +693,8 @@ onBeforeUnmount(() => {
             </template>
             <p v-else class="agent-muted">{{ turn.status === 'assessment_restricted' ? assessmentHistoryHidden : turn.status === 'processing' ? '这次提问仍在处理。' : '这次回答未完成，提问已保留。' }}</p>
           </article>
-          <p v-if="busy" class="agent-status" role="status">正在参考课程资料并整理回答…</p>
+          <p v-if="studioEnabled && answering" class="agent-question">{{ pending?.payload.message }}</p>
+          <p v-if="busy" class="agent-status" :class="{ 'reply-wait': studioEnabled && answering && motionMode==='immersive' }" role="status">{{ answering || !studioEnabled ? '正在参考课程资料并整理回答…' : '正在处理…' }}</p>
         </section>
         <form v-if="view === 'chat'" class="agent-composer" @submit.prevent="send()">
           <p v-if="toolProblem" class="agent-tool-attached">已附{{ studyToolNames[toolProblem.kind] }}的本次条件 <button type="button" :disabled="busy" @click="toolProblem = undefined">移除</button></p>
@@ -713,6 +744,9 @@ onBeforeUnmount(() => {
 @media(max-width: 520px) {
   .agent-trigger.agent-in-nav { padding: 4px 6px; gap: 3px; font-size: 13px; }
 }
+@media(max-width:354px){
+  .agent-in-nav .assistant-chip.small{display:none}
+}
 .agent-panel { position: fixed; z-index: 70; inset: 14px 14px 14px auto; width: 420px; max-width: calc(100vw - 28px); height: calc(100dvh - 28px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--ink); border-radius: 20px; box-shadow: 5px 6px 0 var(--ink); color: var(--ink); padding: 0; margin: 0; font: 15px/1.75 var(--ui-font); overflow: clip; }
 .agent-panel.agent-expanded { inset: 3dvh auto auto 50%; transform: translateX(-50%); width: min(900px,96vw); height: 94dvh; max-height: 94dvh; margin: 0; }
 .agent-panel::backdrop { background: #22233370; }
@@ -755,6 +789,13 @@ onBeforeUnmount(() => {
 .cpu-agent button.cpu-example-action > span { float: right; }
 .agent-question { margin: 6px 0 20px 24px; padding: 13px 16px; border: 1px solid var(--ink); border-radius: 14px 14px 3px 14px; background: var(--accent); color: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-turn + .agent-turn { margin-top: 30px; }
+@media(prefers-reduced-motion:no-preference){
+  .reply-arrived .agent-paragraph:first-of-type {animation:reply-in .34s ease-out}
+  .agent-thread .reply-wait { position:relative; overflow:hidden; background:#f1efff; }
+  .reply-wait::after { content:""; position:absolute; left:0; bottom:0; width:42%; height:3px; background:linear-gradient(90deg,transparent,#8265f7,#2f56d8,transparent);animation:waiting 1.35s ease-in-out infinite }
+  @keyframes waiting { from{transform:translateX(-105%)} to{transform:translateX(245%)} }
+  @keyframes reply-in {from{opacity:.55;transform:translateY(7px)}}
+}
 .agent-tag { font-size: 12px; color: var(--ink); background: var(--lavender); padding: 4px 8px; border: 1px solid var(--ink); border-radius: 6px; }
 .agent-paragraph + .agent-paragraph { margin-top: 14px; }
 .agent-citation-refs { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -166,6 +166,8 @@ defineEmits<{ toggleMotion: [] }>();
 }
 @media (max-width: 354px) {
   .cpu-header .fusion-brand-name { display: none; }
+  .studio-header:has(#course-agent-nav:not(:empty)):not(:has(.home-tab)) .masthead-nav > a { white-space:nowrap; font-size:12px; }
+  .studio-header:has(#course-agent-nav:not(:empty)):not(:has(.home-tab)) .masthead-nav { gap:5px; }
   .fusion-masthead:has(#course-agent-nav:not(:empty)) .masthead-nav { gap: 5px; }
   .cpu-header:has(#course-agent-nav:not(:empty)) .motion-value { width: auto; background: transparent; color: var(--accent); padding: 0; }
   .cpu-header:has(#course-agent-nav:not(:empty)) .motion-value::before { display: none; }

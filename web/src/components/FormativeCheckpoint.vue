@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { studioEnabled, useMotionMode } from "../motionStudio";
 import type { ReaderCheckpointResponse } from "../readerCheckpointSession";
 import type { CheckpointResult, NumericCheckpointField } from "../api";
 
@@ -32,6 +33,9 @@ const emit = defineEmits<{
 const selected = ref("");
 const reflection = ref("");
 const submitted = ref(false);
+const mode = useMotionMode();
+const justSubmitted = ref(false);
+watch([()=>props.id,()=>props.prompt,mode],()=>{ justSubmitted.value=false; });
 const hintsUsed = ref(0);
 const explanationViewed = ref(false);
 const numericValues = ref<Record<string, string>>({});
@@ -56,6 +60,16 @@ function fieldIncorrect(field: NumericCheckpointField): boolean {
     && props.result.incorrect_fields?.includes(field.id) === true;
 }
 const verifiedKey = computed(() => props.answerKey ?? (props.options.some(option => option.key === props.answer) ? props.answer : null));
+// Mirror only the verdict already displayed by this checkpoint. A draft,
+// reflection, pending numeric result or failed save is never a new success.
+const verdict = computed(() => {
+  if (!studioEnabled || !submitted.value || props.saving || props.saveError) return null;
+  if (numeric.value) return props.result?.correct ?? null;
+  if (!verifiedKey.value || !props.options.some(option=>option.key===verifiedKey.value)) return null;
+  const correct = selected.value === verifiedKey.value;
+  if (props.result && (props.result.selected !== selected.value || props.result.correct !== correct)) return null;
+  return correct;
+});
 const otherAnalysis = computed(() => Object.entries(props.analysis ?? {}).filter(([key]) => key !== selected.value));
 const referenceAnswer = computed(() => {
   const option = props.options.find(item => item.key === props.answer);
@@ -75,6 +89,7 @@ function notify(): void {
   emit("change", snapshot());
 }
 function reset(): void {
+  justSubmitted.value = false;
   selected.value = "";
   if (!numeric.value) reflection.value = "";
   submitted.value = false;
@@ -103,6 +118,7 @@ watch(() => [props.id, props.prompt, props.answer, JSON.stringify(props.options)
 }, { immediate: true });
 function submit(): void {
   if (!submitted.value && !props.saving && canSubmit.value) {
+    justSubmitted.value = mode.value === "immersive";
     submitted.value = true;
     // Snapshot assistance before revealing this submission's explanation.
     emit("submit", snapshot());
@@ -118,7 +134,7 @@ function showSolution(event: Event): void {
 </script>
 
 <template>
-  <form class="formative-checkpoint" :class="{'numeric-checkpoint': numeric}" data-testid="teaching-checkpoint" @submit.prevent="submit">
+  <form class="formative-checkpoint" :class="{'numeric-checkpoint': numeric, 'live-feedback': studioEnabled && mode==='immersive'}" data-testid="teaching-checkpoint" @submit.prevent="submit">
     <fieldset :disabled="submitted">
       <legend>{{ displayPrompt }}</legend>
       <div v-if="numeric && givens" class="checkpoint-givens">
@@ -160,7 +176,18 @@ function showSolution(event: Event): void {
       <button v-else type="button" :disabled="saving" @click="reset">{{ numeric ? text('revise', '重新思考') : '重新思考' }}</button>
       <small v-if="showBoundaryNote !== false">随堂自测，不计入阶段成绩</small>
     </div>
-    <section v-if="submitted" :id="answerId" class="checkpoint-feedback" aria-live="polite">
+    <section v-if="submitted" :id="answerId" class="checkpoint-feedback" aria-live="polite"
+      :class="{'answer-ok':verdict===true,'answer-review':verdict===false,'new-verdict':studioEnabled && justSubmitted}">
+      <svg v-if="verdict!==null" class="verdict-mark" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <g v-if="verdict" stroke-width="2.2" class="rays">
+          <path stroke="#176ca0" d="M2 3l3 4m22 18 3 4M4 26l-3 2"/>
+          <path stroke="#7955d6" d="M23 3l1-4M9 29l-1 4"/>
+          <path stroke="#ce6709" d="M29 8l4-2M2 16h-4"/>
+        </g>
+        <circle cx="16" cy="16" r="12" :fill="verdict?'#dafa75':'#ffdebb'" stroke="#292e42" stroke-width="1.6"/>
+        <path v-if="verdict" class="check" d="m10.5 16.5 3.6 3.6 7.5-8" stroke="#243327" stroke-width="2.5"/>
+        <path v-else d="M10 11v5h5m-5 0a6 6 0 1 1 3 5.2" stroke="#45321d" stroke-width="2"/>
+      </svg>
       <template v-if="numeric">
         <p v-if="result" class="checkpoint-result" role="status">{{ result.correct ? text('saved_correct', '这次全部答对了，已记录作答。') : text('saved_wrong', '这次还有答错的地方，已记录作答。') }}{{ result.independent ? ' · 未用页面提示答对' : '' }}</p>
         <p v-else-if="!saveError" role="status">{{ text('checking', '正在核对答案……') }}</p>
@@ -188,6 +215,24 @@ function showSolution(event: Event): void {
 </template>
 
 <style scoped>
+.formative-checkpoint .checkpoint-feedback:is(.answer-ok,.answer-review){display:flow-root;border-radius:12px;padding:16px 18px;color:#24273a}
+.formative-checkpoint .checkpoint-feedback.answer-ok{background:#eff9df;border-color:#51813d}
+.formative-checkpoint .checkpoint-feedback.answer-review{background:#fff3e6;border-color:#cb743f}
+.verdict-mark{float:left;margin:3px 10px 4px 0;overflow:visible}
+.rays{opacity:0;transform-origin:center}
+.checkpoint-feedback:is(.answer-ok,.answer-review) .checkpoint-result{font-weight:640;line-height:1.7}
+@media(prefers-reduced-motion:no-preference){
+  .live-feedback .checkpoint-option{transition:border-color .16s,background-color .16s,box-shadow .16s}
+  .live-feedback fieldset:not(:disabled) .checkpoint-option.is-selected{box-shadow:inset 4px 0 #4561e5}
+  .live-feedback .new-verdict .check{stroke-dasharray:20;animation:check-in .36s ease-out}
+  .live-feedback .new-verdict .rays{animation:burst .72s ease-out both}
+  .live-feedback .new-verdict .verdict-mark{animation:land .36s cubic-bezier(.2,.8,.42,1.4)}
+  .live-feedback:has(.new-verdict) .numeric-field-feedback{animation:explain .23s ease-out}
+  @keyframes check-in{from{stroke-dashoffset:20}}
+  @keyframes burst{0%{opacity:0;transform:scale(.56)}40%{opacity:1}100%{opacity:0;transform:scale(1.55)}}
+  @keyframes land{from{transform:scale(.65) rotate(-14deg)}}
+  @keyframes explain{from{opacity:.65;transform:translateY(3px)}}
+}
 .formative-checkpoint { line-height: 1.75; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 legend { width: 100%; margin-bottom: 1rem; font-weight: 650; }
