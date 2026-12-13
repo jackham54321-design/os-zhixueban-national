@@ -41,7 +41,7 @@ watch(requested,reveal);
       <span>{{open?"收起":"展开"}}</span>
       <svg width="15" height="10" viewBox="0 0 15 10" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 2 6.5 6L14 2"/></svg>
     </button>
-    <div v-if="open" class="terrain" :class="{ immersive: mode==='immersive' }">
+    <div v-if="open" class="terrain">
       <ChapterTerrain :selected="selected" :passed="passed" :motion="mode!=='focus'" @select="picked=$event" />
       <div :key="selected" class="dest" aria-live="polite">
         <small>第 {{selected}} 章 · {{chapter.knowledge_point_count}} 个知识点</small>
@@ -70,7 +70,7 @@ watch(requested,reveal);
 .dest b{font-size:13px;color:#344dd1;background:#e1e6ff;line-height:26px;min-width:26px;text-align:center;border-radius:8px}
 .dest a span:last-child{margin-left:auto;color:#304ed4;white-space:nowrap}
 .dest a:hover{color:#304ed4}.dest .done{font-size:12px}
-@media(prefers-reduced-motion:no-preference){.animate .terrain,.immersive .dest{animation:rise .28s ease-out}}
+@media(prefers-reduced-motion:no-preference){.animate .terrain,.animate .dest{animation:rise .28s ease-out}}
 @keyframes rise{from{transform:translateY(6px);opacity:.45}}
 @media(max-width:850px){.terrain{grid-template-columns:minmax(0,1fr);padding:0 10px 12px;gap:8px}.dest{padding:17px}.atlas .dest h3{font-size:20px}.atlas .map-title{padding:14px 16px;gap:8px;font-size:17px}}
 </style>

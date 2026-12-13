@@ -210,6 +210,9 @@ function nodeStyle(chapter: (typeof chapters)[number]) {
             <path :d="rail" stroke="#777E6C" opacity=".16" stroke-width="6.8" transform="translate(0 2)"/>
             <path :d="rail" :stroke="passed.includes(i + 1) && passed.includes(i + 2) ? '#66826F' : '#8B9082'" stroke-width="4.4"/>
             <path :d="rail" :stroke="passed.includes(i + 1) && passed.includes(i + 2) ? '#AEEDBA' : '#F7F6E8'" stroke-width="2.25"/>
+            <path v-if="motion && (selected===i+1 || selected===i+2)" :key="selected"
+              :d="rail" class="rail-pulse" :class="{reverse:selected===i+1}"
+              stroke="#3855ff" stroke-width="3.6" pathLength="100" stroke-dasharray="12 100"/>
           </g>
         </g>
       </svg>
@@ -238,7 +241,7 @@ function nodeStyle(chapter: (typeof chapters)[number]) {
 .selection-ring, .selection-glow { opacity: 0; }
 .terrain-key.is-selected .selection-ring, .terrain-key:focus-visible .selection-ring { opacity: 1; }
 .terrain-key.is-selected .selection-glow { opacity: .68; }
-.terrain-key.is-selected .keycap { transform: translateY(-6px); }
+.can-move .terrain-key.is-selected .keycap { transform: translateY(-6px); }
 .terrain-key:focus { outline: none; }
 .terrain-key:focus-visible .terrain-label { outline: 2px solid #3855ff; outline-offset: 3px; }
 .terrain-label { position: absolute; left: 50%; top: 99%; transform: translateX(-50%); display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid transparent; padding: 2px 5px 3px; border-radius: 6px; color: #33392e; background: rgb(250 249 244 / 91%); font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; font-size: clamp(11px, 1.85cqw, 14px); line-height: 1.1; font-weight: 650; letter-spacing: 0; white-space: nowrap; }
@@ -247,11 +250,18 @@ function nodeStyle(chapter: (typeof chapters)[number]) {
 .terrain-key.is-selected .chapter-number { color: #e5edff; }
 .passed-check { flex: none; width: 12px; height: 12px; }
 @media (hover: hover) and (pointer: fine) {
-  .terrain-key:hover .keycap { transform: translateY(-4px); }
-  .terrain-key.is-selected:hover .keycap { transform: translateY(-7px); }
+  .can-move .terrain-key:hover .keycap { transform: translateY(-4px); }
+  .can-move .terrain-key.is-selected:hover .keycap { transform: translateY(-7px); }
   .terrain-key:hover .terrain-label { border-color: #9da58e; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .rail-pulse { animation: trace-to-chapter 1.1s ease-in-out 2 both; }
+  .rail-pulse.reverse { animation-direction: reverse; }
+  @keyframes trace-to-chapter {
+    0% { stroke-dashoffset: 12; opacity: 0; }
+    25%,75% { opacity: 1; }
+    100% { stroke-dashoffset: -100; opacity: 0; }
+  }
   .can-move .keycap { transition: transform .24s cubic-bezier(.2,.8,.32,1); }
   .can-move .selection-ring, .can-move .selection-glow { transition: opacity .2s; }
 }

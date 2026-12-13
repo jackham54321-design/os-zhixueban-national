@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { RouterLink, useRoute } from "vue-router";
 import { useFreshLayout } from "../uiPreferences";
-import { studioEnabled, useMotionMode, type MotionMode } from "../motionStudio";
-const mode = useMotionMode();
+import { studioEnabled } from "../motionStudio";
 const studyRoute = useFreshLayout() ? useRoute() : undefined;
 withDefaults(defineProps<{ hasSession: boolean; motionEnabled?: boolean; motionReduced?: boolean; cpuSample?: boolean; workspaceLabel?: string }>(), { motionEnabled: true, workspaceLabel: "我的学习" });
-defineEmits<{ toggleMotion: []; selectMode: [mode: MotionMode] }>();
+defineEmits<{ toggleMotion: [] }>();
 </script>
 
 <template>
@@ -29,12 +28,20 @@ defineEmits<{ toggleMotion: []; selectMode: [mode: MotionMode] }>();
         <RouterLink to="/learn">{{ hasSession ? workspaceLabel : '进入课程' }}</RouterLink>
       </template>
       <div id="course-agent-nav"></div>
-      <label v-if="studioEnabled" class="mode-pick" :title="motionReduced ? '已遵循系统的减少动态效果设置' : '选择动效强度'">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m13 2 2.7 7.3L23 12l-7.3 2.7L13 22l-2.7-7.3L3 12l7.3-2.7Z"/></svg>
-        <select aria-label="页面动效" :disabled="motionReduced" :value="mode" @change="$emit('selectMode', ($event.target as HTMLSelectElement).value as MotionMode)">
-          <option value="fresh">清新</option><option value="immersive">沉浸</option><option value="focus">专注</option>
+      <div v-if="studioEnabled" class="mode-pick" :class="{ vivid: motionEnabled }"
+        :title="motionReduced ? '已遵循系统的减少动态效果设置' : '切换页面动效'">
+        <div class="mode-pair" role="group" aria-label="页面动效">
+          <button type="button" :aria-pressed="motionEnabled" :disabled="motionReduced" @click="!motionEnabled && $emit('toggleMotion')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3Z" fill="currentColor"/><path d="M19 2v6m-3-3h6"/></svg>沉浸
+          </button>
+          <button type="button" :aria-pressed="!motionEnabled" :disabled="motionReduced" @click="motionEnabled && $emit('toggleMotion')">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A9 9 0 0 1 9.5 3.5a9 9 0 1 0 11 11Z"/></svg>专注
+          </button>
+        </div>
+        <select aria-label="页面动效" :disabled="motionReduced" :value="motionEnabled ? 'immersive' : 'focus'" @change="$emit('toggleMotion')">
+          <option value="immersive">沉浸</option><option value="focus">专注</option>
         </select>
-      </label>
+      </div>
       <button v-else type="button" class="motion-control" :aria-pressed="motionEnabled" :disabled="motionReduced"
         :title="motionReduced ? '已遵循系统的减少动态效果设置' : '切换页面动效'" @click="$emit('toggleMotion')">
         动效<span class="motion-value">{{ motionEnabled ? '开' : '关' }}</span>
@@ -44,10 +51,27 @@ defineEmits<{ toggleMotion: []; selectMode: [mode: MotionMode] }>();
 </template>
 
 <style scoped>
-.cpu-header .mode-pick { display:inline-flex; position:relative; color:#334ed3; align-items:center; width:auto; margin:0; }
-.mode-pick svg { position:absolute;left:9px;pointer-events:none }
-.cpu-header .mode-pick select { font-weight:600; font-size:13px; font-family:inherit; cursor:pointer; color:inherit; min-width:0; width:79px; min-height:38px; padding:0 2px 0 28px; border:1px solid #dedfe9; border-radius:12px; background:#fff; }
-@media(max-width:550px){.mode-pick svg{display:none}.cpu-header .mode-pick select{width:57px;padding-left:7px}}
+.mode-pick { flex:none; display:inline-flex; align-items:center; color:#252839; }
+.mode-pair { display:flex; gap:3px; padding:3px; border:1px solid #dedfd9; border-radius:15px; background:#f1f0ea; }
+.studio-header .mode-pair button {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px; min-width:70px; min-height:35px;
+  padding:5px 10px; background:none; color:#606170; font-family:inherit; line-height:1.3;
+  font-weight:600; font-size:13px; box-shadow:none; border:none; border-radius:11px; cursor:pointer; transform:none;
+}
+.mode-pair svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-width:1.8; }
+.studio-header .mode-pair button[aria-pressed=true] { background:#fff; color:#26273a; box-shadow:0 1px 4px #23243718; }
+.studio-header .vivid button[aria-pressed=true],.studio-header .vivid select { background:#dbf76b; color:#1f293b; }
+.studio-header .mode-pair button:disabled { cursor:default; opacity:.78; }
+.studio-header .mode-pick select { display:none; padding:0 2px 0 7px; font:inherit; font-weight:600; font-size:13px; min-width:0; width:59px; min-height:40px; border:1px solid #dedfd9; border-radius:12px; cursor:pointer; }
+.studio-header .mode-pick :focus-visible { outline:3px solid #3b54cc; outline-offset:2px; }
+@media(max-width:940px) {
+  .mode-pair { display:none; }
+  .studio-header .mode-pick select { display:block; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .vivid .mode-pair button[aria-pressed=true] svg { animation:light-up .5s ease-out; }
+}
+@keyframes light-up { from {transform:rotate(-42deg) scale(.55)} 60% {transform:rotate(9deg) scale(1.18)} }
 #course-agent-nav:empty { display: none; }
 .fusion-masthead.cpu-header {
   width: min(calc(100% - 80px), 1200px);

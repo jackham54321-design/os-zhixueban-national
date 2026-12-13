@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import { useMotionMode } from "../motionStudio";
 import type { createMiniComputer } from "../visuals/miniComputer";
 
 const mode = useMotionMode();
+const traceId = useId();
 const parts = [
   { key:"disk", title:"磁盘", color:"#ffac85", copy:"照片文件保存在磁盘里。如果内存里还没有这张照片，系统就安排读取它的数据。" },
   { key:"ram", title:"内存", color:"#65e6bb", copy:"读出的文件数据先放进内存。程序可以取用这些数据，不必每次都去读磁盘。" },
@@ -136,7 +137,18 @@ onBeforeUnmount(()=>{
       <h1 id="public-title">打开一张照片，<br>电脑在<em>忙什么</em>？</h1>
     </div>
     <div class="bench">
-      <div class="model">
+      <div class="model" :class="{ transmitting:playing }">
+        <svg v-if="mode==='immersive' && ready && focus==='all'" class="traces" viewBox="0 0 600 400" aria-hidden="true" fill="none">
+          <g stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2">
+            <path :id="traceId+'inlet'" d="M14 176h43l42-42h88l32-32h61" stroke="#a59be9"/>
+            <path :id="traceId+'outlet'" d="M330 276h82l24-24h47l34-34h58" stroke="#48bfa6"/>
+            <g class="charge" stroke-width="4">
+              <use :href="'#'+traceId+'inlet'" style="color:#5034d8"/><use :href="'#'+traceId+'outlet'" style="color:#008169"/>
+            </g>
+            <circle cx="14" cy="176" r="6" fill="#c0b1ff" stroke="#514999"/>
+            <circle cx="575" cy="218" r="6" fill="#84f4cf" stroke="#267766"/>
+          </g>
+        </svg>
         <canvas ref="canvas" aria-label="微缩计算机，拖动旋转，点选磁盘、内存或 CPU" tabindex="0"
           @pointerdown="pointerDown" @pointermove="move" @pointerup="end" @pointercancel="end" @lostpointercapture="end"
           @keydown.left.prevent="yaw-=.2; schedule()" @keydown.right.prevent="yaw+=.2; schedule()" @keydown.home.prevent="reset"
@@ -216,6 +228,13 @@ onBeforeUnmount(()=>{
 .actions a span {font-size:21px}
 .bench {grid-area:1/2/4/3;min-width:0;position:relative}
 .model{position:relative;width:100%;aspect-ratio:1.49}
+.story .model .traces{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.model .charge{stroke-dasharray:16 330;opacity:0}
+.story.still .model:before,.story.still em:after{display:none}
+.story.still .story-tag i{box-shadow:none;transform:none;background:#d1dbff}
+.story.still .run,.story.still .parts button{box-shadow:none}
+.story.still .parts button[aria-pressed=true]{background:white;border-color:#394fbe;color:#2e46b7}
+.story.still .parts button[aria-pressed=true] i{background:var(--part)}
 .model:before{content:"";position:absolute;inset:0;background:radial-gradient(#bcb9a8 1px,transparent 1.4px) center/17px 17px;mask-image:radial-gradient(ellipse,#000 15%,transparent 72%);pointer-events:none}
 .model canvas{width:100%;height:100%;position:absolute;inset:0;touch-action:pan-y pinch-zoom;cursor:grab}
 .model canvas:active{cursor:grabbing}
@@ -233,7 +252,14 @@ onBeforeUnmount(()=>{
  .story:not(.still) .photo{animation:develop .55s cubic-bezier(.18,.9,.3,1.22)}
  .story.immersive .model:before{animation:breathe 5s ease-in-out infinite alternate}
  .story.immersive .story-tag i{animation:tilt 3.2s ease-in-out infinite alternate}
+ .story.immersive .transmitting .charge{opacity:1;animation:send 1.4s linear infinite}
+ .story.immersive .parts button[aria-pressed=true] i{animation:tick .44s cubic-bezier(.2,.85,.42,1.35)}
+ .story.immersive .run:after{content:"";position:absolute;inset:0;pointer-events:none;transform:translateX(-115%);background:linear-gradient(112deg,transparent 30%,#ffffff42 50%,transparent 70%)}
+ .story.immersive .run:is(:hover,:focus-visible):after{animation:shine .66s ease-out}
 }
+@keyframes send{to{stroke-dashoffset:-346}}
+@keyframes tick{from{transform:rotate(-90deg) scale(.55)}65%{transform:rotate(16deg) scale(1.3)}}
+@keyframes shine{to{transform:translateX(115%)}}
 @keyframes develop {from{opacity:0;transform:translateY(6px) scale(.68) rotate(8deg)}}
 @keyframes breathe{from{opacity:.55}to{opacity:1;transform:scale(.97)}}
 @keyframes tilt{to{transform:translateY(-4px) rotate(12deg)}}

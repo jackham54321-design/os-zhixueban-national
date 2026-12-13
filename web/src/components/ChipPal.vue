@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 
-const props = defineProps<{ mode: 'focus' | 'fresh' | 'immersive' }>()
+import type { MotionMode } from '../motionStudio'
+const props = defineProps<{ mode: MotionMode }>()
 const uid = 'chip-pal-' + useId()
 const paint = (name: string) => 'url(#' + uid + '-' + name + ')'
 const reduceMotion = ref(false)
@@ -132,7 +133,7 @@ const bandPaint = ['bottom', 'substrate', 'lip', 'side', 'shell', 'bevel']
 </script>
 
 <template>
-  <button class="chip-pal" type="button" :class="{ animated, reacting, immersive: mode === 'immersive' }"
+  <button class="chip-pal" type="button" :class="{ animated, reacting }"
     aria-label="和 CPU 打个招呼" @pointermove="pointer" @pointerleave="follow(0, 0)" @click="greet">
     <svg viewBox="0 0 200 172" aria-hidden="true" focusable="false">
       <defs>
@@ -205,8 +206,8 @@ const bandPaint = ['bottom', 'substrate', 'lip', 'side', 'shell', 'bevel']
   .animated .traveller { animation: drift 6.6s ease-in-out infinite; }
   .animated .eye:not(.wink) { animation: blink 5.9s linear infinite; }
   .animated.reacting .hello { transform-origin: 50% 51%; animation: hop .52s cubic-bezier(.34,.08,.26,1); }
-  .animated.immersive .star { transform-origin: 167px 24px; animation: sparkle 4.6s ease-in-out infinite; }
-  .animated.immersive .orbit { transform-origin: 99px 88px; animation: orbit 8.4s ease-in-out infinite; }
+  .animated .star { transform-origin: 167px 24px; animation: sparkle 4.6s ease-in-out infinite; }
+  .animated .orbit { transform-origin: 99px 88px; animation: orbit 8.4s ease-in-out infinite; }
 }
 @keyframes drift { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.3px); } }
 @keyframes blink { 0%,71%,74.6%,100% { transform: scaleY(1); } 72.6% { transform: scaleY(.12); } }

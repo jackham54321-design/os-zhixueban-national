@@ -43,7 +43,7 @@ import SessionRecoveryPanel from "./components/SessionRecoveryPanel.vue";
 import GlobalCourseAgent from "./components/GlobalCourseAgent.vue";
 import { isCpuLesson } from "./scheduleLens";
 import { useFreshLayout } from "./uiPreferences";
-import { studioEnabled, studioModeKey, type MotionMode } from "./motionStudio";
+import { studioEnabled } from "./motionStudio";
 import { courseAgentContextKey, type AgentPageSlot } from "./courseAgentContext";
 
 interface SystemState {
@@ -82,24 +82,16 @@ let sessionGeneration = 0;
 const motion = ref(readUiPreference("anonymous", "motion") !== false);
 const motionQuery = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 const reducedMotion = ref(motionQuery?.matches ?? false);
-provide(motionEnabledKey, computed(() => motion.value && !reducedMotion.value));
+const motionActive = computed(() => motion.value && !reducedMotion.value);
+provide(motionEnabledKey, motionActive);
 const updateMotion = () => { reducedMotion.value = motionQuery?.matches ?? false; };
 motionQuery?.addEventListener("change", updateMotion);
 onBeforeUnmount(() => { homeGeneration++; sessionGeneration++; motionQuery?.removeEventListener("change", updateMotion); });
-const immersive = ref(studioEnabled && readUiPreference("anonymous", "immersive") === true);
-const motionMode = computed<MotionMode>(() => !motion.value || reducedMotion.value ? "focus" : immersive.value ? "immersive" : "fresh");
-provide(studioModeKey, motionMode);
+// Older "fresh" and "immersive" preferences both had motion on. The original
+// per-owner boolean is sufficient; a system override never changes that choice.
 watch(sessionUserId, owner => {
   motion.value = readUiPreference(owner, "motion") !== false;
-  immersive.value = studioEnabled && readUiPreference(owner, "immersive") === true;
 });
-function setMotionMode(mode: MotionMode) {
-  if (reducedMotion.value || !studioEnabled) return;
-  motion.value = mode !== "focus";
-  immersive.value = mode === "immersive";
-  writeUiPreference(sessionUserId.value, "motion", motion.value);
-  writeUiPreference(sessionUserId.value, "immersive", immersive.value);
-}
 function toggleMotion(): void {
   if (reducedMotion.value) return;
   motion.value = !motion.value;
@@ -590,11 +582,10 @@ watch(() => route?.fullPath, async (_path, previous) => {
 </script>
 
 <template>
-  <div ref="appRoot" class="system-fusion system-cplus" :class="{ 'agent-docked': agentDocked }" :data-motion="motion && !reducedMotion ? 'on' : 'off'">
+  <div ref="appRoot" class="system-fusion system-cplus" :class="{ 'agent-docked': agentDocked, 'motion-studio': studioEnabled }" :data-motion="motionActive ? 'on' : 'off'">
   <FusionMasthead :has-session="sessionValidated" :cpu-sample="cpuSample"
-    @select-mode="setMotionMode"
     :workspace-label="adminView || currentView === 'admin' ? '管理工作台' : currentView === 'teacher' ? '教师工作台' : '我的学习'"
-    :motion-enabled="motion && !reducedMotion" :motion-reduced="reducedMotion" @toggle-motion="toggleMotion" />
+    :motion-enabled="motionActive" :motion-reduced="reducedMotion" @toggle-motion="toggleMotion" />
   <p v-if="homeChecking" class="home-session-state" role="status">正在确认登录状态…</p>
   <div v-else-if="homeCheckError && route?.name === 'public-home'" class="home-session-state" role="status">暂时无法确认登录状态，可先浏览公开内容。<button type="button" @click="checkHomeSession">重试</button></div>
   <section v-if="sessionExpired" class="session-expired-notice" data-session-expired aria-labelledby="session-expired-title">
