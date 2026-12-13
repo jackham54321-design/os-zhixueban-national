@@ -1,0 +1,209 @@
+/* Shared phone interactions, scoped to the approved motion previews. */
+.motion-studio .reset-steps {
+  display:grid;grid-template-columns:1fr 1fr;list-style:none;padding:0;gap:6px;margin:0 0 6px;
+  color:#64667a;font-size:14px;font-weight:550;
+}
+.motion-studio .reset-steps li {padding:8px 1px;border-bottom:4px solid #e7e7eb}
+.motion-studio .reset-steps li[aria-current]{border-color:#bddd45;color:#2e429f}
+.motion-studio .exam-training-layout {scroll-margin-top:80px}
+.motion-studio .exam-training-paper h2:focus {outline:none}
+.motion-studio .exam-training-paper h2:focus-visible {outline:2px solid #4159c3;outline-offset:3px}
+.motion-studio .public-demo .demo-result :is(.address-diagram,.state-diagram) li {border:1px solid #d8dce5;border-radius:13px;line-height:1.7}
+.motion-studio .public-demo .demo-result .address-diagram li {background:#f4f6ff;color:#273555}
+.motion-studio .public-demo .demo-result .address-diagram li:nth-child(2){background:#f4efff}
+.motion-studio .public-demo .demo-result .address-diagram li:nth-child(3){background:#effadd}
+.motion-studio .public-demo .demo-result .address-diagram strong{color:#20263e}
+.motion-studio .public-demo .demo-result .address-diagram small{font-variant-numeric:tabular-nums;color:#3d4762}
+.motion-studio .public-demo:not(.cpu-practice) .demo-lab {border-radius:18px}
+.fresh-layout .motion-studio .access-page [data-historical-question] > summary {display:flex;gap:10px;align-items:baseline;list-style:none}
+.motion-studio [data-historical-question] > summary::-webkit-details-marker{display:none}
+.motion-studio [data-historical-question] > summary::after {
+  content:"";width:8px;height:8px;flex:none;border-right:2px solid #536392;border-bottom:2px solid #536392;
+  transform:rotate(45deg);align-self:center;margin:0 5px 4px auto;
+}
+.motion-studio [data-historical-question][open] > summary::after {transform:rotate(225deg)}
+.motion-studio .due-time {margin:0;color:#555b6e;line-height:1.6}
+.motion-studio [data-recheck-assignment] p:not(.route-kicker){margin:3px 0}
+.motion-studio [data-recheck-assignment] .route-index {background:#e1f799;color:#303d1b}
+@media(prefers-reduced-motion:no-preference){
+  .motion-studio[data-motion=on] .public-demo :is(.address-diagram li,.state-diagram .is-active),
+  .motion-studio[data-motion=on] :is(.school-answer,.exam-training-notice,.exam-training-submitted-answer[open]>:not(summary)) {
+    animation:study-reveal .33s ease-out backwards;
+  }
+  .motion-studio[data-motion=on] .address-diagram li:nth-child(2) {animation-delay:.14s}
+  .motion-studio[data-motion=on] .address-diagram li:nth-child(3) {animation-delay:.28s}
+  .motion-studio[data-motion=on] [data-historical-question] > summary::after{transition:transform .19s}
+}
+.motion-studio .history-snapshot {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:20px 0;
+  font-variant-numeric:tabular-nums;
+}
+.history-snapshot > div {
+  background:white; padding:17px 20px; display:flex; gap:10px; align-items:center;
+  border:1px solid var(--review-rule); border-radius:16px; color:#414456; font-size:15px;
+}
+.history-snapshot b {
+  display:grid;place-content:center; background:#ffe2ce; color:#302a39; border-radius:13px;
+  padding:0 9px; min-width:44px; min-height:44px; font-weight:750; font-size:23px; line-height:1;
+}
+.history-snapshot .finished b { background:#dfdbff; }
+.history-snapshot .passed b { background:#dcf690; }
+.motion-studio .study-history section[aria-labelledby=history-version-title] .learning-section-heading {
+  display:flex;flex-direction:row;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-bottom:8px;
+}
+.motion-studio .study-history section[aria-labelledby=history-version-title] .learning-section-heading > * {
+  margin:0; font-size:14px; line-height:1.6;letter-spacing:normal;
+}
+.motion-studio .study-history section[aria-labelledby=history-version-title] .route-kicker { color:var(--review-soft); }
+.motion-studio .study-history [data-history-current-version]{font-size:14px}
+.motion-studio .study-history [data-active-attempts] .learning-state { padding:14px 16px; margin:0; font-size:15px; border-radius:12px; background:#f2f1eb; }
+.motion-studio .study-history .learning-section-heading:has(>#active-attempts-title) .route-kicker,
+.motion-studio .study-history [data-completed-attempts]>.learning-section-heading {display:none}
+.motion-studio .study-history [data-completed-attempts] > summary {min-height:52px;align-content:center}
+.motion-studio .study-history [data-history-attempt] small {display:block;line-height:1.7}
+.fresh-layout .motion-studio .access-page [data-history-attempt] a.learning-link {display:inline-flex;align-items:center;margin-top:5px;min-height:44px}
+.fresh-layout .motion-studio .access-page [data-historical-question] summary h3 {
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline; gap:6px 10px;
+}
+.fresh-layout .motion-studio [data-historical-question] summary h3 .fold-count {grid-column:2;justify-self:start;margin:0}
+.motion-studio .due-time time {display:inline-block;font-variant-numeric:tabular-nums}
+.motion-studio .attempt-panel .question-meta span[tabindex] {scroll-margin-block-start:136px;border-radius:5px}
+.motion-studio .attempt-panel .question-meta span[tabindex]:focus {outline:2px solid #4962cf;outline-offset:3px}
+.motion-studio .stage-test-panel:focus:not(:focus-visible) {outline:none}
+.motion-studio .stage-test-panel .option-list label:has(input:checked) { border-color:#4058d5; box-shadow:inset 4px 0 #4058d5; }
+.motion-studio .exam-training-controls .selected-total {font-size:14px;color:#525667;align-self:center}
+.motion-studio .exam408-training .exam-training-controls>button:not(:disabled){
+  background:#344ed5;color:white;border-color:#344ed5;border-radius:12px;box-shadow:none;
+}
+@media(prefers-reduced-motion:no-preference) {
+  .motion-studio[data-motion=on] .history-snapshot b {animation:meter-arrive .38s cubic-bezier(.17,.81,.23,1.25) backwards}
+  .motion-studio[data-motion=on] .history-snapshot .finished b{animation-delay:65ms}
+  .motion-studio[data-motion=on] .history-snapshot .passed b{animation-delay:130ms}
+  .motion-studio[data-motion=on] :is([data-historical-question],[data-completed-attempts],.confidence-details,.exam-training-history,.exam-training-frequency)[open] > :not(summary),
+  .motion-studio[data-motion=on] :is(.submitted-answer,.exam-training-paper,.login-page .access-panel,.access-shell:has(#password-reset-title) .access-panel) {
+    animation:study-reveal .26s ease-out
+  }
+  .motion-studio[data-motion=on] .option-list label,
+  .motion-studio[data-motion=on] .exam-training-options label {transition:background-color .16s,box-shadow .18s,border-color .18s}
+  .motion-studio[data-motion=on] :is(.question-card,.access-form,.exam-training-controls,.exam-training-actions,.school-practice) button:enabled:active { transform:scale(.98) }
+  @keyframes meter-arrive {from{opacity:.4;transform:translateY(4px) scale(.88)}}
+  @keyframes study-reveal {from{opacity:.55;transform:translateY(5px)}}
+}
+@media(max-width:700px){
+  .fresh-layout .motion-studio .access-page.reset-page .access-shell{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start;padding-top:22px}
+  .fresh-layout .motion-studio .reset-page .access-brand {display:block;padding:0;min-height:0}
+  .fresh-layout .motion-studio .reset-page .access-brand .product-name{display:none}
+  .fresh-layout .motion-studio .reset-page .access-shell .access-panel {min-height:0;padding:22px 20px}
+  .fresh-layout .motion-studio .reset-page .access-brand .product-summary {margin:0;line-height:1.7}
+  .fresh-layout .motion-studio .login-page .access-panel{min-height:0}
+  .fresh-layout .motion-studio .access-page [data-recheck-assignment] .route-card-arrow{display:inline-flex;align-items:center;min-height:44px;padding-inline:0}
+  .fresh-layout .motion-studio .access-page [data-historical-question]>summary h3{margin:0;min-width:0;flex:1;font-size:16px;line-height:1.6}
+  .fresh-layout .motion-studio .access-page [data-historical-question]>summary h3 .route-index{margin:0;font-size:13px}
+  .fresh-layout .motion-studio .access-page [data-historical-question]>summary h3 .fold-count{white-space:normal}
+  .fresh-layout .motion-studio .public-demo :is(h1,h2) {text-wrap:balance}
+  .fresh-layout .motion-studio .public-demo .fusion-inline-nav a {display:inline-flex;align-items:center;min-height:44px}
+  .fresh-layout .motion-studio .public-demo :is(select,input:not([type=radio],[type=checkbox],[type=range])) {min-height:46px;font-size:16px}
+  .fresh-layout .motion-studio .public-demo:not(.cpu-practice) .demo-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .fresh-layout .motion-studio .public-demo:not(.cpu-practice) .demo-options label {min-height:48px;justify-content:center;gap:5px;padding:5px 1px;font-size:15px}
+  .fresh-layout .motion-studio .public-demo .demo-options input {margin:0}
+  .motion-studio .public-demo .demo-control {gap:6px}
+  .motion-studio .public-demo .demo-control select {border-radius:11px;width:100%;min-width:0}
+  .motion-studio .public-demo .demo-control:has(input[type=checkbox]){display:grid;grid-template-columns:20px 1fr;align-items:start;padding:10px 5px}
+  .motion-studio .public-demo .demo-control input[type=checkbox]{margin:5px 0 0;width:18px;height:18px}
+  .motion-studio .public-demo .demo-lab form>button{width:100%;margin-inline:0}
+  .motion-studio .public-demo .demo-result .state-diagram {grid-template-columns:minmax(0,1fr);gap:7px}
+  .motion-studio .public-demo .demo-result .state-diagram li {display:flex;justify-content:space-between;align-items:center;min-height:46px;padding:8px 13px}
+  .motion-studio .public-demo .demo-result .address-diagram {gap:9px}
+  .motion-studio .public-demo .demo-result .address-diagram li {padding:12px}
+  .fresh-layout .motion-studio .access-page :is([data-network-source-notice] a,.school-review-links a,.school-practice summary,.inheritance-review-card summary,.lesson-content-feedback summary) {min-height:44px;align-content:center}
+  .motion-studio [data-network-source-notice] a,.motion-studio .school-review-links a{display:inline-flex;align-items:center}
+  .motion-studio .exam-training-questions {scroll-padding-inline:6px;scroll-snap-type:x proximity}
+  .motion-studio .exam-training-questions button{scroll-snap-align:start}
+  .fresh-layout .motion-studio .exam-training-layout .exam-training-paper > header h2{font:700 22px/1.5 var(--ui-font)}
+  .fresh-layout .motion-studio .exam-training-layout .exam-training-paper {min-width:0}
+  .fresh-layout .motion-studio .exam-training-layout{grid-template-columns:minmax(0,1fr)}
+  .fresh-layout .motion-studio .exam-training-paper label.exam-training-skip {display:flex;align-items:center;min-height:46px;gap:7px}
+  .motion-studio .public-demo:not(.cpu-practice) .demo-lab :is(legend, input:not([type=radio],[type=checkbox])) {width:100%}
+  .fresh-layout .motion-studio :is(.public-demo .fold-summary, .lens > a, .access-page .editorial-reader .learning-section>a, .bench .bench-tools button, .pulse .metrics button) {min-height:44px;align-content:center}
+  .fresh-layout .motion-studio .lens > a,.fresh-layout .motion-studio .access-page .editorial-reader .learning-section>a{display:inline-flex;align-items:center}
+  .fresh-layout .motion-studio .lens{padding-top:10px}
+  .fresh-layout .motion-studio .public-demo .fold-summary {cursor:pointer}
+  .fresh-layout .motion-studio .access-page .bank-controls select {min-height:46px;font-size:16px}
+  .fresh-layout .motion-studio .access-page .editorial-reader .learning-section>p a:only-child {display:inline-flex;align-items:center;min-height:44px}
+  .fresh-layout .motion-studio .public-demo .demo-options label:has(:checked){background:#e8e4ff;border-color:#7164bf}
+  .motion-studio .public-demo .demo-lab .demo-result {scroll-margin-top:58px}
+  .fresh-layout .system-fusion.motion-studio {
+    padding-bottom:env(safe-area-inset-bottom,0px);
+    -webkit-text-size-adjust:100%;text-size-adjust:100%;
+  }
+  .fresh-layout .motion-studio :is(button,a,summary,label:has(input[type=radio])) {touch-action:manipulation}
+  .fresh-layout .motion-studio .access-page :is(button,select,input:not([type=checkbox],[type=radio],[type=range]),textarea) {min-height:44px}
+  .fresh-layout .motion-studio :is(.access-page,.agent-panel,.cpu-home,.cpu-demo,.learning-demo)
+    :is(input:not([type=radio],[type=checkbox],[type=range]),textarea,select) {font-size:16px}
+  .fresh-layout .motion-studio .access-page :is(.exam408-reading-settings,.scope-item,.bench-part) select {font-size:16px;min-height:44px}
+  .fresh-layout .motion-studio .access-page .learning-breadcrumb {gap:0 6px;margin-bottom:8px;font-size:13px;align-items:center}
+  .fresh-layout .motion-studio .access-page :is(.learning-breadcrumb a,.learning-actions a,.learning-context-details>summary,.fold-summary,.confidence-details summary,.learning-section>summary,.practice-workspace [role=alert] a,.learning-mistakes header a,.scope-item details summary,.teacher-workspace summary) {
+    min-height:44px;align-content:center;line-height:1.55;
+  }
+  .fresh-layout .motion-studio .access-page :is(.learning-breadcrumb a,.learning-actions a,.practice-workspace [role=alert] a,.learning-mistakes header a) {
+    display:inline-flex;align-items:center;overflow-wrap:anywhere;
+  }
+  .fresh-layout .motion-studio .access-page .learning-breadcrumb a{padding:0 3px}
+  .fresh-layout .motion-studio .access-page .learning-breadcrumb a:first-child {padding-left:0}
+  .fresh-layout .motion-studio .access-page .learning-breadcrumb [aria-current]{min-width:0;overflow-wrap:anywhere}
+  .fresh-layout .motion-studio .fusion-brand{min-height:44px}
+  .fresh-layout .motion-studio .fusion-masthead .mode-pick select{min-height:44px;font-size:16px;width:63px;padding-left:6px}
+  .fresh-layout .motion-studio .access-page :is(.learning-page-heading,.learning-section-heading) :is(h1,h2,h3) {text-wrap:pretty;overflow-wrap:anywhere}
+  .fresh-layout .motion-studio .access-page :is(.learning-page-heading,.learning-section-heading,.question-card,.exam-training-picker,.learning-state) p {text-wrap:pretty}
+  .motion-studio .history-snapshot {gap:8px;margin:10px 0 20px}
+  .history-snapshot>div {padding:13px 4px 10px;flex-direction:column;gap:7px;font-size:14px;border-radius:13px}
+  .history-snapshot b {font-size:21px;min-width:38px;min-height:36px;border-radius:11px}
+  .fresh-layout .motion-studio .access-page .study-history .route-card .record-stage-heading {gap:5px}
+  .fresh-layout .motion-studio .access-page .study-history .route-card .record-stage-heading h3 {margin:0}
+  .fresh-layout .motion-studio .access-page .study-history [data-active-attempts] {margin-block:18px}
+  .fresh-layout .motion-studio .access-page .exam-training-picker .exam-training-controls {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:13px 10px
+  }
+  .fresh-layout .motion-studio .access-page .exam-training-controls label{font-size:14px;color:#38394f;gap:5px;min-width:0}
+  .fresh-layout .motion-studio .access-page .exam-training-controls select{font-size:16px;min-height:46px;min-width:0;border-radius:11px;padding-left:9px}
+  .fresh-layout .motion-studio .access-page .exam-training-controls button {grid-column:1/-1; width:100%;min-height:48px;font-size:16px;grid-row:4}
+  .motion-studio .exam-training-controls .selected-total {grid-column:1/-1;grid-row:3}
+  .fresh-layout .motion-studio .access-page :is(.exam-training-options label,.option-list label,.demo-options label) {min-height:48px;align-items:flex-start;line-height:1.6}
+  .fresh-layout .motion-studio .access-page :is(.exam-training-options label,.option-list label) input[type=radio]{margin-top:4px;flex:none}
+  .fresh-layout .motion-studio .access-page .exam-training-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .motion-studio .exam-training-actions button{font-size:14px;min-width:0;padding-inline:6px}
+  .motion-studio .exam-training-actions button:nth-child(n+3){grid-column:1/-1}
+  .fresh-layout .motion-studio .access-page .school-character{margin:6px 10px 10px 14px}
+  .fresh-layout .motion-studio .scope-item select {border:1px solid #c9cbd7;border-radius:10px;background:white;padding:7px 11px;min-height:44px}
+  .fresh-layout .motion-studio .scope-save{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  .fresh-layout .motion-studio .access-page .question-card>button {min-height:46px;width:100%;justify-content:center}
+  .fresh-layout .motion-studio .access-page .attempt-panel .question-meta{gap:8px;flex-wrap:wrap}
+  .fresh-layout .motion-studio :is(.school-practice,.exam408-training,.practice-workspace,.admin-roles,.agent-panel,.access-form) :is(textarea, input, select) {scroll-margin-block:110px 40px}
+}
+@media(min-width:761px) {
+  .fresh-layout .motion-studio .access-page .school-character {margin-right:14px}
+}
+@media(max-width:365px) {
+  .fresh-layout .motion-studio .access-page .school-character {width:60px;height:62px;margin:4px 6px 8px 8px}
+  .fresh-layout .motion-studio .access-page .school-start > .route-kicker {font-size:13px;padding:6px 8px}
+  .fresh-layout .motion-studio .access-page .exam-training-picker .exam-training-controls {grid-template-columns:minmax(0,1fr)}
+  .motion-studio .exam-training-controls .selected-total {grid-row:5}
+  .fresh-layout .motion-studio .access-page .exam-training-picker .exam-training-controls button{grid-row:6}
+  .fresh-layout .motion-studio .access-page .exam-training-picker .exam-training-controls label{grid-template-columns:72px minmax(0,1fr);align-items:center;gap:5px}
+}
+@media(min-width:701px) and (max-width:940px){
+  .fresh-layout .motion-studio .access-page :is(.learning-breadcrumb a,.fold-summary,.confidence-details summary,.learning-context-details summary,.school-practice summary,.exam-training-controls button,.finder button,.pulse .metrics button) {min-height:44px;align-content:center}
+  .fresh-layout .motion-studio :is(.public-demo .fold-summary,.cpu-home .bench-tools button,.fusion-brand,.fusion-masthead a,.fusion-inline-nav a){min-height:44px;align-content:center}
+  .fresh-layout .motion-studio .access-page :is(.learning-breadcrumb a,.fusion-service-nav a,.fusion-path-nav a) {display:inline-flex;align-items:center}
+  .fresh-layout .motion-studio .fusion-masthead .mode-pick select{font-size:16px;min-height:44px;width:66px}
+  .fresh-layout .motion-studio :is(.access-page,.public-demo) :is(input[type=search],select,textarea){font-size:16px;min-height:44px}
+  .fresh-layout .motion-studio .access-page .exam-training-picker .exam-training-controls {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fresh-layout .motion-studio .exam-training-controls label,.fresh-layout .motion-studio .exam-training-controls select{min-width:0;width:100%}
+  .fresh-layout .motion-studio .exam-training-layout{grid-template-columns:minmax(0,1fr);gap:12px}
+  .motion-studio .exam-training-questions{position:static;display:flex;flex-wrap:nowrap;overflow-x:auto;padding-block:6px}
+  .motion-studio .exam-training-questions button{flex:none;min-width:100px}
+}
+@media(max-height:510px) and (orientation:landscape){
+  .fresh-layout .motion-studio .fusion-masthead:has(#course-agent-nav:not(:empty)){position:static}
+  .fresh-layout .motion-studio .access-page .cpu-reader .cpu-tools{top:0}
+}

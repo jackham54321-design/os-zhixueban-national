@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { topicLabel } from "../learningLabels";
+import { studioEnabled, useMotionMode } from "../motionStudio";
+import QuestionNavigator from "./QuestionNavigator.vue";
 import { finalScopeReviewPending } from "../finalReviewScope";
 import { captureSessionRequest, isSameUserTokenRotation } from "../authSession";
 import {
@@ -44,6 +46,13 @@ const props = defineProps<{
   target: StageTestTarget | null;
 }>();
 const questionIdPrefix = useId();
+const mode = useMotionMode();
+function jumpToQuestion(index:number) {
+  const target = document.getElementById(`${questionIdPrefix}-question-${index}-number`);
+  if (!target || !panelRoot.value?.contains(target)) return;
+  target.focus({preventScroll:true});
+  target.scrollIntoView?.({block:"start",behavior:mode.value==="immersive"?"smooth":"auto"});
+}
 
 const emit = defineEmits<{
   closed: [];
@@ -1320,13 +1329,15 @@ onBeforeUnmount(() => {
         {{ assembly.type_group_counts.integrated ?? 0 }}
       </p>
 
+      <QuestionNavigator v-if="studioEnabled && attempt.questions.length>1"
+        :key="attempt.stage_attempt_id" :submitted="attempt.questions.map(q=>q.response!=null)" @jump="jumpToQuestion" />
       <div
         v-for="(question, index) in attempt.questions"
         :key="question.source_id"
         class="question-card"
       >
         <div class="question-meta">
-          <span :id="`${questionIdPrefix}-question-${index}-number`">第 {{ index + 1 }} 题 · {{ question.question_type }}</span>
+          <span :id="`${questionIdPrefix}-question-${index}-number`" tabindex="-1">第 {{ index + 1 }} 题 · {{ question.question_type }}</span>
           <small v-if="!v3Attempt">{{ question.difficulty ?? "未标难度" }}</small>
         </div>
         <p :id="`${questionIdPrefix}-question-${index}-prompt`" class="question-prompt">{{ question.prompt }}</p>

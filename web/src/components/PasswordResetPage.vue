@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { studioEnabled } from "../motionStudio";
 import { computed, ref } from "vue";
 import { passwordValidationMessage } from "../passwordPolicy";
 import { authenticationErrorMessage } from "../authErrors";
@@ -80,15 +81,19 @@ async function reset(): Promise<void> {
 </script>
 
 <template>
-  <main class="access-page">
+  <main class="access-page reset-page">
     <section class="access-shell" aria-labelledby="password-reset-title">
       <div class="access-brand">
         <p class="product-name">重置密码</p>
-        <p class="product-summary">验证码只发送到该邮箱；重置后原登录会话立即失效。</p>
+        <p class="product-summary">验证码将发到你的注册邮箱。重置密码后，原登录会话会立即失效。</p>
       </div>
       <div class="access-panel">
         <form class="access-form" @submit.prevent="step === 'email' ? sendCode() : reset()">
-          <h1 id="password-reset-title">忘记密码</h1>
+          <h1 id="password-reset-title">{{ step === 'email' ? '忘记密码' : '设置新密码' }}</h1>
+          <ol v-if="studioEnabled" class="reset-steps" aria-label="重置步骤">
+            <li :aria-current="step==='email'?'step':undefined">1　确认邮箱</li>
+            <li :aria-current="step==='code'?'step':undefined">2　验证并重置</li>
+          </ol>
           <label for="password-reset-email">邮箱</label>
           <input id="password-reset-email" v-model="email" type="email" autocomplete="email"
             :disabled="submitting || step === 'code'" placeholder="you@example.com" />

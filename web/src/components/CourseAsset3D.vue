@@ -295,4 +295,10 @@ onBeforeUnmount(()=>{
 .bench-zoom{display:flex;margin-inline-start:auto}.bench-zoom button{font-size:19px}
 @media(max-width:480px){.bench-stage{height:clamp(225px,68vw,290px)}.bench-tools,.bench-part{gap:0;padding:2px 4px}.bench-tools button,.bench-part button{min-width:34px;padding-inline:6px}.bench-part span{padding:3px 4px}}
 @media(max-width:480px){.bench-stage.is-hardware{height:clamp(278px,86vw,352px)}}
+@media(max-width:365px){
+  .bench-inspector .bench-tools{flex-wrap:wrap;justify-content:center;row-gap:3px}
+  .bench-inspector .bench-tools button{min-height:44px;padding-inline:6px}
+  .bench-tools .bench-zoom{margin-inline:0}
+  .bench-tools .bench-zoom button{min-width:44px}
+}
 </style>

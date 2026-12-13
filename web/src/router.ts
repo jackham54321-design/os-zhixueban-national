@@ -33,6 +33,9 @@ export function createAppRouter(
         return { left: 0, top: 0 };
       }
       if (to.name === "exam-408" && to.hash) return false;
+      // The training workspace positions a selected question after updating the URL.
+      if (studioEnabled && !savedPosition && !to.hash && to.name === "exam-408-training" &&
+        to.name === _from.name && to.query.courseId === _from.query.courseId && to.query.attempt) return false;
       const target = hashTarget(to.hash);
       if (target) return { el: target };
       return savedPosition ?? { left: 0, top: 0 };

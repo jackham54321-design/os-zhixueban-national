@@ -3,9 +3,11 @@ import { computed, ref } from "vue";
 import { loginAccount } from "../api";
 import { authenticationErrorMessage } from "../authErrors";
 import CourseCharacter from "./CourseCharacter.vue";
-
+import { studioEnabled, useMotionMode } from "../motionStudio";
+import ChipPal from "./ChipPal.vue";
 import type { LoginResult } from "../api";
 import { usePageHelp } from "../pageHelp";
+const motionMode = useMotionMode();
 const loginHelp = "登录状态仅保存在当前标签页；刷新页面后仍可继续，关闭标签页或退出后清除。教师和管理权限由管理员开通。";
 const sharedHelp = usePageHelp(computed(() => [{ title: "登录与账号", text: loginHelp }]));
 
@@ -62,7 +64,10 @@ async function submit(): Promise<void> {
         <p class="login-kicker">操作系统课程智能体</p>
         <h2 class="login-headline">把原理读懂，<br><em>把题目做对。</em></h2>
         <p class="login-lead">从一张图解开始，把操作系统学明白。</p>
-        <div class="login-scene" aria-hidden="true">
+        <div v-if="studioEnabled" class="welcome-chip">
+          <ChipPal :mode="motionMode" />
+        </div>
+        <div v-else class="login-scene" aria-hidden="true">
           <CourseCharacter class="login-cpu" />
           <CourseCharacter class="login-memory" variant="memory" />
           <CourseCharacter class="login-process" variant="process" />
@@ -130,6 +135,12 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
+.welcome-chip { width:min(280px,100%); aspect-ratio:185/165; margin:20px 0; }
+@media(max-width:850px){
+  .system-fusion .login-page .login-brand:has(.welcome-chip){min-height:108px;padding-right:104px}
+  .welcome-chip{position:absolute;right:0;top:0;width:108px;margin:0}
+  .system-fusion .login-page .login-brand:has(.welcome-chip) .login-headline{font-size:clamp(23px,6.8vw,30px);text-wrap:balance}
+}
 .system-fusion .login-page .access-shell { grid-template-columns: minmax(0, 1fr) minmax(0, 510px); align-items: start; gap: 7%; padding: 44px 3% 24px; overflow: visible; min-height: 0; }
 .system-fusion .login-page .login-brand { position: relative; min-width: 0; gap: 0; padding: 12px 0 0; }
 .login-kicker { margin: 0 0 22px; color: var(--accent); font-size: 14px; font-weight: 750; letter-spacing: .04em; }

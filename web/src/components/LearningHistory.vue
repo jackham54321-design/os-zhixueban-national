@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import TopicLines from "./TopicLines.vue";
+import { studioEnabled } from "../motionStudio";
+import { displayCourseTime } from "../courseTime";
 
 import {
   ApiError,
@@ -73,7 +75,11 @@ function scoreText(score: number | null): string {
 
 function completedText(completedAt: string | null): string {
   if (!completedAt) return "仍在进行中";
+  if (studioEnabled) return "完成于 " + displayCourseTime(completedAt);
   return `完成于 ${completedAt.replace("T", " ").replace("Z", "")}`;
+}
+function pathName(path:string){
+  return path==="exam_408" ? "408 考研" : path==="final_review" ? "期末复习" : "初学路线";
 }
 
 function summaryText(attempt: LearningHistoryAttempt): string {
@@ -164,14 +170,17 @@ async function refreshHistory(): Promise<void> {
 
 onMounted(refreshHistory);
 watch(() => props.refreshKey, refreshHistory);
-watch(courseId, refreshHistory);
+watch([courseId,()=>props.accessToken],()=>{
+  history.value=null;currentCourse.value=null;
+  void refreshHistory();
+});
 onBeforeUnmount(() => {
   refreshGeneration += 1;
 });
 </script>
 
 <template>
-  <section class="learning-page" aria-labelledby="learning-history-title">
+  <section class="learning-page" :class="{ 'study-history':studioEnabled }" aria-labelledby="learning-history-title">
     <nav class="learning-breadcrumb" aria-label="学习位置">
       <RouterLink to="/learn">学习首页</RouterLink>
       <span aria-hidden="true">/</span>
@@ -209,6 +218,11 @@ onBeforeUnmount(() => {
     </p>
 
     <template v-else-if="history">
+      <section v-if="studioEnabled" class="history-snapshot" aria-label="作答概览">
+        <div class="pending"><b>{{inProgressAttempts.length}}</b> 进行中</div>
+        <div class="finished"><b>{{completedAttempts.length}}</b> 已完成</div>
+        <div class="passed"><b>{{completedAttempts.filter(item=>item.passed===true).length}}</b> 已通过</div>
+      </section>
       <section class="learning-section" aria-labelledby="history-version-title">
         <div class="learning-section-heading">
           <p class="route-kicker">课程当前版本</p>
@@ -235,7 +249,7 @@ onBeforeUnmount(() => {
             <div>
               <h3>{{ attempt.chapter }}</h3>
               <p>
-                {{ attempt.path_type === "final_review" ? "期末复习" : "初学路线" }} ·
+                {{ pathName(attempt.path_type) }} ·
                 {{ attempt.content_version_is_current ? "当前版本" : `历史版本 ${attempt.content_version_label}` }} ·
                 {{ outcomeText(attempt) }}
               </p>
@@ -270,7 +284,8 @@ onBeforeUnmount(() => {
         <p v-else class="learning-state">当前没有进行中的正式作答。</p>
       </section>
 
-      <details data-fold-section="history-attempts-title" class="learning-section" aria-labelledby="history-attempts-title" data-completed-attempts>
+      <details data-fold-section="history-attempts-title" class="learning-section" aria-labelledby="history-attempts-title" data-completed-attempts
+        :open="studioEnabled && !inProgressAttempts.length && !!completedAttempts.length">
         <summary class="fold-summary"><h3 id="history-attempts-title">已完成的正式记录 <small class="fold-count">{{ completedAttempts.length }} 次</small></h3></summary>
         <div class="learning-section-heading">
           <p class="route-kicker">历史作答</p>
@@ -292,7 +307,7 @@ onBeforeUnmount(() => {
                 </span>
               </div>
               <p>
-                {{ attempt.path_type === "final_review" ? "期末复习" : "初学路线" }} ·
+                {{ pathName(attempt.path_type) }} ·
                 {{ attempt.content_version_is_current ? "当前版本" : `历史版本 ${attempt.content_version_label}` }} ·
                 {{ summaryText(attempt) }}
               </p>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayCourseTime } from "../courseTime";
 import { useFreshLayout } from "../uiPreferences";
 import { onMounted, ref } from "vue";
 import { topicLabel } from "../learningLabels";
@@ -801,14 +802,14 @@ onMounted(refresh);
           <p class="inheritance-review-meta">
             {{ disposition.status === "current" ? "当前有效" : "已被替代" }} ·
             {{ dispositionActionLabel(disposition.action) }} ·
-            {{ new Date(disposition.decided_at).toLocaleString() }}
+            {{ displayCourseTime(disposition.decided_at) }}
           </p>
           <p v-if="disposition.note" class="inheritance-review-meta">说明：{{ disposition.note }}</p>
           <p v-if="disposition.recheck_assignment" class="assignment-status">
             学生复核汇总：已创建 {{ disposition.recheck_assignment.assigned_learner_count }} 项；已完成
             {{ disposition.recheck_assignment.completed_learner_count }} 项，已取消
             {{ disposition.recheck_assignment.cancelled_learner_count }} 项。截止于
-            {{ new Date(disposition.recheck_assignment.due_at).toLocaleString() }}。
+            {{ displayCourseTime(disposition.recheck_assignment.due_at) }}。
             <template v-if="disposition.recheck_assignment.cancellation_reason_codes.length">
               取消原因：{{ disposition.recheck_assignment.cancellation_reason_codes.map(cancellationReasonLabel).join("、") }}。
             </template>
@@ -915,7 +916,7 @@ onMounted(refresh);
         <p v-if="plan.status === 'assigned'" class="assignment-status">
           已创建 {{ plan.assigned_learner_count }} 项学习任务；已完成
           {{ plan.completed_learner_count }} 项，已取消 {{ plan.cancelled_learner_count }} 项。截止于
-          {{ plan.due_at ? new Date(plan.due_at).toLocaleString() : "—" }}。
+          {{ plan.due_at ? displayCourseTime(plan.due_at) : "—" }}。
         </p>
         <p v-else-if="plan.status === 'unavailable'" class="inline-error">
           目标版本或学习路线已不再可用，不能继续创建任务。

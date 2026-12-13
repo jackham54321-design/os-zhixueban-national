@@ -18,6 +18,7 @@ import { readAgentDraft, writeAgentDraft, type AgentDraft } from "../courseAgent
 import QaAnswerText from "./QaAnswerText.vue";
 import CourseCharacter from "./CourseCharacter.vue";
 import AssistantChip from "./AssistantChip.vue";
+import { usePanelViewport } from "../panelViewport";
 import { studioEnabled, useMotionMode } from "../motionStudio";
 import StudyToolsPanel from "./StudyToolsPanel.vue";
 import StudyToolTrace from "./StudyToolTrace.vue";
@@ -54,6 +55,7 @@ const trigger = ref<HTMLButtonElement | null>(null), panel = ref<HTMLElement | n
 const threadBody = ref<HTMLElement | null>(null);
 const media = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 1099px)") : null;
 const compact = ref(media?.matches ?? false);
+const {style:panelStyle,short:shortPanel} = usePanelViewport(computed(()=>studioEnabled && compact.value && open.value));
 const navSlot = ref<HTMLElement | null>(null);
 onMounted(() => { navSlot.value = document.getElementById("course-agent-nav"); });
 const freshLayout = useFreshLayout();
@@ -640,7 +642,7 @@ onBeforeUnmount(() => {
         <template v-else><CourseCharacter mini />课程助教 <span aria-hidden="true">↗</span></template>
       </button>
     </Teleport>
-    <dialog v-if="open" ref="panel" class="agent-panel" :class="{ 'agent-expanded': modal, 'cpu-agent':cpuLesson || freshLayout }" aria-labelledby="agent-title" @cancel="cancelPanel" @keydown.esc="!modal && closePanel()">
+    <dialog v-if="open" ref="panel" class="agent-panel" :class="{ 'agent-expanded': modal, 'cpu-agent':cpuLesson || freshLayout, 'short-panel':shortPanel }" :style="panelStyle" aria-labelledby="agent-title" @cancel="cancelPanel" @keydown.esc="!modal && closePanel()">
       <header class="agent-header"><div class="agent-identity">
         <AssistantChip v-if="studioEnabled" :working="answering" />
         <CourseCharacter v-else mini />
@@ -850,6 +852,33 @@ onBeforeUnmount(() => {
   .cpu-agent .agent-empty { padding: 12px; }
   .cpu-agent .agent-empty button { margin-top: 3px; }
   .cpu-agent .agent-empty h3 { margin: 0; font-size: 16px; }
+}
+@media(max-width:1099px) {
+  .agent-panel.agent-expanded { top:var(--panel-top,0px);bottom:auto;height:var(--panel-height,100dvh);max-height:var(--panel-height,100dvh) }
+  .agent-panel.short-panel {overflow-y:auto;overscroll-behavior:contain}
+  .short-panel .agent-header {position:sticky;top:0;z-index:2;padding:2px 10px;background:#fff}
+  .short-panel .agent-header h2 {font-size:16px}
+  .short-panel .agent-context {padding:3px 10px;font-size:12px;line-height:1.45}
+  .short-panel .agent-context strong{font-size:13px}
+  .short-panel .agent-tabs{padding-block:2px;flex-wrap:nowrap;overflow-x:auto}
+  .short-panel .agent-tabs button{flex:none}
+  .short-panel .agent-thread,.short-panel .agent-memory,.short-panel .agent-history,.short-panel .agent-consent{min-height:140px;padding:8px 12px}
+  .short-panel .agent-empty {padding:10px}
+  .short-panel .agent-empty h3{font-size:16px}
+  .short-panel .agent-empty p {margin:4px 0}
+  .short-panel .agent-composer {padding:5px 12px max(3px,env(safe-area-inset-bottom));max-height:none;overflow:visible}
+  .short-panel .agent-compose-heading {margin:0 0 3px}
+  .short-panel .agent-compose-entry textarea {height:46px;min-height:46px;padding:7px 10px}
+}
+@media(max-width:1099px) and (min-width:650px) {
+  .short-panel:has(.agent-thread+.agent-composer) {
+    display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:auto auto auto;
+    align-content:start;align-items:start;
+  }
+  .short-panel:has(.agent-thread+.agent-composer)>*{grid-column:1/-1}
+  .short-panel:has(.agent-thread+.agent-composer) .agent-thread{grid-column:1;max-height:calc(var(--panel-height,100dvh) - 140px)}
+  .short-panel:has(.agent-thread+.agent-composer) .agent-composer{grid-column:2;border-top:0;border-left:1px solid var(--line)}
+  .short-panel .agent-compose-entry textarea{height:80px}
 }
 @media (prefers-reduced-motion: reduce) { .agent-panel { scroll-behavior: auto; } }
 </style>

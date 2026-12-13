@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayCourseTime } from "../courseTime";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { topicLabel } from "../learningLabels";
@@ -116,7 +117,8 @@ onBeforeUnmount(() => {
           <div>
             <p class="route-kicker">{{ assignment.content_version_label }}</p>
             <h3>{{ topicLabel(assignment.knowledge_point_name) }}</h3>
-            <p>已安排学习 · 截止于 {{ new Date(assignment.due_at).toLocaleString() }}</p>
+            <p>已安排学习</p>
+            <p class="due-time">截止于 <time :datetime="assignment.due_at">{{ displayCourseTime(assignment.due_at) }}</time></p>
           </div>
           <span aria-hidden="true" class="route-card-arrow">去学习 →</span>
         </RouterLink>
