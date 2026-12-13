@@ -10,6 +10,7 @@ import LearningNotFound from "./components/LearningNotFound.vue";
 import PublicLearningHome from "./components/PublicLearningHome.vue";
 import { revealKnowledgePointHash, waitForKnowledgePointRendered } from "./routeScroll";
 import { schoolFinalRoutesEnabled } from "./schoolFinalRelease";
+import { studioEnabled } from "./motionStudio";
 
 function hashTarget(hash: string): HTMLElement | null {
   try {
@@ -60,6 +61,7 @@ export function createAppRouter(
     }] : []),
       { path: "/", name: "public-home", component: PublicLearningHome },
       { path: "/welcome", name: "public-welcome", component: PublicLearningHome },
+      ...(studioEnabled ? [{ path: "/lab/disk", name: "disk-lens", component: () => import("./components/DiskLens.vue") }] : []),
       { path: "/try/:slug", name: "public-demo", component: () => import("./components/PublicLearningDemo.vue") },
       {
         path: "/learn",

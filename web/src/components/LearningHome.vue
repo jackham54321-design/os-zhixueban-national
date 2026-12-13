@@ -5,6 +5,11 @@ import { useRoute, useRouter } from "vue-router";
 import { learningDemos } from "../learningDemos";
 import LearningAccessNotice from "./LearningAccessNotice.vue";
 import CourseCharacter from "./CourseCharacter.vue";
+import { studioEnabled, useMotionMode } from "../motionStudio";
+import { defineAsyncComponent } from "vue";
+const mode = useMotionMode();
+const ChipPal = defineAsyncComponent(() => import("./ChipPal.vue"));
+const CourseAtlas = defineAsyncComponent(() => import("./CourseAtlas.vue"));
 import { useFreshLayout } from "../uiPreferences";
 import { learningAccessMode, learningWritesAllowed } from "./learningAccess";
 import {
@@ -182,7 +187,10 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
         <h3>{{ primaryAction.title }}</h3>
       </div>
       <p class="continue-description">{{ primaryAction.kind === 'next' ? topicLabel(primaryAction.reason) : primaryAction.reason }}</p>
-      <span v-if="freshLayout" class="home-chip" aria-hidden="true"></span>
+      <div v-if="freshLayout && studioEnabled" class="home-chip pal-space">
+        <ChipPal :mode="mode" />
+      </div>
+      <span v-else-if="freshLayout" class="home-chip" aria-hidden="true"></span>
       <CourseCharacter v-else class="continue-character" />
       <div v-if="freshLayout" class="home-actions">
         <RouterLink :to="primaryAction.target_url" class="learning-link learning-link-primary">{{ primaryAction.kind === 'continue' ? '继续学习' : primaryAction.title }} →</RouterLink>
@@ -286,6 +294,8 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
       />
 
       <template v-if="learningAccessMode(course) !== 'content_under_review'">
+      <CourseAtlas v-if="studioEnabled && freshLayout && course.available_paths.includes('beginner')"
+        :course="course" :mode="mode" :key="course.content_version_id" />
 
       <section v-if="!primaryAction && course.continue_target && learningAccessMode(course) !== 'teacher_review_online'" class="continue-panel">
         <div>

@@ -43,6 +43,7 @@ import SessionRecoveryPanel from "./components/SessionRecoveryPanel.vue";
 import GlobalCourseAgent from "./components/GlobalCourseAgent.vue";
 import { isCpuLesson } from "./scheduleLens";
 import { useFreshLayout } from "./uiPreferences";
+import { studioEnabled, studioModeKey, type MotionMode } from "./motionStudio";
 import { courseAgentContextKey, type AgentPageSlot } from "./courseAgentContext";
 
 interface SystemState {
@@ -54,7 +55,7 @@ interface SystemState {
 const state = ref<SystemState | null>(null);
 const route = useRoute();
 const router = useRouter();
-const isPublicName = (name: unknown) => ["public-home", "public-welcome", "public-demo"].includes(String(name));
+const isPublicName = (name: unknown) => ["public-home", "public-welcome", "public-demo", "disk-lens"].includes(String(name));
 const publicLearning = computed(() => isPublicName(route?.name));
 const freshLayout = useFreshLayout();
 const cpuSample = computed(() => freshLayout || route?.name === "public-home" || route?.name === "public-welcome"
@@ -85,7 +86,20 @@ provide(motionEnabledKey, computed(() => motion.value && !reducedMotion.value));
 const updateMotion = () => { reducedMotion.value = motionQuery?.matches ?? false; };
 motionQuery?.addEventListener("change", updateMotion);
 onBeforeUnmount(() => { homeGeneration++; sessionGeneration++; motionQuery?.removeEventListener("change", updateMotion); });
-watch(sessionUserId, owner => { motion.value = readUiPreference(owner, "motion") !== false; });
+const immersive = ref(studioEnabled && readUiPreference("anonymous", "immersive") === true);
+const motionMode = computed<MotionMode>(() => !motion.value || reducedMotion.value ? "focus" : immersive.value ? "immersive" : "fresh");
+provide(studioModeKey, motionMode);
+watch(sessionUserId, owner => {
+  motion.value = readUiPreference(owner, "motion") !== false;
+  immersive.value = studioEnabled && readUiPreference(owner, "immersive") === true;
+});
+function setMotionMode(mode: MotionMode) {
+  if (reducedMotion.value || !studioEnabled) return;
+  motion.value = mode !== "focus";
+  immersive.value = mode === "immersive";
+  writeUiPreference(sessionUserId.value, "motion", motion.value);
+  writeUiPreference(sessionUserId.value, "immersive", immersive.value);
+}
 function toggleMotion(): void {
   if (reducedMotion.value) return;
   motion.value = !motion.value;
@@ -578,6 +592,7 @@ watch(() => route?.fullPath, async (_path, previous) => {
 <template>
   <div ref="appRoot" class="system-fusion system-cplus" :class="{ 'agent-docked': agentDocked }" :data-motion="motion && !reducedMotion ? 'on' : 'off'">
   <FusionMasthead :has-session="sessionValidated" :cpu-sample="cpuSample"
+    @select-mode="setMotionMode"
     :workspace-label="adminView || currentView === 'admin' ? '管理工作台' : currentView === 'teacher' ? '教师工作台' : '我的学习'"
     :motion-enabled="motion && !reducedMotion" :motion-reduced="reducedMotion" @toggle-motion="toggleMotion" />
   <p v-if="homeChecking" class="home-session-state" role="status">正在确认登录状态…</p>

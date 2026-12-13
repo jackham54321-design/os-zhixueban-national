@@ -29,6 +29,14 @@ export interface DiskRecordMarker {
   selected: boolean;
 }
 
+export type DiskShot = "wide" | "head" | "surface";
+
+const cameraViews = {
+  wide: { yaw: 0.31, elevation: 0.64, head: 0, surface: 0, zoom: 1 },
+  head: { yaw: -0.42, elevation: 0.53, head: 1, surface: 0, zoom: 1 },
+  surface: { yaw: 0.92, elevation: 0.36, head: 0, surface: 1, zoom: 1 },
+};
+
 const TAU = Math.PI * 2;
 const RIM = 2.12;
 const INNER = 0.70;
@@ -227,7 +235,9 @@ function armGeometry() {
 }
 
 export function createDiskRenderer(canvas: HTMLCanvasElement) {
-  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
+  const context=canvas.getContext("webgl2",{alpha:true,antialias:true,powerPreference:"low-power"});
+  if(!context) throw new Error("WebGL 2 unavailable");
+  const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true, powerPreference: "low-power" });
   const scene = new Scene();
   const geometrySet = new Set<BufferGeometry>();
   const materialSet = new Set<Material>();
@@ -405,7 +415,11 @@ export function createDiskRenderer(canvas: HTMLCanvasElement) {
     }
 
     let layoutKey = "", side = 1, stackTop = 0;
-    let yaw = 0.31, elevation = 0.64, zoom = 1;
+    let shot: DiskShot = "wide";
+    const view = { ...cameraViews.wide };
+    let move: { start: number; from: typeof view; to: typeof view } | undefined;
+    const focus = new Vector3();
+    const headAnchor = new Vector3();
     let cssWidth = 0, cssHeight = 0, lastRatio = 0;
     let currentState: DiskSceneState | undefined;
     function update(state: DiskSceneState, displayedSeekTrack?: number) {
@@ -433,6 +447,29 @@ export function createDiskRenderer(canvas: HTMLCanvasElement) {
       signal.color.set(({ idle: "#e1efaa", wait: "#ffc47c", read: "#dafa58", process: "#b5a7ff" })[state.phase]);
     }
 
+    function advanceShot(next: DiskShot, now: number, animate: boolean) {
+      if (next !== shot) {
+        shot = next;
+        const to = { ...cameraViews[next] };
+        const turn = to.yaw - view.yaw;
+        to.yaw = view.yaw + Math.atan2(Math.sin(turn), Math.cos(turn));
+        move = { start: now, from: { ...view }, to };
+      }
+      if (!move) return false;
+      const t = animate ? Math.min(1, Math.max(0, (now - move.start) / 900)) : 1;
+      const eased = t * t * t * (t * (t * 6 - 15) + 10);
+      for (const key of ["yaw", "elevation", "head", "surface", "zoom"] as const) {
+        view[key] = move.from[key] + (move.to[key] - move.from[key]) * eased;
+      }
+      if (t === 1) move = undefined;
+      return !!move;
+    }
+
+    function setCameraAxis(key: "yaw" | "elevation" | "zoom", value: number) {
+      view[key] = value;
+      if (move) move.from[key] = move.to[key] = value;
+    }
+
     function draw(width: number, height: number): DiskRecordMarker[] {
       if (disposed || width <= 0 || height <= 0) return [];
       const ratio = Math.min(window.devicePixelRatio || 1, 1.75);
@@ -442,11 +479,21 @@ export function createDiskRenderer(canvas: HTMLCanvasElement) {
         cssHeight = height;
         lastRatio = ratio;
       }
-      const a = Math.sin(yaw), b = Math.cos(yaw);
-      const s = Math.sin(elevation) * side, c = Math.cos(elevation);
-      camera.position.set(12 * a * c, 12 * s, 12 * b * c);
+      const a = Math.sin(view.yaw), b = Math.cos(view.yaw);
+      const s = Math.sin(view.elevation) * side, c = Math.cos(view.elevation);
+      const wide = 1 - view.head - view.surface;
+      focus.set(0, 0, 0);
+      if (view.head) {
+        head.getWorldPosition(headAnchor);
+        focus.addScaledVector(headAnchor, view.head);
+      }
+      if (view.surface) {
+        focus.y += rotor.position.y * view.surface;
+        focus.z += RIM * 0.30 * view.surface;
+      }
+      camera.position.set(12 * a * c, 12 * s, 12 * b * c).add(focus);
       camera.up.set(-a * s, c, -b * s);
-      camera.lookAt(0, 0, 0);
+      camera.lookAt(focus);
       // Fit the projected cylinder and the two guide ends, including the
       // current stack height. The result fits narrow readers after an orbit.
       const h = stackTop + HALF + 0.17;
@@ -461,8 +508,10 @@ export function createDiskRenderer(canvas: HTMLCanvasElement) {
         }
       }
       const aspect = width / height;
-      const halfH = Math.max((right - left) / aspect, top - bottom) * 0.55 / zoom;
-      const cx = (right + left) / 2, cy = (top + bottom) / 2;
+      const wideHalf = Math.max((right - left) / aspect, top - bottom) * 0.55;
+      const halfH = (wide * wideHalf + view.head * Math.max(0.65, 1.05 / aspect)
+        + view.surface * Math.max(0.95, 1.70 / aspect)) / view.zoom;
+      const cx = wide * (right + left) / 2, cy = wide * (top + bottom) / 2;
       camera.left = cx - halfH * aspect; camera.right = cx + halfH * aspect;
       camera.bottom = cy - halfH; camera.top = cy + halfH;
       camera.updateProjectionMatrix();
@@ -474,16 +523,16 @@ export function createDiskRenderer(canvas: HTMLCanvasElement) {
     }
 
     return {
-      update, draw, dispose,
+      update, draw, dispose, advanceShot,
       orbit(dx: number, dy: number) {
-        yaw -= dx * 0.008;
-        elevation = Math.max(0.22, Math.min(1.38, elevation + dy * 0.007 * side));
+        setCameraAxis("yaw", view.yaw - dx * 0.008);
+        setCameraAxis("elevation", Math.max(0.22, Math.min(1.38, view.elevation + dy * 0.007 * side)));
       },
       setTop(value: boolean) {
-        yaw = value ? -Math.PI / 2 : 0.31;
-        elevation = value ? Math.PI / 2 : 0.64;
+        setCameraAxis("yaw", value ? -Math.PI / 2 : cameraViews[shot].yaw);
+        setCameraAxis("elevation", value ? Math.PI / 2 : cameraViews[shot].elevation);
       },
-      setZoom(value: number) { zoom = value; },
+      setZoom(value: number) { setCameraAxis("zoom", value); },
     };
   } catch (error) {
     dispose();

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import copy from "../data/disk3dCopy.json";
-import type { createDiskRenderer, DiskRecordMarker, DiskSceneState } from "../visuals/diskScene3d";
+import type { createDiskRenderer, DiskRecordMarker, DiskSceneState, DiskShot } from "../visuals/diskScene3d";
 
-const props = withDefaults(defineProps<{ state: DiskSceneState; active?: boolean; motion?: boolean }>(), {
-  active: true, motion: true,
+const props = withDefaults(defineProps<{ state: DiskSceneState; active?: boolean; motion?: boolean; shot?: DiskShot }>(), {
+  active: true, motion: true, shot: "wide",
 });
 const emit = defineEmits<{ unavailable: [] }>();
 const viewport = ref<HTMLElement | null>(null);
@@ -17,6 +17,7 @@ let mounted = false, inView = false, loading = false, failed = false;
 let frame: number | undefined;
 let loadTimeout: number | undefined;
 let reducedMotion: MediaQueryList | undefined;
+let resumeCamera = true;
 let displayedTrack: number | undefined;
 let seek: { from: number; to: number; start: number } | undefined;
 let pointer: { id: number; x: number; y: number; touch: boolean; horizontal: boolean } | undefined;
@@ -31,6 +32,7 @@ function cancelFrame() {
   frame = undefined;
   seek = undefined;
   displayedTrack = undefined;
+  resumeCamera = true;
 }
 
 function clearLoadTimeout() {
@@ -100,9 +102,11 @@ function invalidate() {
         displayedTrack = undefined;
         viewer.update(props.state);
       }
+      const moving = viewer.advanceShot(props.shot, now, props.motion && !reducedMotion?.matches && !resumeCamera);
+      resumeCamera = false;
       recordMarkers.value = viewer.draw(viewport.value.clientWidth, viewport.value.clientHeight);
       ready.value = true;
-      if (seek) invalidate();
+      if (seek || moving) invalidate();
     } catch { unavailable(); }
   });
 }
@@ -196,6 +200,11 @@ function measureVisibility() {
 watch(() => props.state, invalidate, { deep: true });
 watch(() => props.active, visibilityChanged);
 watch(() => props.motion, invalidate);
+watch(() => props.shot, () => {
+  magnification.value = 1;
+  topView.value = false;
+  invalidate();
+});
 onMounted(() => {
   mounted = true;
   if (!viewport.value) return;

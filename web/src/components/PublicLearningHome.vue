@@ -4,6 +4,9 @@ import { learningDemos, schedulingCases } from "../learningDemos";
 import CpuExperiment from "./cpu/CpuExperiment.vue";
 import LessonIllustration from "./LessonIllustration.vue";
 import SystemIllustration from "./SystemIllustration.vue";
+import { studioEnabled } from "../motionStudio";
+import { defineAsyncComponent } from "vue";
+const ComputerStory = defineAsyncComponent(() => import("./ComputerStory.vue"));
 
 const example = schedulingCases[0]!;
 const trial = ref<number | null>(null);
@@ -13,13 +16,14 @@ onMounted(() => { document.title = "OS 智学伴 · 操作系统交互实验"; }
 
 <template>
   <main class="cpu-home cpu-palette" aria-labelledby="public-title">
-    <section class="cpu-lead">
+    <ComputerStory v-if="studioEnabled" />
+    <section id="scheduling" class="cpu-lead">
       <div class="lead-text">
         <p class="chapter-line"><span class="cpu-glyph" aria-hidden="true"><i></i><i></i><i></i></span> 操作系统 <span>/</span> CPU 调度</p>
-        <h1 id="public-title">短任务来了，<br />要让出 <em>CPU<svg viewBox="0 0 145 16" fill="none" aria-hidden="true">
+        <component :is="studioEnabled ? 'h2' : 'h1'" :id="studioEnabled ? 'scheduling-title' : 'public-title'">短任务来了，<br />要让出 <em>CPU<svg viewBox="0 0 145 16" fill="none" aria-hidden="true">
           <path d="M3 12Q57 0 142 6" stroke="#2f4ed1" stroke-width="4" stroke-linecap="round"/>
           <path d="M17 15Q76 7 130 10" stroke="#2f4ed1" stroke-width="1.4" stroke-linecap="round"/>
-        </svg></em> 吗？</h1>
+        </svg></em> 吗？</component>
         <p class="opening">A 已经跑了 2 个时间单位，还剩 5。<br class="wide-only" />这时 B 来了，需要 {{ trial ?? 4 }}。<strong>谁先跑？</strong></p>
         <div class="lead-actions">
           <RouterLink to="/try/cpu-scheduling" class="cpu-primary">自己预测一次
@@ -73,7 +77,7 @@ onMounted(() => { document.title = "OS 智学伴 · 操作系统交互实验"; }
 .cpu-glyph i { width: 6px; height: 15px; background: var(--accent); border-radius: 2px; }
 .cpu-glyph i:nth-child(2) { height: 21px; background: #748cf4; }
 .cpu-glyph i:nth-child(3) { height: 10px; background: #a2b2fc; }
-.cpu-home .lead-text h1 {
+.cpu-home .lead-text :is(h1,h2) {
   margin-top: 28px;
   color: #192039;
   font-size: clamp(42px, 4.55vw, 68px);
@@ -82,8 +86,8 @@ onMounted(() => { document.title = "OS 智学伴 · 操作系统交互实验"; }
   font-weight: 830;
   text-wrap: nowrap;
 }
-.lead-text h1 em { font-style: normal; color: var(--accent); position: relative; letter-spacing: -.055em; }
-.lead-text h1 em svg { width: 105%; position: absolute; bottom: -.055em; left: 0; stroke-dasharray: 150; animation: mark .7s ease-out; }
+.lead-text :is(h1,h2) em { font-style: normal; color: var(--accent); position: relative; letter-spacing: -.055em; }
+.lead-text :is(h1,h2) em svg { width: 105%; position: absolute; bottom: -.055em; left: 0; stroke-dasharray: 150; animation: mark .7s ease-out; }
 @keyframes mark { from { stroke-dashoffset: 150; } }
 .cpu-home .opening { margin: 30px 0 34px; font-size: clamp(17px,1.4vw,20px); color: #50576b; line-height: 1.9; }
 .opening strong { color: var(--ink); }
@@ -137,7 +141,7 @@ onMounted(() => { document.title = "OS 智学伴 · 操作系统交互实验"; }
 @media(max-width: 920px) {
   .cpu-home { width: calc(100% - 56px); }
   .cpu-lead { gap: 18px; grid-template-columns: minmax(0,.79fr) minmax(0,1.21fr); }
-  .cpu-home .lead-text h1 { font-size: 4.6vw; }
+  .cpu-home .lead-text :is(h1,h2) { font-size: 4.6vw; }
   .wide-only, .lead-actions > span { display: none; }
   .more-labs nav { grid-template-columns: 1fr; gap: 0; }
   .learn-more { grid-template-columns: 1fr; }
@@ -147,7 +151,7 @@ onMounted(() => { document.title = "OS 智学伴 · 操作系统交互实验"; }
   .cpu-lead { grid-template-columns: 1fr; padding: 24px 0 25px; gap: 22px; }
   .cpu-home .lead-text { padding: 0 2px; }
   .chapter-line { font-size: 13px; gap: 8px; }
-  .cpu-home .lead-text h1 { margin-top: 13px; font-size: clamp(34px, 10vw, 47px); line-height: 1.25; }
+  .cpu-home .lead-text :is(h1,h2) { margin-top: 13px; font-size: clamp(34px, 10vw, 47px); line-height: 1.25; }
   .cpu-home .opening { font-size: 16px; line-height: 1.65; margin: 12px 0 16px; max-width: 23em; }
   .cpu-home .lead-note { display: none; }
   .lead-actions > span { display: inline; font-size: 13px; }

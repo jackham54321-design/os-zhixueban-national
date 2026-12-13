@@ -82,6 +82,17 @@
   grid-area:2/1; margin:0; padding:0; font-size:15px; line-height:1.7; color:var(--review-soft); max-width:none;
 }
 .fresh-layout .learning-home .home-chip { grid-area:1/2/4/3; width:100%; aspect-ratio:156/148; background:url(./assets/home-chip.svg) center/contain no-repeat; }
+.fresh-layout .learning-home .home-chip.pal-space { background:none; align-self:center; }
+@media(max-width:610px) {
+  .fresh-layout .system-fusion .studio-header.fusion-masthead:has(.home-tab):has(#course-agent-nav) { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:4px; align-items:center; }
+  .fresh-layout .system-fusion .studio-header.fusion-masthead:has(.home-tab):has(#course-agent-nav) .masthead-nav { display:contents; }
+  .fresh-layout .system-fusion .studio-header:has(.home-tab) .fusion-brand-name { display:inline; font-size:15px; }
+  .fresh-layout .system-fusion .studio-header:has(.home-tab) .masthead-nav .welcome-tab { grid-column:4; }
+  .fresh-layout .system-fusion .studio-header:has(.home-tab) .masthead-nav > a { grid-row:2; min-height:39px; justify-content:center; text-align:center; white-space:nowrap; }
+  .fresh-layout .system-fusion .studio-header:has(.home-tab) .fusion-brand {grid-column:1/3;justify-self:start}
+  .fresh-layout .system-fusion .studio-header:has(.home-tab) #course-agent-nav {grid-area:1/3;justify-self:end}
+  .fresh-layout .system-fusion .studio-header:has(.home-tab) .mode-pick {grid-area:1/4;justify-self:end}
+}
 .fresh-layout .learning-home .home-actions { grid-area:3/1; display:flex; flex-wrap:wrap; gap:12px; margin-top:14px; }
 .fresh-layout .system-fusion .learning-home .home-actions .learning-link {
   display:inline-flex; align-items:center; justify-content:center; width:auto; border:1px solid #deded6; color:var(--review-ink);
