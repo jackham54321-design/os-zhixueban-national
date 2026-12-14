@@ -197,6 +197,17 @@ class QwenModelGateway:
             "max_completion_tokens": self._settings.model_max_completion_tokens,
             "stream": False,
         }
+        if request.image is not None:
+            if (
+                request.purpose != "global_course_qa"
+                or route.model_name != "qwen3.8-flash"
+                or not request.image.startswith("data:image/png;base64,")
+            ):
+                raise ModelGatewayError("invalid_vision_request")
+            request_payload["messages"] = [{"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": request.image}},
+                {"type": "text", "text": request.input_text},
+            ]}]
         if route.enable_thinking:
             request_payload["thinking_budget"] = self._settings.model_thinking_budget_tokens
         if request.purpose.strip() in GLOBAL_QA_PURPOSES:

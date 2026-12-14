@@ -7,8 +7,13 @@ export interface AgentPolicy {
   content_version_id: string; binding_id: string; version_label: string; visibility_revision?: string;
   tools_available?: boolean;
   coach_available?: boolean;
+  vision_available?: boolean;
+  revisit?: {id:string;question:string} | null;
 }
+export interface LessonProbe { id:string;concept:string;claim:string }
+export interface LessonDecision { prior:string;correct:boolean;reason:string;matched:boolean }
 export interface AgentReply {
+  lesson_check?: LessonProbe;
   conversation_id: string; turn_id: string;
   paragraphs: { kind: "course" | "supplement" | "clarification"; text: string; evidence_ids: string[] }[];
   citations: { id: string; label: string; source: string; url: string; version: string; excerpt?: string }[];
@@ -25,7 +30,7 @@ export interface AgentAskPayload {
   prepare_problem?: boolean;
 }
 export interface AgentTurn { id: string; question: string; status: string; response?: AgentReply | null; excluded_from_memory?: boolean }
-export interface AgentMemory { id: string; kind: string; text: string; manual: boolean; created_at: string }
+export interface AgentMemory { due?:number; id: string; kind: string; text: string; manual: boolean; created_at: string }
 export interface AgentConversation { id: string; title: string; created_at: string }
 
 export const agentCourses = (token: string) =>
@@ -37,6 +42,17 @@ export const agentConsent = (token: string, page: AgentPage, notice_sha256: stri
   courseAgentRequest<{ consented: boolean }>(token, "consent", { page, notice_sha256, granted });
 export const agentAsk = (token: string, payload: AgentAskPayload, requestId: string, signal?: AbortSignal) =>
   courseAgentRequest<AgentReply>(token, "ask", payload, { requestId, signal });
+export async function askPicture(token:string, page:AgentPage, message:string, picture:import("./agentPicture").Picture, requestId:string, signal:AbortSignal){
+  const input=new TextEncoder().encode(`${picture.width}:${picture.height}:${picture.raster}:${message}`);
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",input)),v=>v.toString(16).padStart(2,"0")).join("");
+  const {ticket}=await courseAgentRequest<{ticket:string}>(token,"confirm-image",{page,digest,confirm_once:true},{requestId,signal});
+  if(!ticket || signal.aborted)throw Error("Image confirmation unavailable");
+  return courseAgentRequest<AgentReply>(token,"ask-image",{page,message,picture,image_consent:"bailian-image-once-v1"},{requestId,signal,imageTicket:ticket});
+}
+export const checkLesson = (token:string,page:AgentPage,turn_id:string,prediction:boolean|null) =>
+  courseAgentRequest<LessonDecision>(token,"tools/check-lesson",{page,turn_id,prediction});
+export const scheduleRevisit = (token:string,page:AgentPage,turn_id:string,prediction:boolean|null) =>
+  courseAgentRequest<{id:string;due:number}>(token,"memories/revisit",{page,turn_id,prediction,remember:true});
 export const agentSolveProblem = (token: string, page: AgentPage, problem: StudyProblem, signal?: AbortSignal) =>
   courseAgentRequest<StudyToolResult>(token, "tools/solve", { page, problem }, { signal });
 export const agentRequestStatus = (token: string, page: AgentPage, id: string) =>

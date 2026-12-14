@@ -13,6 +13,7 @@ class ModelRequest:
     # Optional internal callback; it is never part of the provider payload.
     on_dispatch: Callable[[], None] | None = field(default=None, repr=False, compare=False)
     before_dispatch: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    image: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

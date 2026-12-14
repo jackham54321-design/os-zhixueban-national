@@ -1913,13 +1913,14 @@ export async function coachResponse(accessToken:string, page:import("./courseAge
 
 export async function courseAgentRequest<T>(
   accessToken: string, endpoint: string, payload: unknown,
-  options: { method?: "POST" | "PATCH"; requestId?: string; signal?: AbortSignal } = {}
+  options: { method?: "POST" | "PATCH"; requestId?: string; signal?: AbortSignal; imageTicket?: string } = {}
 ): Promise<T> {
   if (!/^[a-z0-9/-]+$/i.test(endpoint) || endpoint.includes("..")) throw new Error("Invalid agent endpoint");
   return requestJson<T>(`/api/v1/learning/global-qa/${endpoint}`, {
     method: options.method ?? "POST",
     body: JSON.stringify(payload),
-    ...(options.requestId ? { headers: { "Idempotency-Key": options.requestId } } : {}),
+    ...(options.requestId ? { headers: { "Idempotency-Key": options.requestId,
+      ...(options.imageTicket && endpoint==="ask-image" ? {"X-Image-Confirmation":options.imageTicket} : {}) } } : {}),
     signal: options.signal
   }, accessToken);
 }
@@ -2511,4 +2512,3 @@ export function saveSchoolTopicProgress(payload: {
   return requestJson('/api/v1/learning/school-final-bank/topic-progress',
     { method: 'PUT', body: JSON.stringify(payload) }, token);
 }
-

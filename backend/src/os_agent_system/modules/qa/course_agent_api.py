@@ -22,9 +22,15 @@ from os_agent_system.modules.qa.agent_memory_journal import MemoryJournalError
 from os_agent_system.modules.qa.api import _require_prefixed_client_request_id
 from os_agent_system.modules.qa.coach import Challenge, coach_events
 from os_agent_system.modules.qa.course_agent_authority import CourseAgentError
-from os_agent_system.modules.qa.course_agent_contract import AgentAsk, AgentPage, StrictModel
+from os_agent_system.modules.qa.course_agent_contract import (
+    AgentAsk,
+    AgentPage,
+    ImageAsk,
+    StrictModel,
+)
 from os_agent_system.modules.qa.course_agent_service import CourseAgentService
 from os_agent_system.modules.qa.study_tools import StudyProblem
+from os_agent_system.modules.qa.vision import MAX_BODY
 
 router = APIRouter(
     prefix="/learning/global-qa",
@@ -54,6 +60,20 @@ class SolveRequest(PageRequest):
 
 class CoachRequest(PageRequest):
     task: Challenge
+
+
+class PictureConfirmation(PageRequest):
+    digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+    confirm_once: bool = Field(strict=True)
+
+
+class PredictionRequest(PageRequest):
+    turn_id: str = Field(min_length=1, max_length=36)
+    prediction: bool | None = Field(strict=True)
+
+
+class RevisitRequest(PredictionRequest):
+    remember: bool = Field(strict=True)
 
 
 class ConsentRequest(PageRequest):
@@ -159,6 +179,66 @@ async def ask(
     return await _call_model(
         request, lambda: _service(request).answer(principal, payload, identifier)
     )
+
+
+@router.post("/confirm-image")
+def confirm_image(
+    payload: PictureConfirmation,
+    request: Request,
+    principal: ShortLivedCurrentPrincipal,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> dict[str, Any]:
+    identifier = _require_prefixed_client_request_id(idempotency_key, "gqa:")
+    if not payload.confirm_once:
+        raise HTTPException(422, detail={"code": "global_qa_image_confirmation_required"})
+    return _call(lambda: _service(request).confirm_image(
+        principal, payload.page, identifier, payload.digest
+    ))
+
+
+@router.post("/ask-image")
+async def ask_image(
+    request: Request,
+    principal: ShortLivedCurrentPrincipal,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> dict[str, Any]:
+    identifier = _require_prefixed_client_request_id(idempotency_key, "gqa:")
+    # Validate privately: a normal FastAPI validation error can echo file contents.
+    body = bytearray()
+    async for part in request.stream():
+        if len(body) + len(part) > MAX_BODY:
+            raise HTTPException(413, detail={"code": "global_qa_image_too_large"})
+        body.extend(part)
+    try:
+        payload = ImageAsk.model_validate_json(body)
+    except ValueError:
+        raise HTTPException(422, detail={"code": "global_qa_image_invalid"}) from None
+    ticket = request.headers.get("X-Image-Confirmation", "")
+    return await _call_model(
+        request, lambda: _service(request).answer(
+            principal, payload, identifier, image_ticket=ticket
+        )
+    )
+
+
+@router.post("/tools/check-lesson")
+def check_lesson(
+    payload: PredictionRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    return _call(lambda: _service(request).check_prediction(
+        principal, payload.page, payload.turn_id, payload.prediction
+    ))
+
+
+@router.post("/memories/revisit")
+def revisit(
+    payload: RevisitRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    if not payload.remember:
+        raise HTTPException(422, detail={"code": "global_qa_revisit_consent_required"})
+    return _call(lambda: _service(request).schedule_revisit(
+        principal, payload.page, payload.turn_id, payload.prediction
+    ))
 
 
 @router.post("/tools/solve")

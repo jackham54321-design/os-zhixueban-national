@@ -1,0 +1,74 @@
+<script setup lang="ts">
+import {onBeforeUnmount,ref,shallowRef} from "vue";
+import {preparePicture,type PicturePreview,type Picture} from "../agentPicture";
+
+const props=defineProps<{busy:boolean;initialText:string}>();
+const emit=defineEmits<{send:[message:string,picture:Picture];cancel:[]}>();
+const shot=shallowRef<PicturePreview>(),question=ref(props.initialText),approved=ref(false),working=ref(false),warning=ref("");
+let revision=0;
+function clear(){
+  revision++;shot.value=undefined;approved.value=false;warning.value="";working.value=false;
+}
+async function select(file?:File){
+  if(!file)return;
+  clear();const current=revision;
+  working.value=true;
+  try{
+    const result=await preparePicture(file);
+    if(revision===current)shot.value=result;
+  }catch(e){
+    if(revision===current)warning.value=e instanceof Error?e.message:"请重新选图。";
+  }finally{if(revision===current)working.value=false}
+}
+function choose(e:Event){
+  const input=e.target as HTMLInputElement;
+  void select(input.files?.[0]);input.value="";
+}
+function paste(e:ClipboardEvent){
+  const file=e.clipboardData?.files[0];
+  if(file?.type.startsWith("image/")){e.preventDefault();void select(file)}
+}
+function submit(){
+  if(!shot.value||!approved.value||!question.value.trim())return;
+  approved.value=false;
+  emit("send",question.value.trim(),shot.value.picture);
+}
+onBeforeUnmount(clear);
+</script>
+<template>
+  <form class="vision" aria-label="看图答疑" @submit.prevent="submit" @paste="!busy && paste($event)">
+    <div class="row"><strong>一起读图</strong><button type="button" :disabled="busy" @click="emit('cancel')">返回对话</button></div>
+    <p>拍下手写步骤、页表或调度图。请先裁掉姓名、学号和无关信息。</p>
+    <div class="row">
+      <label>拍照<input type="file" accept="image/*" capture="environment" :disabled="busy" @change="choose"></label>
+      <label>选图<input type="file" accept="image/png,image/jpeg,image/webp" :disabled="busy" @change="choose"></label>
+      <button v-if="shot" type="button" :disabled="busy" @click="clear">移除</button>
+    </div>
+    <p role="status" v-if="working">正在本机处理图片…</p>
+    <p role="alert" v-if="warning">{{ warning }}</p>
+    <figure v-if="shot">
+      <img :src="shot.preview" alt="实际发送的图像预览">
+      <figcaption>{{shot.picture.width}} × {{shot.picture.height}} · 确认数字、箭头和手写内容清晰可辨</figcaption>
+    </figure>
+    <textarea v-model="question" maxlength="2000" :disabled="busy" @input="approved=false" rows="3" aria-label="关于图片的问题" placeholder="也可粘贴截图。比如：读一下表头，我第一处填错在哪？"></textarea>
+    <label class="ack"><input v-model="approved" type="checkbox" :disabled="!shot || busy || !question.trim()">同意本次将预览图、问题和相关课程资料发送给阿里云百炼。单独开一段对话，本站保存文字问答，不保存图片，也不从本轮生成记忆。</label>
+    <button type="submit" :disabled="busy || !shot || !approved || !question.trim()">{{busy?"正在核对图中条件…":"发送图文"}}</button>
+  </form>
+</template>
+<style scoped>
+.vision{padding:18px;min-height:0;overflow:auto;overscroll-behavior:contain;display:grid;align-content:start;gap:14px;line-height:1.65}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+strong{font-size:20px;margin-right:auto}
+.vision p,figure{margin:0}
+.row label,.vision button{font:600 14px/1.5 var(--ui-font);color:#26305a;position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:white;cursor:pointer}
+.row label{background:#edf1ff;color:#243da4;font-weight:650;overflow:hidden}
+.row label:focus-within{outline:2px solid #294bcf}
+.row input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+img{display:block;width:100%;height:auto;object-fit:contain;border:1px solid var(--line);border-radius:10px}
+figcaption,.ack{font-size:13px;color:var(--muted)}
+.ack input{margin-right:6px;width:18px;height:18px;vertical-align:middle}
+.vision textarea{width:100%;min-width:0;box-sizing:border-box;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line)}
+.vision button:not(:disabled):hover{border-color:#314bce}
+.vision button[type=submit]{background:#314bce;color:white;font-weight:650}
+.vision button:disabled{opacity:.53;cursor:default}
+</style>

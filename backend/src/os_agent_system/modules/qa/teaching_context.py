@@ -158,8 +158,18 @@ def collect_teaching_context(
         title = _text(block.title) or point.name
         reference = _text(block.source_reference) or _text(point.source_reference)
         body = _excerpt_text(block, include_worked_examples=include_worked_examples and not is_demo)
-        for value in (title, reference, body):
-            _ensure_safe(value)
+        _ensure_safe(reference)
+        # These teaching blocks illustrate absolute paths. Omit the entire block
+        # from model evidence, including headings. Never relax the path scanner.
+        examples = {
+            "OS408-FS-KP-03": ("/home/student/a.txt", "/a/b/x"),
+            "OS408-FS-KP-05": ("/data/old.txt",),
+        }.get(point.source_id, ())
+        if any(example in value for example in examples for value in (title, body)):
+            omitted += 1
+            continue
+        _ensure_safe(title)
+        _ensure_safe(body)
         size = len(title) + len(reference) + len(body)
         has_image = block.block_type == "image" and block.asset_source_id and block.asset_url
         if not body and not has_image and not is_demo:

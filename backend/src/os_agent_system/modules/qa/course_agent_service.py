@@ -32,6 +32,7 @@ from os_agent_system.modules.content.models import (
     UserRole,
 )
 from os_agent_system.modules.identity.database_api import IdentityDatabaseApi
+from os_agent_system.modules.learning.checkpoints import load_checkpoint_facts
 from os_agent_system.modules.learning.exam_training_models import ExamPracticeAttempt
 from os_agent_system.modules.learning.models import (
     LearningEvent,
@@ -70,6 +71,7 @@ from os_agent_system.modules.qa.course_agent_contract import (
     AgentAsk,
     AgentPage,
     AgentParagraph,
+    ImageAsk,
     MemoryCandidate,
     answer_purpose,
     prepare_agent_answer,
@@ -106,14 +108,17 @@ from os_agent_system.modules.qa.course_agent_retrieval import (
     text_sha256,
     verify_prepared_selection,
 )
+from os_agent_system.modules.qa.lesson_checks import catalog, choose_teaching_move, lesson_check
 from os_agent_system.modules.qa.study_tools import StudyProblem, solve_study_problem
+from os_agent_system.modules.qa.vision import VISION_ALLOWANCE
 
 STATE = "global_agent_state"
 CONVERSATION = "global_agent_conversation"
 TURN = "global_agent_turn"
 MEMORY = "global_agent_memory"
 MEMORY_JOB = "global_agent_memory_job"
-PROMPT_VERSION = "global-agent-v2.9-one-answer-conditions"
+
+PROMPT_VERSION = "global-agent-v3.0-lesson-vision"
 MEMORY_PROMPT_VERSION = "global-agent-memory-v1"
 # Written by the designated course editor for an unresolved short follow-up.
 FOLLOWUP_CLARIFICATION = "能说说你指的那一步涉及什么，或提几个关键词吗？"
@@ -470,6 +475,97 @@ class CourseAgentService:
                 raise CourseAgentError("global_qa_assessment_hints_only", 403)
             return solve_study_problem(problem)
 
+    @staticmethod
+    def _followups(
+        session: Session, actor: Principal, authority: AgentAuthority, exclusions: MemoryExclusions
+    ) -> list[AiInteraction]:
+        candidates = session.scalars(
+            select(AiInteraction).where(
+                AiInteraction.user_id == actor.user_id,
+                AiInteraction.course_id == authority.course.id,
+                AiInteraction.content_version_id == authority.version.id,
+                AiInteraction.course_path_binding_id == authority.binding_id,
+                AiInteraction.purpose == MEMORY,
+                AiInteraction.processing_status == "completed",
+                AiInteraction.structured_output["revisit_id"].as_string().is_not(None),
+                AiInteraction.created_at >= utc_now() - timedelta(days=10),
+            ).order_by(AiInteraction.created_at, AiInteraction.id)
+        )
+        now = int(utc_now().timestamp())
+        return [
+            row for row in candidates
+            if row.id not in exclusions.record_ids
+            and _data(row).get("conversation_id") not in exclusions.conversation_ids
+            and not set(_data(row).get("origin_turn_ids", [])) & exclusions.source_turn_ids
+            and _data(row).get("due", 0) > now - 7 * 86400
+        ]
+
+    def _owned_check(
+        self, session: Session, actor: Principal, page: AgentPage, authority: AgentAuthority,
+        turn_id: str, exclusions: MemoryExclusions,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        if self._assessment_limited(session, actor, authority, page):
+            raise CourseAgentError("global_qa_assessment_hints_only", 403)
+        turn = self._owned(session, actor, turn_id, TURN, page.course_id)
+        data = _data(turn)
+        ref = (data.get("response") or {}).get("lesson_check") or {}
+        check = catalog()["rules"].get(ref.get("id"))
+        if (
+            not check or ref.get("claim") != check["claim"]
+            or turn.processing_status != "completed"
+            or turn.content_version_id != authority.version.id
+            or turn.course_path_binding_id != authority.binding_id
+            or turn.path_type != page.path_type
+            or turn_id in exclusions.source_turn_ids or turn_id in exclusions.record_ids
+            or data.get("conversation_id") in exclusions.conversation_ids
+            or data.get("has_image") or data.get("assessment_limited")
+        ):
+            raise CourseAgentError("global_qa_item_not_found", 404)
+        return data, {"id": ref["id"], **check}
+
+    def check_prediction(
+        self, actor: Principal, page: AgentPage, turn_id: str, prediction: bool | None
+    ) -> dict[str, Any]:
+        with self.sessions.begin() as session:
+            authority = require_agent_authority(session, actor, self.settings, page)
+            exclusions = self._context_guard(self._state(session, actor, authority), actor)
+            _, check = self._owned_check(session, actor, page, authority, turn_id, exclusions)
+            return {
+                "matched": prediction is check["correct"], "correct": check["correct"],
+                "reason": check["reason"], "prior": check["prior"],
+            }
+
+    def schedule_revisit(
+        self, actor: Principal, page: AgentPage, turn_id: str, prediction: bool | None
+    ) -> dict[str, Any]:
+        """A requested reminder, never a grade. Derive its content from the owned reply."""
+        with self.sessions.begin() as session:
+            authority = require_agent_authority(session, actor, self.settings, page)
+            state = self._state(session, actor, authority)
+            exclusions = self._context_guard(state, actor)
+            data, check = self._owned_check(session, actor, page, authority, turn_id, exclusions)
+            for previous in self._followups(session, actor, authority, exclusions):
+                if _data(previous)["revisit_id"] == check["id"]:
+                    return {"due": _data(previous)["due"], "id": previous.id}
+            days = 3 if prediction is check["correct"] else 1
+            due = int(utc_now().timestamp()) + days * 86400
+            detail = {
+                "kind": "learning_goal", "manual": True,
+                "text": f"独立复习「{check['concept']}」，先回想{check['prior']}。",
+                "source_turn_ids": [], "origin_turn_ids": [turn_id],
+                "conversation_id": data["conversation_id"], "due": due,
+                "revisit_id": check["id"], "transfer": check["transfer"],
+            }
+            with self._dispatch_mutation_scope(actor):
+                row = self._new_row(actor, authority, MEMORY, "gqa:memory:" + new_id(),
+                                    detail, page.path_type)
+                session.add(row)
+                current = _data(state)
+                state.structured_output = {
+                    **current, "generation": int(current.get("generation", 0)) + 1
+                }
+                return {"due": due, "id": row.id}
+
     def policy(self, actor: Principal, page: AgentPage) -> dict[str, Any]:
         with self.sessions.begin() as session:
             authority = require_agent_authority(session, actor, self.settings, page)
@@ -519,9 +615,19 @@ class CourseAgentService:
                 "assessment": limited,
                 "course_assessment_scopes": active_scopes,
             })
+            due = None
+            if not limited and data.get("consent") and data.get("notice_sha256") == NOTICE_SHA256:
+                now = int(utc_now().timestamp())
+                rows = self._followups(session, actor, authority, exclusions)
+                ready = [row for row in rows if _data(row)["due"] <= now]
+                if ready:
+                    first = min(ready, key=lambda row: _data(row)["due"])
+                    due = {"id": first.id, "question": _data(first)["transfer"]}
             return {
                 "enabled": True,
+                "revisit": due,
                 "tools_available": not limited,
+                "vision_available": not limited,
                 "coach_available": not limited and page.path_type == "beginner",
                 "consented": bool(
                     data.get("consent") and data.get("notice_sha256") == NOTICE_SHA256
@@ -787,7 +893,7 @@ class CourseAgentService:
         limited = self._assessment_limited(session, actor, authority, request.page)
         if limited and (
             request.explanation == "full"
-            or request.use_my_answer
+            or request.use_my_answer or isinstance(request, ImageAsk)
             or request.tool_problem is not None
             or request.prepare_problem
         ):
@@ -895,7 +1001,7 @@ class CourseAgentService:
             limited = self._assessment_limited(session, actor, authority, request.page)
             if limited and (
                 request.explanation == "full"
-                or request.use_my_answer
+                or request.use_my_answer or isinstance(request, ImageAsk)
                 or request.tool_problem is not None
                 or request.prepare_problem
             ):
@@ -1072,6 +1178,8 @@ class CourseAgentService:
         for old in prior:
             data = _data(old)
             if old.id in exclusions.source_turn_ids or old.id in exclusions.record_ids:
+                continue
+            if data.get("has_image"):
                 continue
             if data.get("personal_answer_used") and not request.use_my_answer:
                 continue
@@ -1498,7 +1606,7 @@ class CourseAgentService:
             limited = self._assessment_limited(session, actor, authority, request.page)
             if limited and (
                 request.explanation == "full"
-                or request.use_my_answer
+                or request.use_my_answer or isinstance(request, ImageAsk)
                 or request.tool_problem is not None
                 or request.prepare_problem
             ):
@@ -1614,6 +1722,8 @@ class CourseAgentService:
             ):
                 raise CourseAgentError("global_qa_item_not_found", 404)
             request_data = request.model_dump()
+            if isinstance(request, ImageAsk):
+                request_data["image_digest"] = self._digest({"pixels": request.picture.url})
             # Preserve keys issued before the optional tool field existed.
             if request.tool_problem is None:
                 request_data.pop("tool_problem", None)
@@ -1667,7 +1777,7 @@ class CourseAgentService:
                     < timedelta(seconds=2 * self.settings.model_timeout_seconds + 30)
                 ):
                     raise CourseAgentError("global_qa_request_in_progress", 409)
-                if turn.attempt_count >= 3:
+                if isinstance(request, ImageAsk) or turn.attempt_count >= 3:
                     raise CourseAgentError("global_qa_retry_limit", 409)
             else:
                 turn = self._new_row(
@@ -1678,7 +1788,10 @@ class CourseAgentService:
                     {
                         "conversation_id": conversation.id,
                         "question": request.message,
-                        "personal_answer_used": request.use_my_answer,
+                        "personal_answer_used": (
+                            request.use_my_answer or isinstance(request, ImageAsk)
+                        ),
+                        "has_image": isinstance(request, ImageAsk),
                     },
                     request.page.path_type,
                     status="processing",
@@ -1718,9 +1831,21 @@ class CourseAgentService:
             # Do not reintroduce pre-assessment answers through free-form
             # memories while only general hints are allowed.
             memory_rows = (
-                [] if limited
+                [] if limited or isinstance(request, ImageAsk)
                 else self._memory_rows(session, actor, request.page.course_id, exclusions)
             )
+            # A timed follow-up is not a permanent or unrelated learner trait.
+            check = lesson_check(request, context, limited)
+            memory_rows = [
+                row for row in memory_rows
+                if not _data(row).get("revisit_id") or (
+                    check and _data(row)["revisit_id"] == check["id"]
+                    and row.content_version_id == authority.version.id
+                    and row.course_path_binding_id == authority.binding_id
+                    and _data(row)["due"] > int(utc_now().timestamp()) - 7 * 86400
+                    and not set(_data(row).get("origin_turn_ids", [])) & exclusions.source_turn_ids
+                )
+            ]
             terms = set(
                 re.findall(
                     r"[a-zA-Z0-9]{2,}|[\u4e00-\u9fff]{2}",
@@ -1795,16 +1920,33 @@ class CourseAgentService:
                 }
             # Preserve the full canonical context in the sealed snapshot. New
             # answers may cite substantive excerpts, not standalone headings.
+            summary = (
+                {} if isinstance(request, ImageAsk)
+                else self._summary(session, actor, authority, request.page)
+            )
+            if check and request.page.point_source_id and not authority.bank:
+                facts = load_checkpoint_facts(
+                    session, actor.user_id, [authority.course.id],
+                    [authority.version.id], [authority.binding_id],
+                )
+                move = choose_teaching_move(
+                    facts, request.page.point_source_id, request.page.path_type
+                )
+                if move:
+                    summary["teaching_suggestion"] = move
             prompt = build_agent_prompt(
                 request,
                 answer_context,
-                summary=self._summary(session, actor, authority, request.page),
+                summary=summary,
                 shared_answers=self._shared_answers(session, actor, request),
                 history=history,
                 memories=memories,
                 assessment_limited=limited,
             )
-            self._reserve(session, state, prompt, answer_purpose(request))
+            budget_prompt = prompt
+            if isinstance(request, ImageAsk):
+                budget_prompt += " " * VISION_ALLOWANCE
+            self._reserve(session, state, budget_prompt, answer_purpose(request))
             # A retry after a code upgrade uses the current prompt, even when the
             # failed turn was created under an older version.
             turn.prompt_version = PROMPT_VERSION
@@ -1832,7 +1974,43 @@ class CourseAgentService:
                 self._assessment_marker(session, actor, authority, request.page),
             )
 
-    def answer(self, actor: Principal, request: AgentAsk, request_id: str) -> dict[str, Any]:
+    def _image_signature(
+        self, actor: Principal, page: AgentPage, identifier: str, digest: str, expires: int,
+        policy: dict[str, Any],
+    ) -> str:
+        return self._digest([
+            "bailian-image-once-v1", actor.user_id, actor.access_token_id, page.model_dump(),
+            identifier, digest, expires, policy["visibility_revision"],
+        ])
+
+    def confirm_image(
+        self, actor: Principal, page: AgentPage, identifier: str, digest: str
+    ) -> dict[str, Any]:
+        policy = self.policy(actor, page)
+        if not policy["vision_available"] or not policy["consented"]:
+            raise CourseAgentError("global_qa_image_confirmation_required", 403)
+        expires = int(utc_now().timestamp()) + 120
+        signature = self._image_signature(actor, page, identifier, digest, expires, policy)
+        return {"ticket": f"{expires}.{signature}"}
+
+    def answer(
+        self, actor: Principal, request: AgentAsk, request_id: str, *, image_ticket: str = ""
+    ) -> dict[str, Any]:
+        if isinstance(request, ImageAsk):
+            policy = self.policy(actor, request.page)
+            if not policy["vision_available"]:
+                raise CourseAgentError("global_qa_assessment_hints_only", 403)
+            stamp, _, signature = image_ticket.partition(".")
+            expires = int(stamp) if re.fullmatch("[0-9]{10}", stamp) else 0
+            expected = self._image_signature(
+                actor, request.page, request_id, request.picture.digest(request.message),
+                expires, policy,
+            )
+            if (
+                not policy["consented"] or expires <= int(utc_now().timestamp())
+                or not signature.isascii() or not hmac.compare_digest(signature, expected)
+            ):
+                raise CourseAgentError("global_qa_image_confirmation_required", 403)
         with self._work_scope(actor, request.page, "answer"):
             return self._answer(actor, request, request_id)
 
@@ -1894,8 +2072,11 @@ class CourseAgentService:
             dispatch = _DeferredDispatch(lambda: self._check_before_dispatch(actor, request, lease))
             try:
                 generated = self.gateway.generate(
-                    ModelRequest(answer_purpose(request), PROMPT_VERSION, lease.prompt,
-                                 on_dispatch=dispatch.release, before_dispatch=dispatch.begin)
+                    ModelRequest(
+                        answer_purpose(request), PROMPT_VERSION, lease.prompt,
+                        image=request.picture.url if isinstance(request, ImageAsk) else None,
+                        on_dispatch=dispatch.release, before_dispatch=dispatch.begin,
+                    )
                 )
             finally:
                 dispatch.release()
@@ -2016,6 +2197,11 @@ class CourseAgentService:
                     "binding_id": authority.binding_id,
                     "memory_status": "not_requested",
                 }
+                check = lesson_check(
+                    request, lease.context.for_new_answer(), lease.assessment_limited
+                )
+                if check and used.intersection(check["evidence_ids"]):
+                    response["lesson_check"] = {k: check[k] for k in ("id", "concept", "claim")}
                 if request.tool_problem is not None:
                     response["tool_result"] = solve_study_problem(request.tool_problem)
                 if (
@@ -2047,6 +2233,7 @@ class CourseAgentService:
             # This separate, economical call never receives assistant text or shared answers.
             if (
                 not request.use_my_answer
+                and not isinstance(request, ImageAsk)
                 and request.tool_problem is None
                 and not request.prepare_problem
                 and not lease.assessment_limited
@@ -2299,6 +2486,7 @@ class CourseAgentService:
                         "kind": _data(r).get("kind"),
                         "text": _data(r).get("text"),
                         "manual": bool(_data(r).get("manual")),
+                        **({"due": _data(r)["due"]} if _data(r).get("revisit_id") else {}),
                         "created_at": r.created_at.isoformat(),
                     }
                     for r in rows[:50]
@@ -2373,6 +2561,8 @@ class CourseAgentService:
                     )
                 ).all()
                 for row in [conversation, *rows]:
+                    if _data(row).get("has_image"):
+                        row.request_fingerprint = None
                     row.output_text = None
                     row.structured_output = {"forgotten": True}
                     row.processing_status = "forgotten"

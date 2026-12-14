@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from os_agent_system.modules.qa.study_tools import StudyProblem
+from os_agent_system.modules.qa.vision import Picture
 
 AgentPath = Literal["beginner", "exam_408", "final_review"]
 MemoryKind = Literal["preference", "learning_goal", "open_question", "conversation_summary"]
@@ -49,6 +50,20 @@ class AgentAsk(StrictModel):
             raise ValueError("answer_sharing_not_enabled")
         if self.prepare_problem and self.tool_problem is not None:
             raise ValueError("prepare_and_confirm_are_separate_steps")
+        return self
+
+
+class ImageAsk(AgentAsk):
+    picture: Picture = Field(exclude=True, repr=False)
+    image_consent: Literal["bailian-image-once-v1"]
+
+    @model_validator(mode="after")
+    def standalone(self) -> ImageAsk:
+        if (
+            self.conversation_id is not None or self.use_my_answer or self.shared_answer is not None
+            or self.history_attempt_ids or self.tool_problem or self.prepare_problem
+        ):
+            raise ValueError("standalone_image_required")
         return self
 
 
@@ -106,6 +121,8 @@ _COMPLEX = re.compile(
 
 
 def answer_purpose(request: AgentAsk) -> str:
+    if isinstance(request, ImageAsk):
+        return "global_course_qa"
     concrete_question = bool(
         request.page.exam_question_id
         or request.page.school_question_id
@@ -227,7 +244,7 @@ def prepare_optional_problem_answer(
         raise ValueError("answer_nested_too_deep") from error
     if not isinstance(data, dict):
         raise ValueError("answer_not_object")
-    repairs = ()
+    repairs: tuple[str, ...] = ()
     if data.get("problem_suggestion") is not None:
         try:
             TypeAdapter(StudyProblem).validate_python(data["problem_suggestion"])
