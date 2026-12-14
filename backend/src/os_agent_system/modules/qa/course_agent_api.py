@@ -78,6 +78,12 @@ class PredictionRequest(PageRequest):
     prediction: bool | None = Field(strict=True)
 
 
+class PracticeRequest(PageRequest):
+    key: str = Field(pattern=r"^[0-9a-f]{64}$")
+    choice: int | None = Field(strict=True, ge=0, le=1)
+    remember: bool = Field(strict=True)
+
+
 class RevisitRequest(PredictionRequest):
     remember: bool = Field(strict=True)
 
@@ -254,6 +260,17 @@ def check_lesson(
 ) -> dict[str, Any]:
     return _call(lambda: _service(request).check_prediction(
         principal, payload.page, payload.turn_id, payload.prediction
+    ))
+
+
+@router.post("/memories/practice")
+def practice(
+    payload: PracticeRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    if not payload.remember:
+        raise HTTPException(422, detail={"code": "global_qa_revisit_consent_required"})
+    return _call(lambda: _service(request).practice_answer(
+        principal, payload.page, payload.key, payload.choice
     ))
 
 

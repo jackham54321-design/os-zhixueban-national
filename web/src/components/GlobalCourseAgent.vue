@@ -38,6 +38,7 @@ const receipt = ref<AgentDraft["receipt"]>();
 const turns = ref<AgentTurn[]>([]), conversationList = ref<AgentConversation[]>([]), memories = ref<AgentMemory[]>([]);
 const nextConversations = ref<number | null>(null), nextMemories = ref<number | null>(null), nextTurns = ref<number | null>(null);
 const CoachLab = defineAsyncComponent(()=>import("./CoachLab.vue"));
+const TutorPractice=defineAsyncComponent(()=>import("./TutorPractice.vue"));
 const LessonCheck=defineAsyncComponent(()=>import("./LessonCheck.vue"));
 const WorkReview=defineAsyncComponent(()=>import("./WorkReview.vue"));
 const photo=ref<{id:string;preview:string}>();
@@ -247,9 +248,10 @@ function clearVisibleHistory(): void {
 async function recheckVisibleState(): Promise<void> {
   if (visibilityController || !open.value || document.visibilityState === "hidden" || props.suspended
       || !page.value || !policy.value || assessmentRequestPending.value
-      || !(policy.value.revisit || policy.value.tutoring || waitingForReceipt.value || turns.value.length || conversationList.value.length || memories.value.length || answerHistory.value.length || busy.value || view.value === 'picture' || view.value === 'tools' || view.value === 'coach')) return;
+      || !(policy.value.practice || policy.value.revisit || policy.value.tutoring || waitingForReceipt.value || turns.value.length || conversationList.value.length || memories.value.length || answerHistory.value.length || busy.value || view.value === 'picture' || view.value === 'tools' || view.value === 'coach')) return;
   const current = generation, currentSignature = signature.value, currentUser = props.userId, currentToken = props.accessToken;
   const previous = policy.value.visibility_revision;
+  const previousPractice = policy.value.practice;
   const probe = new AbortController(); visibilityController = probe;
   const stillCurrent = () => current === generation && currentSignature === signature.value
     && currentUser === props.userId && currentToken === props.accessToken && open.value
@@ -265,6 +267,7 @@ async function recheckVisibleState(): Promise<void> {
     if(policy.value && latest.visibility_revision===previous){
       policy.value.revisit=latest.revisit;
       policy.value.tutoring=latest.tutoring;
+      if(policy.value.practice===previousPractice)policy.value.practice=latest.practice;
     }
     if (latest.visibility_revision !== previous || !latest.enabled || latest.consented !== policy.value?.consented
       || (view.value === "picture" && (!latest.vision_available || !latest.tools_available))
@@ -364,7 +367,7 @@ function invalidateVisibleHistory(): void {
 function onVisibilityChange(): void {
   if (document.visibilityState === "hidden") {
     clearVisibleHistory();
-    if(policy.value)policy.value.revisit=null;
+    if(policy.value){policy.value.revisit=null;policy.value.practice=null;}
   } else if (refreshStoredAssessments(true)) {
     return;
   } else if (open.value && (view.value==="coach" || view.value==="picture") && policy.value) {
@@ -712,6 +715,7 @@ async function changeMemory(item: AgentMemory, forget = false): Promise<void> {
     else await agentEditMemory(props.accessToken, page.value, item.id, memoryEditText.value.trim());
     if (current !== generation) return;
     if(policy.value?.revisit?.id===item.id)policy.value.revisit=null;
+    if(policy.value && item.kind==="tutor_practice")policy.value.practice=null;
     memoryEditId.value = null; pending.value = undefined;
     const refreshed = await agentMemories(props.accessToken, page.value);
     if (current === generation) { memories.value = refreshed.items; nextMemories.value = refreshed.next_offset ?? null; }
@@ -840,8 +844,11 @@ onBeforeUnmount(() => {
           :ask-enabled="!!policy.consented && policy.tools_available===true && !busy && !draft && !pending && !receipt && !toolProblem"
           @ask="askWithTool" @navigate="closePanel" />
         <section v-else-if="view === 'history'" class="agent-history"><p v-if="!conversationList.length">还没有保存的对话。</p><article v-for="item in conversationList" :key="item.id"><button type="button" :disabled="busy || suspended" @click="restoreConversation(item.id)">{{ item.title }}</button><button type="button" class="agent-subtle" :disabled="busy || suspended" @click="forgetConversation(item)">删除</button></article></section>
-        <section v-else-if="view === 'memory'" class="agent-memory"><p>记忆帮助衔接疑问和调整讲法，不代表正式掌握度。</p><p v-if="!memories.length">目前没有可用记忆。助教会从你明确表达的偏好、目标和疑问中逐步整理。</p><article v-for="item in memories" :key="item.id"><span class="agent-tag">{{ memoryLabels[item.kind] ?? '讨论记录' }}{{ item.due ? ' · '+new Date(item.due*1000).toLocaleDateString('zh-CN')+' 复习' : item.manual ? ' · 你已纠正' : '' }}</span><template v-if="memoryEditId === item.id"><label :for="`memory-${item.id}`">修改记忆</label><textarea :id="`memory-${item.id}`" v-model="memoryEditText" maxlength="240"/><button type="button" :disabled="busy || suspended || !memoryEditText.trim()" @click="changeMemory(item)">保存修改</button><button type="button" @click="memoryEditId = null">取消</button></template><template v-else><p>{{ item.text }}</p><button v-if="!item.due" type="button" :disabled="busy || suspended" @click="memoryEditId = item.id; memoryEditText = item.text">纠正</button><button type="button" :disabled="busy || suspended" @click="changeMemory(item, true)">{{item.due?"取消提醒并遗忘":"遗忘"}}</button></template></article><details><summary>关闭助教</summary><p>停止使用个人答疑上下文。对话与记忆可单独删除，课程作答保持原样。</p><button type="button" :disabled="busy || suspended" @click="consent(false)">关闭课程助教</button></details></section>
+        <section v-else-if="view === 'memory'" class="agent-memory"><p>记忆帮助衔接疑问和调整讲法，不代表正式掌握度。</p><p v-if="!memories.length">目前没有可用记忆。助教会从你明确表达的偏好、目标和疑问中逐步整理。</p><article v-for="item in memories" :key="item.id"><span class="agent-tag">{{ memoryLabels[item.kind] ?? '讨论记录' }}{{ item.due ? ' · '+new Date(item.due*1000).toLocaleDateString('zh-CN')+' 复习' : item.manual ? ' · 你已纠正' : '' }}</span><template v-if="memoryEditId === item.id"><label :for="`memory-${item.id}`">修改记忆</label><textarea :id="`memory-${item.id}`" v-model="memoryEditText" maxlength="240"/><button type="button" :disabled="busy || suspended || !memoryEditText.trim()" @click="changeMemory(item)">保存修改</button><button type="button" @click="memoryEditId = null">取消</button></template><template v-else><p>{{ item.text }}</p><button v-if="!item.due && item.kind!=='tutor_practice'" type="button" :disabled="busy || suspended" @click="memoryEditId = item.id; memoryEditText = item.text">纠正</button><button type="button" :disabled="busy || suspended" @click="changeMemory(item, true)">{{item.due?"取消提醒并遗忘":"遗忘"}}</button></template></article><details><summary>关闭助教</summary><p>停止使用个人答疑上下文。对话与记忆可单独删除，课程作答保持原样。</p><button type="button" :disabled="busy || suspended" @click="consent(false)">关闭课程助教</button></details></section>
         <section v-else-if="view !== 'tools'" ref="threadBody" class="agent-thread" aria-label="答疑对话" aria-live="polite">
+          <TutorPractice v-if="view==='chat' && !paused && !revisit && !turns.length && !draft && !busy && !pending && !receipt && !toolProblem && !useMyAnswer && page && !page.formal_assessment && !suspended && !assessmentRequestPending && policy.consented && policy.tools_available && policy.practice"
+            :key="signature+policy.visibility_revision+policy.practice.concept" :plan="policy.practice" :page="effectivePage()" :token="accessToken"
+            @advance="policy.practice=$event" @pause="pauseAdvice" @ask="suggest" />
           <aside v-if="view==='chat' && revisit && !draft && !busy && !pending && !receipt && !toolProblem" class="revisit">
             <strong>到你约好的复习时间了</strong>
             <p>{{revisit.question}}</p>
@@ -852,6 +859,7 @@ onBeforeUnmount(() => {
             <span>根据本课练习</span>
             <h3>{{moveLabel[tutoring.mode]}}</h3>
             <p>{{tutoring.reason}}</p>
+            <small v-if="tutoring.evidence">{{tutoring.evidence}}</small>
             <RouterLink v-if="tutoring.url && safeHref(tutoring.url)" :to="safeHref(tutoring.url)!" @click="closePanel">回看「{{tutoring.title}}」 →</RouterLink>
             <div><button type="button" @click="suggest(tutoring.prompt)">准备一个问题</button>
               <button type="button" @click="pauseAdvice">暂停 24 小时</button></div>
@@ -868,6 +876,11 @@ onBeforeUnmount(() => {
           <article v-for="turn in turns" :key="turn.id" class="agent-turn" :class="{ 'reply-arrived': latestReply && turn.id===latestReply }">
             <p class="agent-question">{{ turn.question }}</p>
             <template v-if="turn.response">
+              <details v-if="turn.response.conditional_steps?.length && policy.tools_available && !page?.formal_assessment && !assessmentRequestPending && !suspended && turn.response.binding_id===policy.binding_id && turn.response.content_version_id===policy.content_version_id" class="tutor-steps">
+                <summary>按题设推演 · {{turn.response.conditional_steps.length}} 步</summary>
+                <ol><li v-for="step in turn.response.conditional_steps" :key="step">{{step}}</li></ol>
+                <small>按同一情境下的课程简化规则推导。</small>
+              </details>
               <StudyToolTrace v-if="turn.response.tool_result" :result="turn.response.tool_result" />
               <div v-for="(part,index) in turn.response.paragraphs" :key="index" class="agent-paragraph">
                 <span class="agent-tag">{{ part.kind === 'course' ? '课程资料解读' : part.kind === 'supplement' ? '通用补充 / 自行推导' : '需要确认' }}</span>
@@ -1045,6 +1058,8 @@ onBeforeUnmount(() => {
 .case-pair p,.case-pair div{font-size:14px;margin:10px 0;padding:8px 10px;border-radius:10px;background:white}
 .case-pair div{background:#e3f7bd}
 .agent-panel .case-pair button{color:#3442a3;text-align:left;border:0;background:transparent;padding-left:0}
+.tutor-steps{padding:12px 16px;margin-bottom:16px;background:#eff8dc;border-radius:14px;line-height:1.7;overflow-wrap:anywhere}
+.tutor-steps summary{cursor:pointer;font-weight:650}.tutor-steps ol{padding-left:1.4em}.tutor-steps li+li{margin-top:.45em}
 .revisit{background:#f0ecff;padding:16px;margin:0 0 18px;border-radius:14px;line-height:1.6}
 .revisit button{background:white;border:1px solid #d8d2ec;border-radius:10px;padding:8px;min-height:42px;margin:4px}
 .agent-compose-heading .picture-action {min-height:38px;padding:5px 12px;border-radius:12px;background:#e5f6ba;color:#20391b;font-weight:650}

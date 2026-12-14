@@ -89,6 +89,7 @@ class ScopedHybridRetriever:
         scope: Sequence[str],
         current: str | None = None,
         limit: int = 3,
+        semantic_only: bool = False,
     ) -> PreparedSelection:
         if limit < 1:
             raise ValueError("retrieval_invalid_limit")
@@ -140,6 +141,9 @@ class ScopedHybridRetriever:
                 query_vectors[0], documents, cached[3], limit=20,
                 minimum_similarity=self.minimum_similarity,
             )
+            if semantic_only:
+                ids = ([current] if current else []) + [k for k in dense if k != current]
+                return PreparedSelection(fingerprint, text_sha256(query), tuple(ids[:limit]))
             # A purely lexical overlap is not evidence of relevance when the local
             # semantic check has rejected every candidate. Preserve explicit current-page context.
             selected = reciprocal_rank_fusion(

@@ -5,11 +5,23 @@ import type { StudyProblem, StudyToolResult } from "./studyTools";
 export interface TutoringMove {
   mode:"prerequisite"|"contrast"|"transfer"|"independent"|"recall"|"quiet";
   reason:string;
+  evidence?:string;
   prompt:string;
   title?:string;
   url?:string;
 }
+export interface TutorPractice {
+  concept:string; step:number; guidance?:string;
+  phase:"diagnose"|"transfer"|"waiting"|"recall"|"retry"|"done"|"relearn";
+  key?:string; question?:string; choices?:string[]; due?:number;
+}
+export interface PracticeReply {
+  matched:boolean;answer:string;why:string;trace:string[];next:TutorPractice;
+}
+export const practiceAnswer=(token:string,page:AgentPage,key:string,choice:number|null)=>
+  courseAgentRequest<PracticeReply>(token,"memories/practice",{page,key,choice,remember:true});
 export interface AgentPolicy {
+  practice?:TutorPractice|null;
   tutoring?: TutoringMove | null;
   enabled: boolean; consented: boolean; notice: string; notice_version: string; notice_sha256: string;
   content_version_id: string; binding_id: string; version_label: string; visibility_revision?: string;
@@ -33,6 +45,7 @@ export const checkWorksheet = (token:string,page:AgentPage,worksheet:Worksheet,s
   courseAgentRequest<WorkReport>(token,"tools/check-worksheet",{page,worksheet,confirmed:true},{signal});
 
 export interface AgentReply {
+  conditional_steps?:string[];
   worksheet?: Worksheet;
   contrast?: {contrast:string;condition:string;left:string;right:string;calculation?:string;test:string};
   lesson_check?: LessonProbe;

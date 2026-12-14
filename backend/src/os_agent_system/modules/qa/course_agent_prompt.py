@@ -8,6 +8,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
+from os_agent_system.modules.qa import tutor_constraints
 from os_agent_system.modules.qa.coach import grounding
 from os_agent_system.modules.qa.course_agent_context import AgentContext
 from os_agent_system.modules.qa.course_agent_contract import AgentAsk, ImageAsk
@@ -135,6 +136,17 @@ def build_agent_prompt(
         and not request.prepare_problem and not request.tool_problem
         and not request.use_my_answer and not isinstance(request, ImageAsk)
     ):
+        checks=tutor_constraints.inspect(request.message,context)
+        if checks:
+            data["evidence_checks"]=checks
+            rules+=(
+                "\nevidence_checks 是程序核对结果。"
+                "missing 时不声称本课有依据；partial 只表示主题匹配，"
+                "须读原文核对。conflict 或 inconsistent 时指出冲突条件并追问，"
+                "不引用矛盾段落下结论。"
+                "conditional_steps 是简化模型条件推论，"
+                "逐步核对是否属于同一情境，只用 supplement 表述。"
+            )
         plan = source_plan(request.message, context)
         if plan:
             data["question_evidence"] = plan
