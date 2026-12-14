@@ -9,7 +9,7 @@ import { studioEnabled, useMotionMode } from "../motionStudio";
 import { defineAsyncComponent } from "vue";
 const mode = useMotionMode();
 const ChipPal = defineAsyncComponent(() => import("./ChipPal.vue"));
-const CourseAtlas = defineAsyncComponent(() => import("./CourseAtlas.vue"));
+import CourseAtlas, { atlasChapters } from "./CourseAtlas.vue";
 import { useFreshLayout } from "../uiPreferences";
 import { learningAccessMode, learningWritesAllowed } from "./learningAccess";
 import {
@@ -28,6 +28,9 @@ const router = useRouter();
 
 const overview = ref<LearningOverview[]>([]);
 const freshLayout = useFreshLayout();
+const atlasCourses = computed(() => new Set(overview.value.filter(course =>
+  studioEnabled && freshLayout && course.available_paths.includes("beginner") && atlasChapters(course).length
+)));
 const primaryAction = computed(() => {
   const priorities = { resume: 0, review: 1, remediate: 2, continue: 3, next: 4, start_first: 5 };
   return overview.value.flatMap(course => learningWritesAllowed(course) && course.next_action ? [course.next_action] : [])
@@ -294,7 +297,7 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
       />
 
       <template v-if="learningAccessMode(course) !== 'content_under_review'">
-      <CourseAtlas v-if="studioEnabled && freshLayout && course.available_paths.includes('beginner')"
+      <CourseAtlas v-if="atlasCourses.has(course)"
         :course="course" :mode="mode" :key="course.content_version_id" />
 
       <section v-if="!primaryAction && course.continue_target && learningAccessMode(course) !== 'teacher_review_online'" class="continue-panel">
@@ -365,7 +368,7 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
         </div>
       </details>
 
-      <details data-fold-section="chapter-summary-title"
+      <details v-if="!atlasCourses.has(course)" data-fold-section="chapter-summary-title"
         class="learning-section"
         :aria-labelledby="`chapter-summary-title-${course.course_id}`"
       >
