@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -8,6 +9,7 @@ from contextvars import copy_context
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import Field
 
 from os_agent_system.core.rate_limit import enforce_qa_rate_limit
@@ -18,6 +20,7 @@ from os_agent_system.core.security import (
 from os_agent_system.modules.content.access import ContentVersionAccessError
 from os_agent_system.modules.qa.agent_memory_journal import MemoryJournalError
 from os_agent_system.modules.qa.api import _require_prefixed_client_request_id
+from os_agent_system.modules.qa.coach import Challenge, coach_events
 from os_agent_system.modules.qa.course_agent_authority import CourseAgentError
 from os_agent_system.modules.qa.course_agent_contract import AgentAsk, AgentPage, StrictModel
 from os_agent_system.modules.qa.course_agent_service import CourseAgentService
@@ -47,6 +50,10 @@ class ListRequest(PageRequest):
 
 class SolveRequest(PageRequest):
     problem: StudyProblem
+
+
+class CoachRequest(PageRequest):
+    task: Challenge
 
 
 class ConsentRequest(PageRequest):
@@ -159,6 +166,24 @@ def solve(
     payload: SolveRequest, request: Request, principal: ShortLivedCurrentPrincipal
 ) -> dict[str, Any]:
     return _call(lambda: _service(request).solve_problem(principal, payload.page, payload.problem))
+
+
+@router.post("/tools/coach")
+def coach(
+    payload: CoachRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> StreamingResponse:
+    # Resolve scope and assessment restrictions before the first response byte.
+    if payload.page.path_type != "beginner" or payload.page.formal_assessment:
+        raise HTTPException(403, detail={"code": "global_qa_assessment_hints_only"})
+    result = _call(
+        lambda: _service(request).solve_problem(principal, payload.page, payload.task.problem)
+    )
+    events = coach_events(payload.task, result)
+    return StreamingResponse(
+        (json.dumps(event, ensure_ascii=False) + "\n" for event in events),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.post("/conversations/list")

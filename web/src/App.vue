@@ -45,6 +45,7 @@ import { isCpuLesson } from "./scheduleLens";
 import { useFreshLayout } from "./uiPreferences";
 import { studioEnabled } from "./motionStudio";
 import { courseAgentContextKey, type AgentPageSlot } from "./courseAgentContext";
+import { launchCoach, type Problem } from "./coach";
 
 interface SystemState {
   live: Health;
@@ -66,6 +67,8 @@ const sessionUserId = ref("anonymous");
 const sessionValidated = ref(false);
 const sessionExpired = ref(false);
 const agentEnabled = import.meta.env.VITE_GLOBAL_COURSE_AGENT === "true";
+const assistant = ref<{ openCoach: (course:string,seed?:Problem)=>Promise<boolean> }>();
+if (agentEnabled) provide(launchCoach, async (course,seed) => await assistant.value?.openCoach(course,seed) ?? false);
 const agentContext = shallowRef<AgentPageSlot>(null);
 const agentDocked = ref(false);
 provide(courseAgentContextKey, agentContext);
@@ -717,7 +720,7 @@ watch(() => route?.fullPath, async (_path, previous) => {
   </div>
   <PageSupplement ref="supplement" :page="pageKey" :entries="helpEntries" />
   <GlobalCourseAgent v-if="agentEnabled && sessionValidated && !publicLearning && (isTeacher || (isStudent && (pilotStatus?.learning_access_allowed ?? pilotStatus?.current_consent_granted))) && (!pilotStatus?.roster_required || pilotStatus?.roster_bound)"
-    :key="`agent:${sessionUserId}`" :access-token="pilotToken" :user-id="sessionUserId"
+    ref="assistant" :key="`agent:${sessionUserId}`" :access-token="pilotToken" :user-id="sessionUserId"
     :context="agentContext" :suspended="sessionExpired || !!sessionRestoreError"
     @dock="agentDocked = $event" />
   </div>

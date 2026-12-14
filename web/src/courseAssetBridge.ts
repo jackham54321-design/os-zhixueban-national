@@ -134,6 +134,26 @@ export type CourseAssetState = PartitionAssetState | BufferAssetState | PagingAs
 export const COURSE_ASSET_STATE = "os-agent:course-asset-state:v1";
 export const COURSE_ASSET_CONTROL = "os-agent:course-asset-control:v1";
 
+export function pageFaultScene(mode:FaultMode, step:number):PageFaultAssetState {
+    const phases = {single:["start","fault","io","ready","retry","complete"],
+      double:["start","fault","io","ready","retry","fault","io","ready","retry","complete"],
+      external:["start","boundary","external","complete"]} as const;
+    if (!integer(step,0,phases[mode].length-1)) throw new RangeError("Invalid fault step");
+    const phase = phases[mode][step]!;
+    const pc = mode === "external" && step > 0 || phase === "complete" ? 104 : 100;
+    const savedPC = mode === "external" ? (step >= 2 ? 104 : null) : step > 0 ? 100 : null;
+    const pageFaults = mode === "external" ? 0 : mode === "double" && step >= 5 ? 2 : Number(step > 0);
+    const residentPages: FaultPage[] = mode === "external" || step < 3 ? [] : mode === "double" && step >= 7 ? ["A","B"] : ["A"];
+    const processState = phase === "io" ? "阻塞" : phase === "ready" ? "就绪" : "运行";
+    const retried = mode === "external" ? 0 : mode === "double" && step >= 8 ? 2 : Number(step >= 4);
+    const activePage = mode === "external" || step === 0 || phase === "complete" ? null : mode === "double" && step >= 5 ? "B" : "A";
+    const cpuPhase = {start:"执行PC100",fault:"内核处理缺页异常",io:"等待外存I/O，CPU可调度别的进程",
+      ready:"I/O完成通知已处理，等待调度",retry:"重新执行PC100",boundary:"PC100已完成，进入指令边界",
+      external:"处理外部中断通知",complete:mode === "external" ? "返回并执行PC104" : "PC100执行成功，准备PC104"}[phase];
+    return {topic:"page-fault-interrupt",visible:true,mode,step,totalSteps:phases[mode].length-1,pc,savedPC,pageFaults,
+      processState,residentPages,retried,completed:phase === "complete",cpuPhase,phase,activePage};
+}
+
 // Validate the existing lesson's published facts; these do not drive its steps.
 const IO_FACTS = {
   direct: [["待启动",null,0,"尚未"],["启动","—",0,"尚未"],["反复查询","—",0,"未就绪"],
@@ -198,27 +218,16 @@ export function parseCourseAssetState(value: unknown, topic: CourseAssetTopic): 
   if (topic === "page-fault-interrupt") {
     const mode = value.mode;
     if (mode !== "single" && mode !== "double" && mode !== "external") return null;
-    const phases = {single:["start","fault","io","ready","retry","complete"],
-      double:["start","fault","io","ready","retry","fault","io","ready","retry","complete"],
-      external:["start","boundary","external","complete"]} as const;
-    if (!integer(value.step,0,phases[mode].length-1) || value.totalSteps !== phases[mode].length-1) return null;
-    const step = value.step, phase = phases[mode][step]!;
-    const pc = mode === "external" && step > 0 || phase === "complete" ? 104 : 100;
-    const savedPC = mode === "external" ? (step >= 2 ? 104 : null) : step > 0 ? 100 : null;
-    const pageFaults = mode === "external" ? 0 : mode === "double" && step >= 5 ? 2 : Number(step > 0);
-    const residentPages: FaultPage[] = mode === "external" || step < 3 ? [] : mode === "double" && step >= 7 ? ["A","B"] : ["A"];
-    const processState = phase === "io" ? "阻塞" : phase === "ready" ? "就绪" : "运行";
-    const retried = mode === "external" ? 0 : mode === "double" && step >= 8 ? 2 : Number(step >= 4);
-    const activePage = mode === "external" || step === 0 || phase === "complete" ? null : mode === "double" && step >= 5 ? "B" : "A";
-    const cpuPhase = {start:"执行PC100",fault:"内核处理缺页异常",io:"等待外存I/O，CPU可调度别的进程",
-      ready:"I/O完成通知已处理，等待调度",retry:"重新执行PC100",boundary:"PC100已完成，进入指令边界",
-      external:"处理外部中断通知",complete:mode === "external" ? "返回并执行PC104" : "PC100执行成功，准备PC104"}[phase];
+    if (!integer(value.step,0,9)) return null;
+    const end = mode==="single"?5:mode==="double"?9:3;
+    if (value.step>end || value.totalSteps!==end) return null;
+    const scene=pageFaultScene(mode,value.step);
+    const {phase,pc,savedPC,pageFaults,processState,retried,activePage,cpuPhase,residentPages}=scene;
     if (value.phase !== phase || value.pc !== pc || value.savedPC !== savedPC || value.pageFaults !== pageFaults
       || value.processState !== processState || value.retried !== retried || value.activePage !== activePage
       || value.cpuPhase !== cpuPhase || value.completed !== (phase === "complete") || !Array.isArray(value.residentPages)
       || value.residentPages.length !== residentPages.length || value.residentPages.some((p,i)=>p !== residentPages[i])) return null;
-    return {topic,visible:value.visible,mode,step,totalSteps:phases[mode].length-1,pc,savedPC,pageFaults,
-      processState,residentPages,retried,completed:phase === "complete",cpuPhase,phase,activePage};
+    return {...scene,visible:value.visible};
   }
   if (topic === "process-thread") {
     const ids = ["P1", "P2", "Q1", "Q2"] as const;

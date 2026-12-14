@@ -522,6 +522,7 @@ class CourseAgentService:
             return {
                 "enabled": True,
                 "tools_available": not limited,
+                "coach_available": not limited and page.path_type == "beginner",
                 "consented": bool(
                     data.get("consent") and data.get("notice_sha256") == NOTICE_SHA256
                 ),
@@ -1989,7 +1990,7 @@ class CourseAgentService:
                 ):
                     raise CourseAgentError("global_qa_item_not_found", 404)
                 used = {eid for part in candidate.paragraphs for eid in part.evidence_ids}
-                response = {
+                response: dict[str, Any] = {
                     "conversation_id": lease.conversation_id,
                     "turn_id": lease.turn_id,
                     "paragraphs": [p.model_dump() for p in candidate.paragraphs],

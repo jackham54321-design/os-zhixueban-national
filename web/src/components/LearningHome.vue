@@ -10,6 +10,7 @@ import { defineAsyncComponent } from "vue";
 const mode = useMotionMode();
 const ChipPal = defineAsyncComponent(() => import("./ChipPal.vue"));
 import CourseAtlas, { atlasChapters } from "./CourseAtlas.vue";
+import DailyCoach from "./DailyCoach.vue";
 import { useFreshLayout } from "../uiPreferences";
 import { usePageHelp } from "../pageHelp";
 import { learningAccessMode, learningWritesAllowed } from "./learningAccess";
@@ -246,6 +247,12 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
       </div>
       <RouterLink v-else :to="primaryAction.target_url" class="learning-link learning-link-primary">{{ primaryAction.kind === 'continue' ? '继续学习' : primaryAction.title }} →</RouterLink>
     </section>
+
+    <DailyCoach v-if="studioEnabled && freshLayout && primaryAction && primaryCourse &&
+      route.query.courseId===primaryCourse.course_id && primaryCourse.available_paths.includes('beginner')"
+      :key="primaryCourse.course_id+':'+primaryCourse.content_version_id+':'+refreshGeneration"
+      :course="primaryCourse.course_id" :version="primaryCourse.content_version_id"
+      :token="accessToken" :first="primaryAction" :due="!!continuationReview" />
 
     <details data-fold-section="home-due-reviews-title"
       v-if="!continuationReview && (currentDueReviews.length || staleDueReviews.length)"

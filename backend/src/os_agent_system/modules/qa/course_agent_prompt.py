@@ -8,6 +8,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
+from os_agent_system.modules.qa.coach import grounding
 from os_agent_system.modules.qa.course_agent_context import AgentContext
 from os_agent_system.modules.qa.course_agent_contract import AgentAsk
 from os_agent_system.modules.qa.study_tools import StudyProblem, solve_study_problem
@@ -151,8 +152,16 @@ def build_agent_prompt(
         data["problem_schema"] = TypeAdapter(StudyProblem).json_schema()
         rules += ANSWER_CONDITION_RULES
     if request.tool_problem is not None and not assessment_limited:
-        data["program_calculation"] = solve_study_problem(request.tool_problem)
+        calculation = solve_study_problem(request.tool_problem)
+        data["program_calculation"] = calculation
+        data["teaching_context"] = grounding(
+            calculation,
+            [(e.id, e.text) for e in context.evidence if e.id not in context.heading_evidence_ids],
+        )
         rules += (
+            "\nteaching_context 只用于选择先修概念、检查条件与下一步。候选资料需逐条核实，"
+            "不能把规则或关键词匹配当作引文。先让学生解释一个可验证的判断，"
+            "不凭一次预测推断其能力。"
             "\nprogram_calculation 是服务端按学生本次确认的条件实际运行的程序结果，"
             "不是课程原文或学生作答。解释计算时以该结果和列出的假设为准，"
             "不要重新编造数值、填补缺失条件或把其中一条安全序列说成唯一答案。"

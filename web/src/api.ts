@@ -1901,6 +1901,16 @@ export async function askKnowledgePointQuestion(
   );
 }
 
+export async function coachResponse(accessToken:string, page:import("./courseAgentContext").AgentPage,
+  task:import("./coach").Challenge, signal:AbortSignal) {
+  const response = await fetchApi(`${apiPrefix}/api/v1/learning/global-qa/tools/coach`,{
+    method:"POST", headers:{"Content-Type":"application/json",Authorization:"Bearer "+accessToken},
+    body:JSON.stringify({page,task}),signal
+  });
+  if(!response.ok || !response.body) throw new ApiError(response.status,"coach_unavailable",{});
+  return response.body;
+}
+
 export async function courseAgentRequest<T>(
   accessToken: string, endpoint: string, payload: unknown,
   options: { method?: "POST" | "PATCH"; requestId?: string; signal?: AbortSignal } = {}

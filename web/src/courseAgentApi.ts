@@ -6,6 +6,7 @@ export interface AgentPolicy {
   enabled: boolean; consented: boolean; notice: string; notice_version: string; notice_sha256: string;
   content_version_id: string; binding_id: string; version_label: string; visibility_revision?: string;
   tools_available?: boolean;
+  coach_available?: boolean;
 }
 export interface AgentReply {
   conversation_id: string; turn_id: string;
