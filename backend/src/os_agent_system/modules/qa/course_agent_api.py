@@ -31,6 +31,7 @@ from os_agent_system.modules.qa.course_agent_contract import (
 from os_agent_system.modules.qa.course_agent_service import CourseAgentService
 from os_agent_system.modules.qa.study_tools import StudyProblem
 from os_agent_system.modules.qa.vision import MAX_BODY
+from os_agent_system.modules.qa.worksheet import Worksheet
 
 router = APIRouter(
     prefix="/learning/global-qa",
@@ -52,6 +53,11 @@ class PageRequest(StrictModel):
 
 class ListRequest(PageRequest):
     offset: int = Field(default=0, ge=0, le=100000)
+
+
+class WorksheetRequest(PageRequest):
+    worksheet: Worksheet
+    confirmed: bool = Field(strict=True)
 
 
 class SolveRequest(PageRequest):
@@ -219,6 +225,27 @@ async def ask_image(
             principal, payload, identifier, image_ticket=ticket
         )
     )
+
+
+@router.post("/tools/check-worksheet")
+async def check_worksheet(
+    request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    # As with image submission, never reflect the student's input in validation errors.
+    body = bytearray()
+    async for part in request.stream():
+        if len(body) + len(part) > MAX_BODY:
+            raise HTTPException(413, detail={"code": "global_qa_image_too_large"})
+        body.extend(part)
+    try:
+        payload = WorksheetRequest.model_validate_json(body)
+        if not payload.confirmed:
+            raise ValueError("please_confirm")
+    except ValueError:
+        raise HTTPException(422, detail={"code": "global_qa_worksheet_invalid"}) from None
+    return await _call_model(request, lambda: _service(request).check_worksheet(
+        principal, payload.page, payload.worksheet
+    ))
 
 
 @router.post("/tools/check-lesson")

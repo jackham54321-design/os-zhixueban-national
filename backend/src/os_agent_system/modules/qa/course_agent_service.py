@@ -110,7 +110,9 @@ from os_agent_system.modules.qa.course_agent_retrieval import (
 )
 from os_agent_system.modules.qa.lesson_checks import catalog, choose_teaching_move, lesson_check
 from os_agent_system.modules.qa.study_tools import StudyProblem, solve_study_problem
+from os_agent_system.modules.qa.tutor_reasoning import contrast
 from os_agent_system.modules.qa.vision import VISION_ALLOWANCE
+from os_agent_system.modules.qa.worksheet import Worksheet, diagnose, unpack_scan
 
 STATE = "global_agent_state"
 CONVERSATION = "global_agent_conversation"
@@ -465,6 +467,15 @@ class CourseAgentService:
             raise CourseAgentError("global_qa_item_not_found", 404)
         return row
 
+    def check_worksheet(
+        self, actor: Principal, page: AgentPage, draft: Worksheet
+    ) -> dict[str, Any]:
+        with self.sessions.begin() as session:
+            authority = require_agent_authority(session, actor, self.settings, page)
+            if self._assessment_limited(session, actor, authority, page):
+                raise CourseAgentError("global_qa_assessment_hints_only", 403)
+            return diagnose(draft)
+
     def solve_problem(
         self, actor: Principal, page: AgentPage, problem: StudyProblem
     ) -> dict[str, Any]:
@@ -477,7 +488,8 @@ class CourseAgentService:
 
     @staticmethod
     def _followups(
-        session: Session, actor: Principal, authority: AgentAuthority, exclusions: MemoryExclusions
+        session: Session, actor: Principal, authority: AgentAuthority, exclusions: MemoryExclusions,
+        path_type: str,
     ) -> list[AiInteraction]:
         candidates = session.scalars(
             select(AiInteraction).where(
@@ -487,6 +499,7 @@ class CourseAgentService:
                 AiInteraction.course_path_binding_id == authority.binding_id,
                 AiInteraction.purpose == MEMORY,
                 AiInteraction.processing_status == "completed",
+                AiInteraction.path_type == path_type,
                 AiInteraction.structured_output["revisit_id"].as_string().is_not(None),
                 AiInteraction.created_at >= utc_now() - timedelta(days=10),
             ).order_by(AiInteraction.created_at, AiInteraction.id)
@@ -499,6 +512,37 @@ class CourseAgentService:
             and not set(_data(row).get("origin_turn_ids", [])) & exclusions.source_turn_ids
             and _data(row).get("due", 0) > now - 7 * 86400
         ]
+
+    @staticmethod
+    def _pending_recall(
+        session: Session, actor: Principal, authority: AgentAuthority, path_type: str,
+        rows: list[AiInteraction],
+    ) -> list[AiInteraction]:
+        """Retire nudges after independent delayed evidence, never erase the underlying note."""
+        if not rows:
+            return []
+        data = LearningEvent.payload
+        observed = session.execute(
+            select(data["knowledge_point_source_id"].as_string(), LearningEvent.occurred_at)
+            .where(
+                LearningEvent.event_type == "checkpoint_attempted",
+                LearningEvent.user_id == actor.user_id,
+                LearningEvent.occurred_at >= min(r.created_at for r in rows),
+                data["course_id"].as_string() == authority.course.id,
+                data["content_version_id"].as_string() == authority.version.id,
+                data["course_path_binding_id"].as_string() == authority.binding_id,
+                data["path_type"].as_string() == path_type,
+                data["result"]["delayed_review_passed"].as_boolean().is_(True),
+            )
+        )
+        anchors = catalog()["anchors"]
+        passed: dict[str, float] = {}
+        for point, at in observed:
+            code = anchors.get(point)
+            if code:
+                passed[code] = max(passed.get(code, 0.0), _as_utc(at).timestamp())
+        return [row for row in rows if passed.get(_data(row)["revisit_id"], 0)
+                < _as_utc(row.created_at).timestamp()]
 
     def _owned_check(
         self, session: Session, actor: Principal, page: AgentPage, authority: AgentAuthority,
@@ -544,7 +588,7 @@ class CourseAgentService:
             state = self._state(session, actor, authority)
             exclusions = self._context_guard(state, actor)
             data, check = self._owned_check(session, actor, page, authority, turn_id, exclusions)
-            for previous in self._followups(session, actor, authority, exclusions):
+            for previous in self._followups(session, actor, authority, exclusions, page.path_type):
                 if _data(previous)["revisit_id"] == check["id"]:
                     return {"due": _data(previous)["due"], "id": previous.id}
             days = 3 if prediction is check["correct"] else 1
@@ -618,8 +662,9 @@ class CourseAgentService:
             due = None
             if not limited and data.get("consent") and data.get("notice_sha256") == NOTICE_SHA256:
                 now = int(utc_now().timestamp())
-                rows = self._followups(session, actor, authority, exclusions)
+                rows = self._followups(session, actor, authority, exclusions, page.path_type)
                 ready = [row for row in rows if _data(row)["due"] <= now]
+                ready = self._pending_recall(session, actor, authority, page.path_type, ready)
                 if ready:
                     first = min(ready, key=lambda row: _data(row)["due"])
                     due = {"id": first.id, "question": _data(first)["transfer"]}
@@ -1839,7 +1884,8 @@ class CourseAgentService:
             memory_rows = [
                 row for row in memory_rows
                 if not _data(row).get("revisit_id") or (
-                    check and _data(row)["revisit_id"] == check["id"]
+                    check and row.path_type == request.page.path_type
+                    and _data(row)["revisit_id"] == check["id"]
                     and row.content_version_id == authority.version.id
                     and row.course_path_binding_id == authority.binding_id
                     and _data(row)["due"] > int(utc_now().timestamp()) - 7 * 86400
@@ -2003,7 +2049,7 @@ class CourseAgentService:
             stamp, _, signature = image_ticket.partition(".")
             expires = int(stamp) if re.fullmatch("[0-9]{10}", stamp) else 0
             expected = self._image_signature(
-                actor, request.page, request_id, request.picture.digest(request.message),
+                actor, request.page, request_id, request.confirmation_digest(),
                 expires, policy,
             )
             if (
@@ -2088,8 +2134,12 @@ class CourseAgentService:
             prepare = (
                 prepare_optional_problem_answer if conditions_enabled else prepare_agent_answer
             )
+            text, worksheet = (
+                unpack_scan(generated.text) if isinstance(request, ImageAsk) and request.scan_steps
+                else (generated.text, None)
+            )
             candidate, presentation_repairs = prepare(
-                generated.text, lease.context.evidence, lease.context.resources
+                text, lease.context.evidence, lease.context.resources
             )
             if (
                 lease.has_followup_source
@@ -2200,7 +2250,15 @@ class CourseAgentService:
                 check = lesson_check(
                     request, lease.context.for_new_answer(), lease.assessment_limited
                 )
-                if check and used.intersection(check["evidence_ids"]):
+                comparison = contrast(request, lease.context, lease.assessment_limited, check)
+                on_lesson = bool(check and used.intersection(check["evidence_ids"]))
+                if comparison and (
+                    used.intersection(comparison["evidence_ids"])
+                    or (on_lesson and check and check["id"] == comparison["anchor"])
+                ):
+                    response["contrast"] = {k:v for k,v in comparison.items()
+                                            if k not in {"anchor","evidence_ids"}}
+                if check and on_lesson:
                     response["lesson_check"] = {k: check[k] for k in ("id", "concept", "claim")}
                 if request.tool_problem is not None:
                     response["tool_result"] = solve_study_problem(request.tool_problem)
@@ -2289,6 +2347,9 @@ class CourseAgentService:
                     ),
                 )
                 assert visible_response is not None
+            # Never replay the extracted handwritten attempts into history, memory or logs.
+            if worksheet is not None:
+                visible_response["worksheet"] = worksheet.model_dump()
             return visible_response
         except Exception as error:
             self._fail(actor, lease, error)

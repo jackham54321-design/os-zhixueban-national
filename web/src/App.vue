@@ -44,7 +44,7 @@ import GlobalCourseAgent from "./components/GlobalCourseAgent.vue";
 import { isCpuLesson } from "./scheduleLens";
 import { useFreshLayout } from "./uiPreferences";
 import { studioEnabled } from "./motionStudio";
-import { courseAgentContextKey, type AgentPageSlot } from "./courseAgentContext";
+import { courseAgentContextKey, launchLessonHelp, type AgentPageSlot } from "./courseAgentContext";
 import { launchCoach, type Problem } from "./coach";
 
 interface SystemState {
@@ -67,7 +67,8 @@ const sessionUserId = ref("anonymous");
 const sessionValidated = ref(false);
 const sessionExpired = ref(false);
 const agentEnabled = import.meta.env.VITE_GLOBAL_COURSE_AGENT === "true";
-const assistant = ref<{ openCoach: (course:string,seed?:Problem)=>Promise<boolean> }>();
+const assistant = ref<{ openLessonHelp:(context:import("./api").CheckpointContext,prompt:string)=>Promise<boolean>; openCoach: (course:string,seed?:Problem)=>Promise<boolean> }>();
+if (agentEnabled) provide(launchLessonHelp, async (context,prompt)=>await assistant.value?.openLessonHelp(context,prompt) ?? false);
 if (agentEnabled) provide(launchCoach, async (course,seed) => await assistant.value?.openCoach(course,seed) ?? false);
 const agentContext = shallowRef<AgentPageSlot>(null);
 const agentDocked = ref(false);

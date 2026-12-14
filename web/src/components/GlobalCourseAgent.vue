@@ -39,6 +39,9 @@ const turns = ref<AgentTurn[]>([]), conversationList = ref<AgentConversation[]>(
 const nextConversations = ref<number | null>(null), nextMemories = ref<number | null>(null), nextTurns = ref<number | null>(null);
 const CoachLab = defineAsyncComponent(()=>import("./CoachLab.vue"));
 const LessonCheck=defineAsyncComponent(()=>import("./LessonCheck.vue"));
+const WorkReview=defineAsyncComponent(()=>import("./WorkReview.vue"));
+const photo=ref<{id:string;preview:string}>();
+const scanOnEntry=ref(false);
 const PictureQuestion=defineAsyncComponent(()=>import("./PictureQuestion.vue"));
 const view = ref<"chat" | "picture" | "coach" | "tools" | "history" | "memory" | "readback">("chat"), memoryEditId = ref<string | null>(null), memoryEditText = ref("");
 const motionMode = useMotionMode();
@@ -188,8 +191,8 @@ async function initialize(): Promise<void> {
       const result = await agentCourses(props.accessToken);
       if (current !== generation) return;
       courses.value = result.items;
-      if (result.items.length) chosenCourse.value = result.items[0].id;
-      else available.value = false;
+      available.value = result.items.length > 0;
+      if (result.items.length === 1) chosenCourse.value = result.items[0].id;
       return;
     }
     const context = page.value;
@@ -219,11 +222,16 @@ watch(() => [props.userId, props.accessToken, signature.value] as const, (next, 
     turns.value = [];
     if (draft.value) pageChanged.value = true;
   }
-  if (previous && next[0] !== previous[0]) legacyAssessmentPending = false;
+  if (previous && (next[0] !== previous[0] || next[1] !== previous[1])) {
+    legacyAssessmentPending = false;
+    courses.value = [];
+    chosenCourse.value = "";
+  }
   if (refreshStoredAssessments(true)) return;
   void initialize();
 }, { immediate: true });
 function clearVisibleHistory(): void {
+  photo.value=undefined;
   generation++; conversationReadSequence++; statusReadSequence++;
   controller?.abort(); busy.value = false; loading.value = false;
   turns.value = []; conversationList.value = []; memories.value = []; answerHistory.value = [];
@@ -453,7 +461,7 @@ async function recoverRequest(): Promise<void> {
     saveDraft();
   } catch (failure) { if (current === generation && sequence === statusReadSequence) error.value = message(failure); }
 }
-function closePanel(): void { saveDraft(); open.value = false; void nextTick(() => trigger.value?.focus()); }
+function closePanel(): void { photo.value=undefined; saveDraft(); open.value = false; void nextTick(() => trigger.value?.focus()); }
 function confirmStatus(): void {
   if (refreshStoredAssessments(true)) return;
   legacyAssessmentPending = false; assessmentRequestPending.value = false; void initialize();
@@ -481,15 +489,38 @@ async function consent(granted: boolean): Promise<void> {
 const pictureReady=computed(()=>open.value && policy.value?.vision_available===true && policy.value.tools_available===true
   && policy.value.consented && page.value && !page.value.formal_assessment && !props.suspended && !assessmentRequestPending.value
   && !pending.value && !receipt.value && !toolProblem.value && !useMyAnswer.value);
+watch([open,view,signature,()=>props.accessToken,conversationId],()=>{
+  if(!open.value || view.value!=="chat" || !turns.value.some(t=>t.id===photo.value?.id))photo.value=undefined;
+});
 watch(pictureReady, ready=>{if(!ready && view.value==="picture")view.value="chat"});
-async function sendPicture(question:string,picture:import("../agentPicture").Picture){
+// Deep links only open a surface. They never supply an image, issue consent, or send a question.
+let entryHandled=false;
+watch([()=>route.query.tutor,()=>props.context?.page.course_id,loading,available,()=>policy.value?.consented],async([entry,course])=>{
+  if(entryHandled || (entry!=="scan" && entry!=="ask") || !course || course!==courseId.value ||
+     loading.value || !available.value || !policy.value?.enabled || props.suspended || busy.value ||
+     page.value?.formal_assessment || assessmentRequestPending.value)return;
+  if(!open.value){
+    if(entry==="ask")entryHandled=true;
+    open.value=true;
+    view.value="chat";
+    if(entry==="ask" && policy.value.consented && conversationId.value)await restoreConversation(conversationId.value);
+  }
+  if(entry==="scan" && pictureReady.value){
+    entryHandled=true;
+    scanOnEntry.value=true;
+    view.value="picture";
+  }
+},{flush:"post"});
+watch(open,visible=>{if(!visible)entryHandled=true});
+async function sendPicture(question:string,picture:import("../agentPicture").Picture,preview:string,scan=false){
   if(!pictureReady.value || view.value!=="picture" || busy.value || loading.value)return;
   const current=generation,sendController=new AbortController();
   controller=sendController;busy.value=true;error.value="";
   try {
-    const result=await askPicture(props.accessToken,effectivePage(),question,picture,`gqa:${crypto.randomUUID()}`,sendController.signal);
+    const result=await askPicture(props.accessToken,effectivePage(),question,picture,`gqa:${crypto.randomUUID()}`,sendController.signal,scan);
     if(current!==generation || !pictureReady.value || view.value!=="picture")return;
     conversationId.value=result.conversation_id;
+    photo.value=result.worksheet ? {id:result.turn_id,preview} : undefined;
     turns.value=[{id:result.turn_id,question,status:"completed",response:result}];
     if(draft.value.trim()===question)draft.value="";
     nextTurns.value=null;pageChanged.value=false;view.value="chat";saveDraft();
@@ -676,7 +707,23 @@ async function openCoach(course:string,seed?:Problem) {
   startCoaching(seed);
   return view.value==="coach";
 }
-defineExpose({openCoach});
+async function openLessonHelp(scope:import("../api").CheckpointContext,prompt:string){
+  const here=signature.value,actor=props.userId;
+  const matches=()=>page.value && signature.value===here && actor===props.userId &&
+    scope.course_id===page.value.course_id && scope.path_type===page.value.path_type &&
+    scope.knowledge_point_source_id===page.value.point_source_id &&
+    scope.content_version_id===policy.value?.content_version_id &&
+    scope.course_path_binding_id===policy.value?.binding_id && !busy.value &&
+    !props.suspended && !assessmentRequestPending.value && !page.value.formal_assessment &&
+    policy.value?.tools_available===true;
+  if(!matches())return false;
+  if(!open.value)await openPanel();
+  if(!matches() || !open.value || !policy.value?.consented || draft.value || pending.value ||
+      receipt.value || toolProblem.value || useMyAnswer.value || view.value!=="chat")return false;
+  suggest(prompt);
+  return draft.value===prompt;
+}
+defineExpose({openCoach,openLessonHelp});
 watch(coachReady, ready=>{ if (!ready && view.value==="coach") view.value="chat"; });
 function openTools(): void { view.value = 'tools'; error.value = ''; }
 async function checkSuggestedProblem(problem: StudyProblem): Promise<void> {
@@ -718,7 +765,7 @@ onBeforeUnmount(() => {
         <CourseCharacter v-else mini />
         <h2 id="agent-title">课程助教</h2></div><div><button v-if="!compact" type="button" @click="expanded = !expanded">{{ expanded ? '收起' : '展开' }}</button><button type="button" aria-label="关闭课程助教" @click="closePanel">关闭</button></div></header>
       <div class="agent-context"><strong>{{ pageLabel }}</strong><span v-if="view==='picture'">单次读图 · 不带入历史对话和个人记忆</span><template v-else><span>当前课程资料{{ policy?.consented ? ' · 默认结合相关学习摘要' : '' }}</span><span>{{ useMyAnswer ? '本次已启用作答参考' : '作答正文未共享' }}</span></template></div>
-      <div v-if="courses.length > 1" class="agent-course"><label>课程 <select v-model="chosenCourse"><option v-for="course in courses" :key="course.id" :value="course.id">{{ course.title }}</option></select></label></div>
+      <div v-if="courses.length > 1 && !context && !route.query.courseId" class="agent-course"><label>课程 <select v-model="chosenCourse"><option value="" disabled>请选择当前课程</option><option v-for="course in courses" :key="course.id" :value="course.id">{{ course.title }}</option></select></label></div>
       <p v-if="suspended" class="agent-notice" role="status">请先恢复登录状态，提问草稿仍保留。</p>
       <div v-if="error && (view !== 'tools' || !policy?.consented || assessmentRequestPending || suspended)" class="agent-notice" role="alert"><p>{{ error }}</p><button v-if="storedAssessments.length && !busy" type="button" :disabled="suspended" @click="resumeAssessment">{{ recoveryCopy.resume_label }}</button><button v-else-if="pending && !busy && policy?.consented && !assessmentRequestPending" type="button" :disabled="suspended" @click="send(true)">重试刚才的问题</button><button v-else-if="!busy" type="button" :disabled="suspended" @click="confirmStatus">重新确认状态</button></div>
       <button v-if="receipt && !busy && policy?.consented && view === 'chat'" type="button" :disabled="suspended" @click="recoverRequest">读取上次提问进度</button>
@@ -726,7 +773,7 @@ onBeforeUnmount(() => {
       <nav v-if="policy && !loading" class="agent-tabs" aria-label="助教功能"><button type="button" :aria-current="view === 'chat' ? 'page' : undefined" @click="view = 'chat'">对话</button><button v-if="coachReady" :aria-current="view==='coach'?'page':undefined" :disabled="busy" type="button" @click="startCoaching()">陪练</button><button v-if="!page?.formal_assessment && policy.tools_available !== false" type="button" :disabled="busy || assessmentRequestPending || suspended" :aria-current="view === 'tools' ? 'page' : undefined" @click="openTools">一起推演</button><button type="button" :disabled="busy" :aria-current="view === 'history' ? 'page' : undefined" @click="showView('history')">历史对话</button><button type="button" :disabled="busy" :aria-current="view === 'memory' ? 'page' : undefined" @click="showView('memory')">我的记忆</button><button v-if="policy.consented" type="button" :disabled="busy || assessmentRequestPending" @click="newConversation">新对话</button></nav>
       <section v-if="!loading && policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><p>{{ policy.tools_available === false ? studentCopy.chat_intro : studentCopy.assistant_intro }}</p><details class="agent-full-notice"><summary>{{ studentCopy.full_notice_label }}</summary><QaAnswerText :text="policy.notice"/></details><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">{{ studentCopy.enable_label }}</button><button type="button" @click="closePanel">暂不开启</button><div v-if="toolProblem && draft"><strong>你的问题</strong><p>{{ draft }}</p></div></section>
       <template v-else-if="!loading && policy && (policy.consented || view !== 'chat')">
-        <PictureQuestion v-if="view==='picture' && pictureReady" :initial-text="draft" :busy="busy" @cancel="view='chat'" @send="sendPicture" />
+        <PictureQuestion v-if="view==='picture' && pictureReady" :initial-text="draft" :initial-scan="scanOnEntry" :busy="busy" @cancel="view='chat'" @send="sendPicture" />
         <CoachLab v-else-if="view==='coach' && coachReady && page" :key="signature+policy.visibility_revision"
           :token="accessToken" :page="effectivePage()" :owner="userId" :seed="coachSeed"
           :ask-enabled="!!policy.consented && policy.tools_available===true && !busy && !draft && !pending && !receipt && !toolProblem"
@@ -741,9 +788,12 @@ onBeforeUnmount(() => {
             <button type="button" @click="finishRevisit">结束提醒并遗忘</button>
           </aside>
           <div v-if="!turns.length && !revisit && !(studioEnabled && answering)" class="agent-empty">
-            <h3>{{ cpuLesson ? '哪一步还没想明白？' : '这里哪里还没想明白？' }}</h3>
+            <h3>{{ cpuLesson ? '哪一步还没想明白？' : '今天想弄懂什么？' }}</h3>
             <p>可以问概念、追问当前步骤，也可以让我带你回到相关图解。</p>
             <button type="button" :disabled="!!draft || !!pending || !!receipt || busy || suspended || assessmentRequestPending" @click="suggest('请用一个具体例子解释当前知识点。')">先用例子讲一遍</button>
+            <button v-if="page?.point_source_id==='KP-03-050' && !page.formal_assessment && policy.tools_available"
+              type="button" :disabled="!!draft || !!pending || !!receipt || busy || suspended || assessmentRequestPending"
+              @click="suggest('银行家算法中，不安全就意味着已经死锁吗？请用一个反例解释。')">不安全就一定死锁吗？</button>
           </div>
           <article v-for="turn in turns" :key="turn.id" class="agent-turn" :class="{ 'reply-arrived': latestReply && turn.id===latestReply }">
             <p class="agent-question">{{ turn.question }}</p>
@@ -758,6 +808,17 @@ onBeforeUnmount(() => {
                     :aria-controls="citationTarget(turn.id, citation.id)" @click="revealCitation(turn.id, citation.id)">[{{ citation.number }}]</button>
                 </div>
               </div>
+              <details v-if="turn.response.contrast && view==='chat' && policy.tools_available && !page?.formal_assessment && !assessmentRequestPending && !suspended" class="case-pair">
+                <summary>换个条件看 · {{turn.response.contrast.contrast}}</summary>
+                <strong>{{turn.response.contrast.condition}}</strong>
+                <p>{{turn.response.contrast.left}}</p>
+                <p>{{turn.response.contrast.right}}</p>
+                <div v-if="turn.response.contrast.calculation">程序复算 · {{turn.response.contrast.calculation}}</div>
+                <button type="button" :disabled="!!draft || !!pending || !!receipt || busy || !!toolProblem"
+                  @click="suggest(turn.response.contrast.test+' 我的判断是')">{{turn.response.contrast.test}} →</button>
+              </details>
+              <WorkReview v-if="turn.response.worksheet && policy.vision_available && view==='chat' && page && !page.formal_assessment && !suspended && !assessmentRequestPending && turn.response.binding_id===policy.binding_id && turn.response.content_version_id===policy.content_version_id"
+                :token="accessToken" :page="effectivePage()" :sheet="turn.response.worksheet" :preview="photo?.id===turn.id ? photo.preview : undefined" />
               <section v-if="turn.response.problem_suggestion" class="agent-prepared-problem"><h4>{{ studyToolNames[turn.response.problem_suggestion.kind] }} · {{ studyCopy.prepared_title }}</h4><p>{{ studyCopy.prepared_help }}</p><button data-action="check-study-problem" type="button" :disabled="busy || suspended || assessmentRequestPending || policy.tools_available === false" @click="checkSuggestedProblem(turn.response!.problem_suggestion!)">{{ studyCopy.prepared_title }} →</button>
                 <button v-if="coachReady && turn.response.problem_suggestion.kind==='replacement'" type="button"
                   :disabled="busy" @click="startCoaching(turn.response.problem_suggestion)">带着这道题先预测 →</button>
@@ -785,14 +846,15 @@ onBeforeUnmount(() => {
           <p v-if="studioEnabled && answering" class="agent-question">{{ pending?.payload.message }}</p>
           <p v-if="busy" class="agent-status" :class="{ 'reply-wait': studioEnabled && answering && motionMode==='immersive' }" role="status">{{ answering || !studioEnabled ? '正在参考课程资料并整理回答…' : '正在处理…' }}</p>
         </section>
-        <form v-if="view === 'chat'" class="agent-composer" @submit.prevent="send()">
+        <div v-if="view==='chat' && photo" class="return-typing"><button type="button" @click="photo=undefined">收起原图，继续提问</button></div>
+        <form v-else-if="view === 'chat'" class="agent-composer" @submit.prevent="send()">
           <p v-if="toolProblem" class="agent-tool-attached">已附{{ studyToolNames[toolProblem.kind] }}的本次条件 <button type="button" :disabled="busy" @click="toolProblem = undefined">移除</button></p>
           <p v-if="pageChanged" class="agent-muted">页面上下文已更新，保留的提问会参考当前页面；“重试刚才的问题”沿用原上下文。</p>
           <p v-if="storageWarning" class="agent-notice">此浏览器暂时无法保存本地草稿，刷新前请先复制提问。</p>
           <button v-if="exampleQuestion" class="cpu-example-action" type="button" @click="suggest(exampleQuestion)">
             将当前图解条件填入草稿 <span aria-hidden="true">↓</span>
           </button>
-          <div class="agent-compose-heading"><label for="global-agent-question">你的问题</label><button v-if="pictureReady" type="button" class="picture-action" :disabled="busy" @click="view='picture'">＋ 拍照 / 看图</button><span id="agent-draft-count">{{ draft.length }}/2000 · 草稿随账号保留</span></div>
+          <div class="agent-compose-heading"><label for="global-agent-question">你的问题</label><button v-if="pictureReady" type="button" class="picture-action" :disabled="busy" @click="scanOnEntry=false;view='picture'">＋ 拍照 / 看图</button><span id="agent-draft-count">{{ draft.length }}/2000 · 草稿随账号保留</span></div>
           <div class="agent-compose-entry">
             <textarea id="global-agent-question" ref="input" v-model="draft" maxlength="2000" rows="2" aria-describedby="agent-draft-count"/>
             <button class="agent-primary" type="submit" :disabled="!canSend">{{ busy ? '正在回答' : '发送' }}</button>
@@ -899,6 +961,12 @@ onBeforeUnmount(() => {
 .agent-suggestions button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .agent-composer { border-top: 1px solid var(--ink); padding: 10px 16px 6px; overflow: auto; max-height: 45%; flex-shrink: 0; background: var(--paper); }
 .agent-compose-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 6px; color: var(--muted); font-size: 11px; }
+.return-typing{padding:8px 14px max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--line);text-align:right}
+.case-pair{background:#f2f0ff;color:#292443;border:1px solid #ddd5fc;line-height:1.6;border-radius:14px;padding:0 14px 4px;margin-block:14px}
+.case-pair summary{cursor:pointer;padding:12px 0;font-weight:700}
+.case-pair p,.case-pair div{font-size:14px;margin:10px 0;padding:8px 10px;border-radius:10px;background:white}
+.case-pair div{background:#e3f7bd}
+.agent-panel .case-pair button{color:#3442a3;text-align:left;border:0;background:transparent;padding-left:0}
 .revisit{background:#f0ecff;padding:16px;margin:0 0 18px;border-radius:14px;line-height:1.6}
 .revisit button{background:white;border:1px solid #d8d2ec;border-radius:10px;padding:8px;min-height:42px;margin:4px}
 .agent-compose-heading .picture-action {min-height:38px;padding:5px 12px;border-radius:12px;background:#e5f6ba;color:#20391b;font-weight:650}

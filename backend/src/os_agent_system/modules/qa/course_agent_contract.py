@@ -54,6 +54,11 @@ class AgentAsk(StrictModel):
 
 
 class ImageAsk(AgentAsk):
+    scan_steps: bool = Field(default=False, strict=True, exclude_if=lambda v: not v)
+
+    def confirmation_digest(self) -> str:
+        return self.picture.digest(("scan-steps-v1:" if self.scan_steps else "") + self.message)
+
     picture: Picture = Field(exclude=True, repr=False)
     image_consent: Literal["bailian-image-once-v1"]
 

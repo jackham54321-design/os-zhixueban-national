@@ -13,6 +13,8 @@ from os_agent_system.modules.qa.course_agent_context import AgentContext
 from os_agent_system.modules.qa.course_agent_contract import AgentAsk, ImageAsk
 from os_agent_system.modules.qa.lesson_checks import guidance, lesson_check
 from os_agent_system.modules.qa.study_tools import StudyProblem, solve_study_problem
+from os_agent_system.modules.qa.tutor_reasoning import contrast
+from os_agent_system.modules.qa.worksheet import SCAN_PROMPT
 
 ANSWER_RULES = """你是操作系统课程的随身助教。
 帮助学生理解当前卡点，遵循课程证据、当前问题和讲解模式。
@@ -94,6 +96,8 @@ def build_agent_prompt(
     memories: list[dict[str, Any]],
     assessment_limited: bool,
 ) -> str:
+    if isinstance(request, ImageAsk) and request.scan_steps and not assessment_limited:
+        return SCAN_PROMPT
     data = {
         "learning_path": request.page.path_type,
         "explanation_mode": request.explanation,
@@ -126,6 +130,14 @@ def build_agent_prompt(
         data["current_page_topic"] = context.topics[0]
     rules = ANSWER_RULES + (CURRENT_PAGE_RULES if "current_page_topic" in data else "")
     check = lesson_check(request, context, assessment_limited)
+    comparison = contrast(request, context, assessment_limited, check)
+    if comparison:
+        data["contrast_case"] = {**comparison, "evidence_ids": comparison["evidence_ids"][:3]}
+        rules += (
+            "\ncontrast_case 是独立反例，不是学生题设或课程出处。先判断能否推出，"
+            "再指出一个会改变结论的条件。必要时用其中的对照，以 supplement 给出，"
+            "不要把其中的数字代入学生的题。程序结果只对反例有效。"
+        )
     if check:
         data["lesson_lens"] = guidance(check)
         rules += (

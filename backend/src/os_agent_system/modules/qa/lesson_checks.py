@@ -63,7 +63,7 @@ def lesson_check(request: AgentAsk, context: AgentContext, limited: bool) -> dic
     code = catalog()["anchors"].get(anchor)
     if not ids or not code:
         return None
-    return {"id": code, **catalog()["rules"][code], "evidence_ids": ids[:4]}
+    return {"id": code, **catalog()["rules"][code], "evidence_ids": ids}
 
 
 def choose_teaching_move(facts: list[CheckpointFact], anchor: str, path: str) -> str | None:
@@ -88,5 +88,5 @@ def guidance(check: dict[str, Any]) -> dict[str, Any]:
         "concept": check["concept"],
         "prerequisite": check["prior"],
         "distinction": check["reason"],
-        "candidate_evidence": check["evidence_ids"],
+        "candidate_evidence": check["evidence_ids"][:4],
     }

@@ -11,6 +11,7 @@ const mode = useMotionMode();
 const ChipPal = defineAsyncComponent(() => import("./ChipPal.vue"));
 import CourseAtlas, { atlasChapters } from "./CourseAtlas.vue";
 import DailyCoach from "./DailyCoach.vue";
+import { useCourseAgentContext } from "../courseAgentContext";
 import { useFreshLayout } from "../uiPreferences";
 import { usePageHelp } from "../pageHelp";
 import { learningAccessMode, learningWritesAllowed } from "./learningAccess";
@@ -44,10 +45,21 @@ const atlasCourses = computed(() => new Set(overview.value.filter(course =>
 )));
 const primaryAction = computed(() => {
   const priorities = { resume: 0, review: 1, remediate: 2, continue: 3, next: 4, start_first: 5 };
-  return overview.value.flatMap(course => learningWritesAllowed(course) && course.next_action ? [course.next_action] : [])
+  const selected = overview.value.find(course => course.course_id === route.query.courseId);
+  return (selected ? [selected] : overview.value).flatMap(course => learningWritesAllowed(course) && course.next_action ? [course.next_action] : [])
     .sort((a, b) => priorities[a.kind] - priorities[b.kind])[0];
 });
-const primaryCourse = computed(() => overview.value.find(c => c.next_action === primaryAction.value));
+const primaryCourse = computed(() => primaryAction.value
+  ? overview.value.find(c => c.next_action === primaryAction.value) : undefined);
+useCourseAgentContext(() => {
+  if (route.name !== "learning-home") return null;
+  const course = overview.value.find(c => c.course_id === route.query.courseId)
+    ?? primaryCourse.value ?? overview.value.find(c => learningWritesAllowed(c));
+  if (!course || !course.available_paths.includes("beginner")) return null;
+  return {label: course.course_title, page: {
+    course_id: course.course_id, path_type: "beginner", content_version_id: course.content_version_id
+  }};
+});
 const activeChapter = computed(() => {
   const course = primaryCourse.value;
   const target = course?.continue_target;
@@ -72,7 +84,7 @@ const continuationReview = computed(() => {
   const target = course?.continue_target;
   const item = currentDueReviews.value[0];
   if (!studioEnabled || !freshLayout || primaryAction.value?.kind !== "continue" ||
-      dueReviews.value.length !== 1 || !item || !course || !target) return;
+      currentDueReviews.value.length !== 1 || !item || !course || !target) return;
   if (course.course_id === item.course_id && course.content_version_label === item.content_version_label &&
       target.knowledge_point_source_id === item.knowledge_point_source_id &&
       target.url === item.target_url && primaryAction.value.target_url === item.target_url) return item;
@@ -249,20 +261,20 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
     </section>
 
     <DailyCoach v-if="studioEnabled && freshLayout && primaryAction && primaryCourse &&
-      route.query.courseId===primaryCourse.course_id && primaryCourse.available_paths.includes('beginner')"
+      primaryCourse.available_paths.includes('beginner')"
       :key="primaryCourse.course_id+':'+primaryCourse.content_version_id+':'+refreshGeneration"
       :course="primaryCourse.course_id" :version="primaryCourse.content_version_id"
       :token="accessToken" :first="primaryAction" :due="!!continuationReview" />
 
     <details data-fold-section="home-due-reviews-title"
-      v-if="!continuationReview && (currentDueReviews.length || staleDueReviews.length)"
+      v-if="!continuationReview && currentDueReviews.length"
       class="learning-section"
       aria-labelledby="home-due-reviews-title"
       :open="freshLayout"
       :data-ui-key="freshLayout ? 'today-reviews' : undefined"
       data-home-due-reviews
     >
-      <summary class="fold-summary"><h3 id="home-due-reviews-title">{{ freshLayout ? '今天要复习' : '该复习的知识点' }} <small class="fold-count">{{ currentDueReviews.length + staleDueReviews.length }} 项{{ rechecksByReview.matched.size ? ' · 含老师布置的复习' : '' }}</small></h3></summary>
+      <summary class="fold-summary"><h3 id="home-due-reviews-title">{{ freshLayout ? '今天要复习' : '该复习的知识点' }} <small class="fold-count">{{ currentDueReviews.length }} 项{{ rechecksByReview.matched.size ? ' · 含老师布置的复习' : '' }}</small></h3></summary>
       <div class="route-list">
         <RouterLink
           v-for="item in currentDueReviews"
@@ -282,6 +294,11 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
           </div>
           <span aria-hidden="true" class="route-card-arrow">{{ freshLayout ? '复习' : '进入 →' }}</span>
         </RouterLink>
+      </div>
+    </details>
+    <details v-if="staleDueReviews.length" class="learning-section" data-review-archive>
+      <summary class="fold-summary">往期复习记录 · {{staleDueReviews.length}} 项</summary>
+      <div class="route-list">
         <article
           v-for="item in staleDueReviews"
           :key="`${item.course_id}:${item.content_version_label}:${item.knowledge_point_source_id}`"

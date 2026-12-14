@@ -2,9 +2,23 @@
 import {onBeforeUnmount,ref,shallowRef} from "vue";
 import {preparePicture,type PicturePreview,type Picture} from "../agentPicture";
 
-const props=defineProps<{busy:boolean;initialText:string}>();
-const emit=defineEmits<{send:[message:string,picture:Picture];cancel:[]}>();
+const props=defineProps<{busy:boolean;initialText:string;initialScan?:boolean}>();
+const emit=defineEmits<{send:[message:string,picture:Picture,preview:string,scan:boolean];cancel:[]}>();
 const shot=shallowRef<PicturePreview>(),question=ref(props.initialText),approved=ref(false),working=ref(false),warning=ref("");
+const scan=ref(props.initialScan===true);
+const samples=location.hostname==="127.0.0.1" && document.querySelector('meta[name="synthetic-exercises"]')!==null;
+const sampleNames={paging:"分页算式",replacement:"缺页表",banker:"安全序列"};
+async function example(name:string){
+  clear();
+  const current=revision;
+  working.value=true;
+  try{
+    const r=await fetch("/tutor-samples/"+name+".png",{credentials:"omit"});
+    if(!r.ok)throw Error();
+    const blob=await r.blob();
+    if(current===revision)await select(new File([blob],"example.png",{type:"image/png"}));
+  }catch{if(current===revision){warning.value="示例图暂时不可用，请直接选图。";working.value=false}}
+}
 let revision=0;
 function clear(){
   revision++;shot.value=undefined;approved.value=false;warning.value="";working.value=false;
@@ -29,16 +43,23 @@ function paste(e:ClipboardEvent){
   if(file?.type.startsWith("image/")){e.preventDefault();void select(file)}
 }
 function submit(){
-  if(!shot.value||!approved.value||!question.value.trim())return;
+  if(!shot.value||!approved.value||(!scan.value&&!question.value.trim()))return;
   approved.value=false;
-  emit("send",question.value.trim(),shot.value.picture);
+  emit("send",scan.value?"请逐项抄录这张作业，等我核对后再检查步骤。":question.value.trim(),shot.value.picture,shot.value.preview,scan.value);
 }
 onBeforeUnmount(clear);
 </script>
 <template>
   <form class="vision" aria-label="看图答疑" @submit.prevent="submit" @paste="!busy && paste($event)">
     <div class="row"><strong>一起读图</strong><button type="button" :disabled="busy" @click="emit('cancel')">返回对话</button></div>
-    <p>拍下手写步骤、页表或调度图。请先裁掉姓名、学号和无关信息。</p>
+    <div class="modes" aria-label="读图方式">
+      <button type="button" :aria-pressed="!scan" :disabled="busy" @click="scan=false;approved=false">自由看图</button>
+      <button type="button" :aria-pressed="scan" :disabled="busy" @click="scan=true;approved=false">核对手写步骤</button>
+    </div>
+    <p>{{ scan ? "支持分页地址、累计缺页数、银行家安全序列。保留表头和单位，整张图只放一道题。" : "拍下手写步骤、页表或调度图。" }}请裁掉姓名、学号等个人信息。</p>
+    <div v-if="scan && samples && !shot" class="examples">先试一张自制题图
+      <button v-for="(title,key) in sampleNames" :key="key" type="button" :disabled="busy || working" @click="example(key)">{{title}}</button>
+    </div>
     <div class="row">
       <label>拍照<input type="file" accept="image/*" capture="environment" :disabled="busy" @change="choose"></label>
       <label>选图<input type="file" accept="image/png,image/jpeg,image/webp" :disabled="busy" @change="choose"></label>
@@ -50,13 +71,18 @@ onBeforeUnmount(clear);
       <img :src="shot.preview" alt="实际发送的图像预览">
       <figcaption>{{shot.picture.width}} × {{shot.picture.height}} · 确认数字、箭头和手写内容清晰可辨</figcaption>
     </figure>
-    <textarea v-model="question" maxlength="2000" :disabled="busy" @input="approved=false" rows="3" aria-label="关于图片的问题" placeholder="也可粘贴截图。比如：读一下表头，我第一处填错在哪？"></textarea>
-    <label class="ack"><input v-model="approved" type="checkbox" :disabled="!shot || busy || !question.trim()">同意本次将预览图、问题和相关课程资料发送给阿里云百炼。单独开一段对话，本站保存文字问答，不保存图片，也不从本轮生成记忆。</label>
-    <button type="submit" :disabled="busy || !shot || !approved || !question.trim()">{{busy?"正在核对图中条件…":"发送图文"}}</button>
+    <textarea v-if="!scan" v-model="question" maxlength="2000" :disabled="busy" @input="approved=false" rows="3" aria-label="关于图片的问题" placeholder="也可粘贴截图。比如：读一下表头，我第一处填错在哪？"></textarea>
+    <label class="ack"><input v-model="approved" type="checkbox" :disabled="!shot || busy || (!scan && !question.trim())">同意本次将预览图、问题和相关课程资料发送给阿里云百炼。单独开一段对话，本站保存文字问答，不保存图片，也不从本轮生成记忆。</label>
+    <button type="submit" :disabled="busy || !shot || !approved || (!scan && !question.trim())">{{busy?"正在读取图中条件…":scan?"提取题设和手写步骤":"发送图文"}}</button>
   </form>
 </template>
 <style scoped>
 .vision{padding:18px;min-height:0;overflow:auto;overscroll-behavior:contain;display:grid;align-content:start;gap:14px;line-height:1.65}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#eeedf5;border-radius:14px}
+.vision .modes button{padding:5px;color:#484964;background:transparent;border:1px solid transparent}
+.vision .modes [aria-pressed=true]{background:#fff;color:#293eba;box-shadow:0 2px 5px #2b316817}
+.examples{font-size:13px;display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.vision .examples button{padding:6px 9px;min-height:40px;background:#f7f9ea;color:#344423}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 strong{font-size:20px;margin-right:auto}
 .vision p,figure{margin:0}
