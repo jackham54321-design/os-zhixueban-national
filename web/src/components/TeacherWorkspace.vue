@@ -75,8 +75,10 @@ async function refreshCohortAfterFinalProgress(): Promise<void> {
   try {
     const stats = await loadTeacherCohortStats(token, course);
     if (course === selectedCourseId.value && token === props.accessToken) cohortStats.value = stats;
-  } catch {
-    if (course === selectedCourseId.value && token === props.accessToken) cohortStats.value = null;
+  } catch (caught) {
+    if (course !== selectedCourseId.value || token !== props.accessToken) return;
+    cohortStats.value = null;
+    if (accessDenied(caught)) reportFailure(caught);
   }
 }
 
@@ -147,6 +149,24 @@ function errorText(caught: unknown): string {
     return labels[caught.code] ?? caught.code;
   }
   return caught instanceof Error ? caught.message : "请求失败";
+}
+
+function accessDenied(caught: unknown) {
+  return caught instanceof ApiError && (caught.status === 401 || caught.status === 403);
+}
+
+function reportFailure(caught: unknown) {
+  // A temporary connection failure must not erase a teacher's unsent grading notes.
+  if (accessDenied(caught)) {
+    activeCourseRequest++;
+    selectedCourseId.value = "";
+    courses.value = [];
+    inbox.value = [];
+    clearCourseWorkspaceFacts();
+    message.value = null;
+    loading.value = false;
+  }
+  error.value = errorText(caught);
 }
 
 function clearCourseWorkspaceFacts(): void {
@@ -245,7 +265,7 @@ async function refresh(): Promise<void> {
     await loadReviews(selectedCourseId.value, requestId);
   } catch (caught) {
     if (requestId === activeCourseRequest) {
-      error.value = errorText(caught);
+      reportFailure(caught);
     }
   } finally {
     if (requestId === activeCourseRequest) {
@@ -268,7 +288,7 @@ async function selectCourse(courseId: string): Promise<void> {
     await loadReviews(courseId, requestId);
   } catch (caught) {
     if (requestId === activeCourseRequest) {
-      error.value = errorText(caught);
+      reportFailure(caught);
     }
   } finally {
     if (requestId === activeCourseRequest) {
@@ -306,7 +326,7 @@ async function loadMoreGradingReviews(): Promise<void> {
     gradingReviewNextCursor.value = page.next_cursor;
   } catch (caught) {
     if (requestId === activeCourseRequest) {
-      error.value = errorText(caught);
+      reportFailure(caught);
     }
   } finally {
     if (requestId === activeCourseRequest) {
@@ -371,7 +391,7 @@ async function resolveGradingReview(
       delete gradingReviewRequestIds.value[review.question_attempt_id];
     }
   } catch (caught) {
-    error.value = errorText(caught);
+    reportFailure(caught);
   } finally {
     loading.value = false;
   }
@@ -415,7 +435,7 @@ async function resolveInheritanceReview(
     delete dispositionEventIds.value[review.review_key];
     await refresh();
   } catch (caught) {
-    error.value = errorText(caught);
+    reportFailure(caught);
   } finally {
     loading.value = false;
   }
@@ -454,7 +474,7 @@ async function correctInheritanceDisposition(
     delete dispositionEventIds.value[reviewKey];
     await refresh();
   } catch (caught) {
-    error.value = errorText(caught);
+    reportFailure(caught);
   } finally {
     loading.value = false;
   }
@@ -499,7 +519,7 @@ async function createStudentRecheckAssignments(
     delete assignmentEventIds.value[plan.disposition_id];
     await refresh();
   } catch (caught) {
-    error.value = errorText(caught);
+    reportFailure(caught);
   } finally {
     loading.value = false;
   }
@@ -595,7 +615,7 @@ onMounted(refresh);
       当前令牌没有教师课程授权。
     </p>
     <p
-      v-else-if="!finalProgressEnabled && !loading && inheritanceReviews.length === 0 && gradingReviews.length === 0 && dispositionHistory.length === 0"
+      v-else-if="!error && !finalProgressEnabled && !loading && inheritanceReviews.length === 0 && gradingReviews.length === 0 && dispositionHistory.length === 0"
       class="empty-state"
     >
       当前课程没有待复核事项。

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { loadTeacherContentFeedback, resolveContentFeedback, type ContentFeedback, type ContentFeedbackDecision, type ContentFeedbackList } from '../api';
+import { ApiError, loadTeacherContentFeedback, resolveContentFeedback, type ContentFeedback, type ContentFeedbackDecision, type ContentFeedbackList } from '../api';
 const props = defineProps<{ accessToken: string; courseId: string }>();
 const items = ref<ContentFeedback[]>([]);
 const cursor = ref<string | null>(null);
@@ -12,6 +12,16 @@ const notes = ref<Record<string,string>>({});
 const versions = ref<Record<string,string>>({});
 const pending = ref<Record<string,ContentFeedbackDecision>>({});
 let generation = 0;
+function clearFeedback() {
+  items.value = []; cursor.value = null; publishedVersions.value = [];
+  pending.value = {}; notes.value = {}; actions.value = {}; versions.value = {};
+}
+function reportFailure(caught: unknown, fallback: string) {
+  if (caught instanceof ApiError && [401,403].includes(caught.status)) {
+    clearFeedback();
+    error.value = '当前无法查看本课程的反馈，请刷新教师工作台。';
+  } else error.value = fallback;
+}
 async function load(more = false): Promise<void> {
   const current = generation;
   loading.value = true; error.value = '';
@@ -21,11 +31,11 @@ async function load(more = false): Promise<void> {
     items.value = more ? [...items.value, ...list.items.filter(item => !items.value.some(old => old.id === item.id))] : list.items;
     cursor.value = list.next_cursor;
     publishedVersions.value = list.correction_versions;
-  } catch { if (current === generation) error.value = '内容反馈暂未读到，点击刷新可重试。'; }
+  } catch (caught) { if (current === generation) reportFailure(caught,'内容反馈暂未读到，点击刷新可重试。'); }
   finally { if (current === generation) loading.value = false; }
 }
 watch(() => [props.courseId, props.accessToken], () => {
-  generation++; items.value = []; cursor.value = null; publishedVersions.value = []; pending.value = {}; notes.value = {}; actions.value = {}; versions.value = {};
+  generation++; clearFeedback();
   if (props.courseId) void load();
 }, { immediate: true });
 async function resolve(item: ContentFeedback): Promise<void> {
@@ -37,15 +47,15 @@ async function resolve(item: ContentFeedback): Promise<void> {
     const result = await resolveContentFeedback(props.accessToken, props.courseId, item.id, pending.value[item.id]!);
     if (current !== generation) return;
     items.value = items.value.map(old => old.id === result.id ? result : old); delete pending.value[item.id];
-  } catch { if (current === generation) error.value = '处理尚未确认保存。标记已更正需要本课程实际发布的新版本；可核对后重试。'; }
+  } catch (caught) { if (current === generation) reportFailure(caught,'处理尚未确认保存。标记已更正需要本课程实际发布的新版本；可核对后重试。'); }
   finally { if (current === generation) loading.value = false; }
 }
 </script>
 <template>
   <details class="learning-section" data-ui-key="teacher-content-feedback" :data-course-id="courseId" :open="items.some(item => item.status === 'pending')">
-    <summary class="fold-summary">学生内容反馈 <small class="fold-count">{{ items.filter(item => item.status === 'pending').length }} 待处理</small></summary>
+    <summary class="fold-summary">学生内容反馈 <small v-if="error" class="fold-count">请查看提示</small><small v-else-if="!loading" class="fold-count">{{ items.filter(item => item.status === 'pending').length }} 待处理</small></summary>
     <button type="button" :disabled="loading" @click="load()">刷新反馈</button><p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="!loading && !items.length">当前没有内容反馈。</p>
+    <p v-if="!loading && !error && !items.length">当前没有内容反馈。</p>
     <article v-for="item in items" :key="item.id" class="feedback-item">
       <p>{{ item.knowledge_point_source_id }} · {{ item.block_source_id || '整课' }}</p>
       <details><summary>查看原反馈的内容版本</summary><p>{{ item.content_version_id }}</p></details>

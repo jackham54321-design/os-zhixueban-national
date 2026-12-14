@@ -117,15 +117,32 @@ watch(mode, () => {
   if(mode.value==="focus" && progress.value>=0) choose(stage.value);
   schedule();
 });
+function measureVisibility() {
+  const bounds = canvas.value?.getBoundingClientRect();
+  visible = !!bounds && bounds.bottom > 0 && bounds.top < window.innerHeight && bounds.width > 0;
+  refresh();
+}
 onMounted(()=>{
   if(!canvas.value) return;
-  resize=new ResizeObserver(schedule);resize.observe(canvas.value);
-  observer=new IntersectionObserver(entries=>{ visible=!!entries.at(-1)?.isIntersecting; refresh(); });
-  observer.observe(canvas.value);
+  if (typeof ResizeObserver === "function") {
+    resize=new ResizeObserver(schedule);
+    resize.observe(canvas.value);
+  } else window.addEventListener("resize", schedule);
+  if (typeof IntersectionObserver === "function") {
+    observer=new IntersectionObserver(entries=>{ visible=!!entries.at(-1)?.isIntersecting; refresh(); });
+    observer.observe(canvas.value);
+  } else {
+    window.addEventListener("scroll", measureVisibility, { capture:true, passive:true });
+    window.addEventListener("resize", measureVisibility);
+    measureVisibility();
+  }
   document.addEventListener("visibilitychange",refresh);
 });
 onBeforeUnmount(()=>{
   disposed=true; window.clearTimeout(idleTimer); cancelAnimationFrame(frame); resize?.disconnect(); observer?.disconnect();
+  window.removeEventListener("resize", schedule);
+  window.removeEventListener("resize", measureVisibility);
+  window.removeEventListener("scroll", measureVisibility, true);
   document.removeEventListener("visibilitychange",refresh); scene?.dispose();
 });
 </script>

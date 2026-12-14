@@ -101,6 +101,7 @@ function dueLabel(date: string) {
 }
 const loading = ref(false);
 const error = ref<string | null>(null);
+const missingReminders = ref<string[]>([]);
 let refreshGeneration = 0;
 
 function errorText(caught: unknown): string {
@@ -128,6 +129,7 @@ async function refreshOverview(): Promise<void> {
   const accessToken = props.accessToken;
   loading.value = true;
   error.value = null;
+  missingReminders.value = [];
   try {
     const [overviewResult, reviewsResult, rechecksResult] = await Promise.allSettled([
       loadLearningOverview(accessToken),
@@ -154,6 +156,9 @@ async function refreshOverview(): Promise<void> {
       overview.value = [];
       error.value = errorText(overviewResult.reason);
     }
+    if (current !== refreshGeneration || accessToken !== props.accessToken) return;
+    if (reviewsResult.status === "rejected") missingReminders.value.push("复习计划");
+    if (rechecksResult.status === "rejected") missingReminders.value.push("老师布置的复习");
     dueReviews.value =
       reviewsResult.status === "fulfilled" ? reviewsResult.value.items : [];
     rechecks.value =
@@ -168,7 +173,14 @@ async function refreshOverview(): Promise<void> {
 }
 
 onMounted(refreshOverview);
-watch(() => [props.refreshKey, props.accessToken], refreshOverview);
+watch([() => props.refreshKey, () => props.accessToken], ([,token],[,previous]) => {
+  if (token !== previous) {
+    overview.value = [];
+    dueReviews.value = [];
+    rechecks.value = [];
+  }
+  void refreshOverview();
+});
 onBeforeUnmount(() => { refreshGeneration += 1; });
 </script>
 
@@ -204,6 +216,9 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
       当前没有可学习的已发布课程。内容就绪后会在这里出现。
     </p>
 
+    <p v-if="missingReminders.length && overview.length" class="learning-state" role="status">
+      {{ missingReminders.join("和") }}暂时无法读取。可以继续学习，稍后点“刷新路线”再次查看。
+    </p>
     <section v-if="primaryAction" class="continue-panel" data-learning-next-action>
       <div class="continue-copy">
         <p v-if="activeChapter" class="route-kicker">初学路线 · 第 {{ activeChapter.chapter_order }} 章 {{ activeChapter.chapter }}</p>

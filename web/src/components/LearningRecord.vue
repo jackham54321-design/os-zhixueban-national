@@ -34,6 +34,8 @@ const staleDueReviews = computed(() =>
 );
 const loading = ref(false);
 const error = ref<string | null>(null);
+const reviewsUnavailable = ref(false);
+const reviewsLoading = ref(false);
 const retryable = ref(false);
 let refreshGeneration = 0;
 const courseId = computed(() => {
@@ -56,7 +58,7 @@ function readableError(caught: unknown): {
   if (caught instanceof ApiError) {
     if (caught.status === 401) return { message: "登录状态已失效，请重新登录后继续。", canRetry: false };
     if (
-      [
+      caught.status === 403 || [
         "course_scope_forbidden",
         "role_scope_required",
         "active_enrollment_required"
@@ -84,9 +86,45 @@ function formatScore(score: number | null): string {
   return score === null ? "还没有得分" : `最近得分 ${Math.round(score * 100)}%`;
 }
 
+function transientReadFailure(caught: unknown) {
+  return !(caught instanceof ApiError) || [0, 408, 429].includes(caught.status) || caught.status >= 500;
+}
+
+function clearUnavailableRecord(caught: unknown) {
+  refreshGeneration++;
+  const state = readableError(caught);
+  record.value = null;
+  dueReviews.value = [];
+  error.value = state.message;
+  retryable.value = state.canRetry;
+  loading.value = reviewsLoading.value = reviewsUnavailable.value = false;
+}
+
+// The review calendar has its own retry path. Slow or offline reviews must not unmount the question forms.
+async function refreshReviews() {
+  const current = refreshGeneration;
+  const id = courseId.value;
+  reviewsLoading.value = true;
+  try {
+    const result = await loadLearningReviewSchedules(props.accessToken, id);
+    if (current !== refreshGeneration) return;
+    dueReviews.value = result.items.filter(item => item.course_id === id);
+    reviewsUnavailable.value = false;
+  } catch (caught) {
+    if (current !== refreshGeneration) return;
+    if (!transientReadFailure(caught)) return clearUnavailableRecord(caught);
+    dueReviews.value = [];
+    reviewsUnavailable.value = true;
+  } finally {
+    if (current === refreshGeneration) reviewsLoading.value = false;
+  }
+}
+
 async function refreshRecord(): Promise<void> {
   const current = ++refreshGeneration;
   const currentCourseId = courseId.value;
+  reviewsUnavailable.value = reviewsLoading.value = false;
+  dueReviews.value = [];
   if (!currentCourseId) {
     loading.value = false;
     record.value = null;
@@ -99,20 +137,16 @@ async function refreshRecord(): Promise<void> {
   error.value = null;
   retryable.value = false;
   try {
-    const [loadedRecord, loadedReviews] = await Promise.all([
-      loadLearningRecord(props.accessToken, currentCourseId),
-      loadLearningReviewSchedules(props.accessToken, currentCourseId)
-    ]);
+    const request = loadLearningRecord(props.accessToken, currentCourseId);
+    void refreshReviews();
+    const loadedRecord = await request;
     if (current !== refreshGeneration) return;
     record.value = loadedRecord;
-    dueReviews.value = loadedReviews.items;
   } catch (caught) {
     if (current !== refreshGeneration) return;
-    const state = readableError(caught);
-    record.value = null;
-    dueReviews.value = [];
-    error.value = state.message;
-    retryable.value = state.canRetry;
+    if (!record.value || !transientReadFailure(caught)) return clearUnavailableRecord(caught);
+    error.value = "刷新失败，当前显示上次读取的学习档案。";
+    retryable.value = true;
   } finally {
     if (current === refreshGeneration) loading.value = false;
   }
@@ -171,11 +205,16 @@ onBeforeUnmount(() => {
       </RouterLink>
     </div>
 
-    <p v-else-if="loading && !record" class="learning-state" aria-live="polite">
+    <p v-if="loading && !record" class="learning-state" aria-live="polite">
       正在读取正式学习记录…
     </p>
 
     <template v-else-if="record">
+      <p v-if="reviewsLoading" role="status">正在读取复习计划…</p>
+      <div v-else-if="reviewsUnavailable" role="alert" class="learning-state">
+        复习计划暂时无法读取。
+        <button type="button" @click="refreshReviews">重试读取复习计划</button>
+      </div>
       <section v-if="record.next_action" class="continue-panel" data-record-next-action>
         <div><h3>{{ record.next_action.title }}</h3><p>{{ record.next_action.reason }}</p></div>
         <RouterLink :to="record.next_action.target_url" class="learning-link learning-link-primary">现在继续 →</RouterLink>

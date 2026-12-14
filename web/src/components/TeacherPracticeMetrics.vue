@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { loadLessonPracticeMetrics, type LessonPracticeMetrics } from '../api';
+import { ApiError, loadLessonPracticeMetrics, type LessonPracticeMetrics } from '../api';
 const props = defineProps<{accessToken: string; courseId: string}>();
 const metrics = ref<LessonPracticeMetrics | null>(null);
 const error = ref('');
@@ -12,7 +12,13 @@ async function refresh(): Promise<void> {
   try {
     const value = await loadLessonPracticeMetrics(props.accessToken, props.courseId);
     if (current === generation) metrics.value = value;
-  } catch { if (current === generation) error.value = '练习观察暂未读取，可稍后重试。'; }
+  } catch (caught) {
+    if (current !== generation) return;
+    if (caught instanceof ApiError && [401,403].includes(caught.status)) {
+      metrics.value = null;
+      error.value = '当前无法查看本课程的练习统计，请刷新教师工作台。';
+    } else error.value = '练习观察暂未读取，可稍后重试。';
+  }
   finally { if (current === generation) loading.value = false; }
 }
 watch(() => [props.courseId, props.accessToken], () => {
