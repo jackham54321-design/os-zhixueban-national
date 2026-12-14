@@ -169,7 +169,8 @@ const helpEntries = computed<PageHelpEntry[]>(() => Array.from(new Map([
   ] : needsPublicAuth.value ? [
     { title: "登录与账号", text: "登录状态仅保存在当前标签页，刷新后可继续；关闭标签页或退出后清除。教师和管理权限由管理员开通。" }
   ] : []),
-  ...Array.from(extraHelp.value.values()).flat()
+  ...(canLearn.value && currentView.value !== "student" && !needsPublicAuth.value
+    ? [] : Array.from(extraHelp.value.values()).flat())
 ].map(entry => [entry.title, entry])).values()));
 const leaveGuards = new Set<() => boolean>();
 provide(appLeaveGuards, leaveGuards);

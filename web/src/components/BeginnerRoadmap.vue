@@ -113,6 +113,17 @@ const searchable = computed(() => stageGroups.value.flatMap(group => group.stage
 const suggestions = computed(() => suggestedTopics(searchable.value.flatMap(item=>[item.chapter,...item.topics])));
 const results = computed(() => findSections(searchable.value,search.value));
 
+// Merge only a complete ordered match. An independent learning objective stays above the route.
+const pointTitles = computed(() => {
+  const current = roadmap.value;
+  if (!studioEnabled || !current) return;
+  const topics = stageTopics(current.stage.objective);
+  const points = current.segments.flatMap(segment => segment.points);
+  if (!points.length || topics.length !== points.length || !points.every((point,i) =>
+    topicLabel(point.name) === topicLabel(topics[i])
+  )) return;
+  return new Map(points.map((point,i) => [point.source_id, topics[i]]));
+});
 const firstPointId = computed(
   () => roadmap.value?.ordered_source_ids[0] ?? null
 );
@@ -195,6 +206,11 @@ function edgeBetween(fromId: string, toId: string): RoadmapEdge | null {
 function edgeLabel(edge: RoadmapEdge | null): string {
   return edge?.kind === "formal" ? "必须先学" : "建议接着学";
 }
+
+const orderedSegments = computed(() => new Set(roadmap.value?.segments.filter(({points}) =>
+  studioEnabled && points.length > 2 && points.every((point,i) =>
+    i === 0 || edgeBetween(points[i-1].source_id,point.source_id)?.kind !== "formal")
+)));
 
 function pointName(sourceId: string): string {
   for (const segment of roadmap.value?.segments ?? []) {
@@ -347,9 +363,9 @@ watch(
         <h2 id="roadmap-title">
           {{ stageMode && roadmap ? roadmap.stage.chapter : "初学者完整课程路线" }}
         </h2>
-        <TopicLines v-if="stageMode && roadmap" class="route-topics route-topics-heading" aria-label="本节知识点"
+        <TopicLines v-if="stageMode && roadmap && !pointTitles" class="route-topics route-topics-heading" aria-label="本节知识点"
           :items="stageTopics(roadmap.stage.objective)" />
-        <p v-else>按章节学习，展开小节查看知识点。</p>
+        <p v-else-if="!stageMode">按章节学习，展开小节查看知识点。</p>
       </div>
       <button type="button" :disabled="loading" @click="loadRoute">
         {{ loading ? "读取中…" : "刷新路线" }}
@@ -447,10 +463,10 @@ watch(
       >
         <section class="roadmap-segment learning-section">
           <div class="learning-section-heading">
-            <h3>{{ segment.title }}</h3>
-            <p>{{ segment.points.length }} 个知识点</p>
+            <h3 v-if="!studioEnabled || segment.title !== roadmap.stage.chapter">{{ segment.title }}</h3>
+            <p>{{ segment.points.length }} 个知识点<template v-if="orderedSegments.has(segment)"> · 建议按顺序学习</template></p>
           </div>
-          <div class="roadmap-points">
+          <div class="roadmap-points" :class="{ 'ordered-points': orderedSegments.has(segment) }">
             <template v-for="(point, index) in segment.points" :key="point.source_id">
               <RouterLink
                 data-roadmap-point
@@ -460,21 +476,21 @@ watch(
               >
                 <span class="route-index">{{ String(point.position).padStart(2, "0") }}</span>
                 <div>
-                  <h4>{{ topicLabel(point.name) }}</h4>
+                  <h4>{{ pointTitles?.get(point.source_id) || topicLabel(point.name) }}</h4>
                   <span
                     v-if="point.learning_state === 'current'"
                     class="relation-tag current-position-tag"
                   >
                     当前学习位置
                   </span>
-                  <span v-if="point.learning_unit" class="relation-tag">
+                  <span v-if="point.learning_unit && (!studioEnabled || ![segment.title,roadmap.stage.chapter].includes(point.learning_unit))" class="relation-tag">
                     所属主题 · {{ point.learning_unit }}
                   </span>
                 </div>
                 <span aria-hidden="true" class="route-card-arrow">→</span>
               </RouterLink>
               <div
-                v-if="index < segment.points.length - 1"
+                v-if="index < segment.points.length - 1 && !orderedSegments.has(segment)"
                 class="route-arrow"
                 :data-edge-kind="
                   edgeBetween(point.source_id, segment.points[index + 1]?.source_id ?? '')

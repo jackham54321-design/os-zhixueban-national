@@ -529,8 +529,7 @@ onMounted(refresh);
     <div class="workspace-heading">
       <div>
         <h2>{{ finalProgressEnabled ? "教师工作台" : "量规题人工复核" }}</h2>
-        <p v-if="finalProgressEnabled">查看课程学习情况与待处理事项。</p>
-        <p v-else>模型分数仅供暂存；确认或改分后才更新学习证据。</p>
+        <p v-if="!finalProgressEnabled">模型分数仅供暂存；确认或改分后才更新学习证据。</p>
       </div>
       <button type="button" :disabled="loading" @click="refresh">刷新待审</button>
     </div>
@@ -611,16 +610,13 @@ onMounted(refresh);
       aria-labelledby="cohort-stats-title"
       data-cohort-stats
     >
-      <summary class="fold-summary"><h3 id="cohort-stats-title">班级人数 <small class="fold-count">{{ cohortStats.total_active_enrollments }} 人</small></h3></summary>
+      <summary class="fold-summary"><h3 id="cohort-stats-title">班级人数 <small class="fold-count">当前课程活跃选课 {{ cohortStats.total_active_enrollments }} 人</small></h3></summary>
         <div class="inheritance-review-heading">
         <div>
 
           <p>只显示各班人数，不列出学生名单。</p>
         </div>
       </div>
-      <p class="inheritance-review-meta">
-        当前课程活跃选课 {{ cohortStats.total_active_enrollments }} 人
-      </p>
       <article
         v-for="item in cohortStats.cohorts"
         :key="item.cohort_code ?? 'unassigned'"

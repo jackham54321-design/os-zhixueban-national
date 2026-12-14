@@ -72,7 +72,6 @@ async function submit(): Promise<void> {
 <template>
   <section class="admin-roles" aria-labelledby="admin-roles-title">
     <div class="admin-roles-head">
-      <p class="step-label">系统管理</p>
       <h2 id="admin-roles-title">角色授权</h2>
       <p class="access-help">
         为已注册账号授予教师或系统管理权限。操作会写入审计记录。
@@ -94,7 +93,7 @@ async function submit(): Promise<void> {
 
       <div class="admin-roles-row">
         <div>
-          <label for="admin-role">授予角色</label>
+          <label for="admin-role">目标角色</label>
           <select id="admin-role" v-model="role" :disabled="submitting">
             <option value="teacher">教师</option>
             <option value="admin">系统管理者</option>

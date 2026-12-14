@@ -65,7 +65,10 @@ const loading = ref(false);
 const error = ref(false);
 let generation = 0;
 const courseId = computed(() => typeof route.query.courseId === "string" ? route.query.courseId : "");
-const showCatalog = computed(() => Boolean(courseId.value) && (route.name === "exam-408" || route.query.pathType === "exam_408" || route.name === "exam-408-training"));
+// The 408 landing page already owns the complete searchable catalog.
+const showCatalog = computed(() => Boolean(courseId.value) && (route.name === "exam-408"
+  ? !studioEnabled
+  : route.query.pathType === "exam_408" || route.name === "exam-408-training"));
 const versionChanged = computed(() => Boolean(catalog.value && (
   (props.expectedVersion && props.expectedVersion !== catalog.value.content_version_id) ||
   (props.expectedBinding && props.expectedBinding !== catalog.value.course_path_binding_id)
@@ -168,7 +171,7 @@ watch([()=>props.accessToken,courseId],()=>{ search.value = ""; dismiss(); });
             </ul>
           </details>
         </nav>
-        <RouterLink class="fusion-catalog-return" :to="{ path: '/learn/408', query: courseQuery }">查看完整课程与历年真题 →</RouterLink>
+        <RouterLink v-if="!studioEnabled" class="fusion-catalog-return" :to="{ path: '/learn/408', query: courseQuery }">查看完整课程与历年真题 →</RouterLink>
       </template>
     </div>
     </component>

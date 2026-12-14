@@ -11,6 +11,7 @@ const mode = useMotionMode();
 const ChipPal = defineAsyncComponent(() => import("./ChipPal.vue"));
 import CourseAtlas, { atlasChapters } from "./CourseAtlas.vue";
 import { useFreshLayout } from "../uiPreferences";
+import { usePageHelp } from "../pageHelp";
 import { learningAccessMode, learningWritesAllowed } from "./learningAccess";
 import {
   ApiError,
@@ -28,6 +29,15 @@ const router = useRouter();
 
 const overview = ref<LearningOverview[]>([]);
 const freshLayout = useFreshLayout();
+const readingGuide = [
+  { title:"知识提要", text:"梳理核心概念，方便快速复习。" },
+  { title:"讲透一点", text:"通过场景、例子和推演理解原理。" },
+  { title:"随堂检查", text:"用于自测和巩固，不计入正式成绩。已提交结果保存到账号。" }
+];
+const sharedHelp = usePageHelp(computed(() => overview.value.length ? readingGuide : []));
+function hasCourseTabs(course: LearningOverview) {
+  return studioEnabled && freshLayout && route.name === "learning-home" && route.query.courseId === course.course_id;
+}
 const atlasCourses = computed(() => new Set(overview.value.filter(course =>
   studioEnabled && freshLayout && course.available_paths.includes("beginner") && atlasChapters(course).length
 )));
@@ -55,6 +65,17 @@ const staleDueReviews = computed(() =>
   dueReviews.value.filter((item) => !item.content_version_is_current)
 );
 const rechecks = ref<StudentRecheckAssignment[]>([]);
+// Only fold a lone reminder into the matching continuation. A multi-item queue stays together.
+const continuationReview = computed(() => {
+  const course = primaryCourse.value;
+  const target = course?.continue_target;
+  const item = currentDueReviews.value[0];
+  if (!studioEnabled || !freshLayout || primaryAction.value?.kind !== "continue" ||
+      dueReviews.value.length !== 1 || !item || !course || !target) return;
+  if (course.course_id === item.course_id && course.content_version_label === item.content_version_label &&
+      target.knowledge_point_source_id === item.knowledge_point_source_id &&
+      target.url === item.target_url && primaryAction.value.target_url === item.target_url) return item;
+});
 // Only group the display. Completion of each requirement still comes from its own API.
 const rechecksByReview = computed(() => {
   const matched = new Map<LearningReviewScheduleItem, StudentRecheckAssignment[]>();
@@ -189,7 +210,15 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
         <p v-else class="route-kicker">{{ freshLayout && primaryCourse ? primaryCourse.course_title : '现在先做这一件' }}</p>
         <h3>{{ primaryAction.title }}</h3>
       </div>
-      <p class="continue-description">{{ primaryAction.kind === 'next' ? topicLabel(primaryAction.reason) : primaryAction.reason }}</p>
+      <p class="continue-description">
+        {{ primaryAction.kind === 'next' ? topicLabel(primaryAction.reason) : primaryAction.reason }}
+        <span v-if="continuationReview" class="continue-review">
+          <strong>今天要复习</strong> · 间隔 {{ continuationReview.interval_days }} 天
+          <span v-for="entry in rechecksByReview.matched.get(continuationReview)" :key="entry.due_at">
+            老师布置{{ dueLabel(entry.due_at) }}，正式作答正确一次后完成。
+          </span>
+        </span>
+      </p>
       <div v-if="freshLayout && studioEnabled" class="home-chip pal-space">
         <ChipPal :mode="mode" />
       </div>
@@ -204,7 +233,7 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
     </section>
 
     <details data-fold-section="home-due-reviews-title"
-      v-if="currentDueReviews.length || staleDueReviews.length"
+      v-if="!continuationReview && (currentDueReviews.length || staleDueReviews.length)"
       class="learning-section"
       aria-labelledby="home-due-reviews-title"
       :open="freshLayout"
@@ -392,10 +421,10 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
       </details>
 
       <details class="learning-section" data-fold-section="home-record-entries" :aria-labelledby="`learning-record-entry-title-${course.course_id}`">
-        <summary class="fold-summary"><h3 :id="`learning-record-entry-title-${course.course_id}`">学习记录与补学</h3></summary>
+        <summary class="fold-summary"><h3 :id="`learning-record-entry-title-${course.course_id}`">{{ hasCourseTabs(course) ? "历次作答与老师布置的复习" : "学习记录与补学" }}</h3></summary>
         <div class="route-list">
           <RouterLink
-            data-action="view-learning-record"
+            v-if="!hasCourseTabs(course)" data-action="view-learning-record"
             class="route-card route-card-link"
             :to="`/learn/record?courseId=${encodeURIComponent(course.course_id)}`"
           >
@@ -419,7 +448,7 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
             <span aria-hidden="true" class="route-card-arrow">查看 →</span>
           </RouterLink>
           <RouterLink
-            data-action="view-learning-mistakes"
+            v-if="!hasCourseTabs(course)" data-action="view-learning-mistakes"
             class="route-card route-card-link"
             :to="`/learn/mistakes?courseId=${encodeURIComponent(course.course_id)}`"
           >
@@ -444,14 +473,17 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
 
       </template>
     </section>
-    <section v-if="overview.length" class="home-reading-guide" aria-labelledby="home-reading-guide-title">
+    <section v-if="overview.length && !sharedHelp" class="home-reading-guide" aria-labelledby="home-reading-guide-title">
       <h3 id="home-reading-guide-title">使用说明</h3>
-      <ul><li><strong>知识提要</strong>：梳理核心概念，方便快速复习。</li><li><strong>讲透一点</strong>：通过场景、例子和推演理解原理。</li><li><strong>随堂检查</strong>：用于自测和巩固，不计入正式成绩；已提交结果保存到账号。</li></ul>
+      <ul><li v-for="item in readingGuide" :key="item.title"><strong>{{ item.title }}</strong>　{{item.text}}</li></ul>
     </section>
   </section>
 </template>
 
 <style scoped>
+.continue-review { display:block; margin-top:10px; border-left:3px solid #a99df6; padding-left:10px; color:#424258; }
+.continue-review strong { color:#524397; }
+.continue-review span { display:block; text-wrap:pretty; }
 .home-reading-guide { margin-top: 44px; padding-top: 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; line-height: 1.9; }
 .home-reading-guide h3 { font-size: 17px; color: var(--ink); }.home-reading-guide ul { padding-left: 20px; }.home-reading-guide strong { color: var(--ink); }
 </style>

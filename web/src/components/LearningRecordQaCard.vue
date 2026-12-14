@@ -191,9 +191,8 @@ onBeforeUnmount(() => {
     aria-labelledby="record-qa-title"
   >
     <div class="learning-section-heading">
-      <p class="route-kicker">学习情况问答</p>
       <h3 id="record-qa-title">问一问你的学习档案</h3>
-      <p>只解释你的学习情况；课程知识请到知识点页。</p>
+      <p>只解释你的学习情况，例如哪些章节还需要复习。</p>
     </div>
 
     <form class="qa-form" @submit.prevent="submitQuestion(false)">

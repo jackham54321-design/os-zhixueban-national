@@ -50,6 +50,11 @@ const link=computed(()=>{
       <div :key="index">
         <h4>第 {{selected.order}} 章　{{selected.chapter.chapter}}</h4>
         <p>已作答 {{selected.chapter.evidenced_knowledge_point_count}} / {{selected.chapter.knowledge_point_count}} 个知识点 · 薄弱点 {{selected.chapter.weak_point_count}} 个</p>
+        <p class="chapter-stats">
+          <span>正式作答 {{selected.chapter.attempt_count}} 次</span>
+          <span>{{selected.chapter.average_mastery === null ? "暂无掌握度数据" : "平均掌握度 " + Math.round(selected.chapter.average_mastery*100) + "%"}}</span>
+          <span v-if="metric !== 'latest' && selected.chapter.latest_score !== null">最近得分 {{Math.round(selected.chapter.latest_score*100)}}%</span>
+        </p>
       </div>
       <RouterLink v-if="link" :to="link">打开本章第一节 →</RouterLink>
     </div>
@@ -86,6 +91,7 @@ const link=computed(()=>{
 .vivid .rail:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(to top,transparent 0 calc(10% - 2px),#ffffffcb calc(10% - 2px) 10%)}
 .chapter-no{font:650 13px ui-monospace,monospace}
 .chapter-info{background:#f7f8fb;border-radius:13px;margin:12px 0 6px;padding:16px 18px}
+.system-fusion .pulse .chapter-stats{display:flex;flex-wrap:wrap;gap:3px 14px;margin-top:6px}
 .pulse a{color:#2e48bc;font-size:14px;font-weight:630;text-decoration:none;padding-block:10px}
 .pulse a:hover{text-decoration:underline}
 .pulse .retry-link{justify-content:flex-start;gap:9px;color:#37384c;min-height:48px}

@@ -82,7 +82,7 @@ async function submit(): Promise<void> {
           <div>
             <p v-if="!props.recovery" class="login-welcome">欢迎回来</p>
             <h1 id="login-title">使用邮箱登录</h1>
-            <p class="login-role-hint">学生与老师均使用邮箱登录。</p>
+            <p class="login-role-hint">学生和老师共用此入口。</p>
           </div>
 
           <label for="login-email">邮箱</label>

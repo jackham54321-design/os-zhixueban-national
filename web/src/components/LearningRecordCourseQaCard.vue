@@ -192,7 +192,6 @@ onBeforeUnmount(() => {
     aria-labelledby="record-course-qa-title"
   >
     <div class="learning-section-heading">
-      <p class="route-kicker">课程知识问答</p>
       <h3 id="record-course-qa-title">问一问操作系统知识</h3>
       <p>依据当前课程资料回答，不读取学习进度。</p>
     </div>

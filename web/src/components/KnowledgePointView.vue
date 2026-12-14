@@ -23,6 +23,7 @@ import Exam408ReadingTools from "./Exam408ReadingTools.vue";
 import SchedulingTrace from "./SchedulingTrace.vue";
 import LessonContentFeedback from "./LessonContentFeedback.vue";
 import { usePageHelp } from "../pageHelp";
+import { studioEnabled } from "../motionStudio";
 import finalReviewSources from "../data/finalReviewSources.json";
 import { correctedFinalSource } from "../finalReviewScope";
 import "../exam408Learning.css";
@@ -467,8 +468,10 @@ watch(() => route.hash, async hash => {
               <li v-for="alias in point.aliases" :key="alias">{{ alias }}</li>
             </ul>
           </details>
-          <a v-if="!hasReadingLayers && (activePathType === 'exam_408' || point.teaching_blocks.length)" :class="cpuReader ? 'cpu-read-link' : 'fusion-begin-reading'" href="#fusion-lesson-body">开始阅读 <span aria-hidden="true">↓</span></a>
-          <a v-if="cpuReader && activePathType==='beginner' && heroExample" class="fusion-explore-link cpu-read-link" href="#fusion-worked-title">例题推演 <span aria-hidden="true">↓</span></a>
+          <template v-if="!studioEnabled || !cpuReader">
+            <a v-if="!hasReadingLayers && (activePathType === 'exam_408' || point.teaching_blocks.length)" :class="cpuReader ? 'cpu-read-link' : 'fusion-begin-reading'" href="#fusion-lesson-body">开始阅读 <span aria-hidden="true">↓</span></a>
+            <a v-if="cpuReader && activePathType==='beginner' && heroExample" class="fusion-explore-link cpu-read-link" href="#fusion-worked-title">例题推演 <span aria-hidden="true">↓</span></a>
+          </template>
         </div>
         <details v-if="!hasReadingLayers && activePathType === 'exam_408' && point.source_id === 'OS408-SC-KP-02'" class="exam408-scheduling-lab fusion-hero-object" data-ui-key="lesson-hero" :open="heroExpanded" @toggle="heroExpanded = ($event.target as HTMLDetailsElement).open">
           <summary>动手实验 · 比较 SJF 与 SRTF 的每次选择</summary>

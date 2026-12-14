@@ -281,6 +281,7 @@
 }
 .fresh-layout .system-fusion .access-page .learning-page .route-arrow[data-kind=recommended] { color:#94502c; }
 .fresh-layout .system-fusion .access-page .learning-page .roadmap-points { gap:0; }
+.fresh-layout .system-fusion .access-page .learning-page .ordered-points { gap:10px; }
 .fresh-layout .system-fusion .access-page .learning-page .roadmap-segment { padding:16px; border-radius:16px; }
 .fresh-layout .system-fusion .access-page .learning-page .roadmap-segment .roadmap-point-card {
   grid-template-columns:34px minmax(0,1fr) 20px; align-items:center; gap:10px;

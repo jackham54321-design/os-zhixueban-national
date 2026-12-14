@@ -218,7 +218,8 @@ onBeforeUnmount(() => {
     </p>
 
     <template v-else-if="history">
-      <section v-if="studioEnabled" class="history-snapshot" aria-label="作答概览">
+      <p v-if="studioEnabled && !history.attempts.length" class="learning-state">还没有正式作答记录。</p>
+      <section v-else-if="studioEnabled" class="history-snapshot" aria-label="作答概览">
         <div class="pending"><b>{{inProgressAttempts.length}}</b> 进行中</div>
         <div class="finished"><b>{{completedAttempts.length}}</b> 已完成</div>
         <div class="passed"><b>{{completedAttempts.filter(item=>item.passed===true).length}}</b> 已通过</div>
@@ -229,13 +230,12 @@ onBeforeUnmount(() => {
           <h3 id="history-version-title" data-history-current-version>
             {{ history.current_content_version_label || '新版内容正在审核' }}
           </h3>
-          <p>历史版本保留原得分和结果。</p>
+          <p v-if="history.attempts.some(item => !item.content_version_is_current)">历史版本保留原得分和结果。</p>
         </div>
       </section>
 
-      <section class="learning-section" aria-labelledby="active-attempts-title" data-active-attempts>
+      <section v-if="!studioEnabled || inProgressAttempts.length" class="learning-section" aria-labelledby="active-attempts-title" data-active-attempts>
         <div class="learning-section-heading">
-          <p class="route-kicker">进行中作答</p>
           <h3 id="active-attempts-title">继续未完成的试卷</h3>
         </div>
         <div v-if="inProgressAttempts.length" class="route-list">
@@ -284,13 +284,9 @@ onBeforeUnmount(() => {
         <p v-else class="learning-state">当前没有进行中的正式作答。</p>
       </section>
 
-      <details data-fold-section="history-attempts-title" class="learning-section" aria-labelledby="history-attempts-title" data-completed-attempts
+      <details v-if="!studioEnabled || completedAttempts.length" data-fold-section="history-attempts-title" class="learning-section" aria-labelledby="history-attempts-title" data-completed-attempts
         :open="studioEnabled && !inProgressAttempts.length && !!completedAttempts.length">
-        <summary class="fold-summary"><h3 id="history-attempts-title">已完成的正式记录 <small class="fold-count">{{ completedAttempts.length }} 次</small></h3></summary>
-        <div class="learning-section-heading">
-          <p class="route-kicker">历史作答</p>
-
-        </div>
+        <summary class="fold-summary"><h3 id="history-attempts-title">已完成的正式记录 <small v-if="!studioEnabled" class="fold-count">{{ completedAttempts.length }} 次</small></h3></summary>
         <div v-if="completedAttempts.length" class="route-list">
           <article
             v-for="attempt in completedAttempts"

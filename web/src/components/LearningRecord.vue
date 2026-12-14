@@ -21,6 +21,8 @@ const props = defineProps<{ accessToken: string; refreshKey: number }>();
 const route = useRoute();
 
 const record = ref<LearningRecord | null>(null);
+const showChart = computed(() => studioEnabled && !!record.value?.chapters.length);
+const questionScope = ref<"record" | "course">("record");
 const dueReviews = ref<LearningReviewScheduleList["items"]>([]);
 const currentDueReviews = computed(() =>
   dueReviews.value.filter(
@@ -178,13 +180,13 @@ onBeforeUnmount(() => {
         <div><h3>{{ record.next_action.title }}</h3><p>{{ record.next_action.reason }}</p></div>
         <RouterLink :to="record.next_action.target_url" class="learning-link learning-link-primary">现在继续 →</RouterLink>
       </section>
-      <ChapterPulse v-if="studioEnabled && record.chapters.length" :record="record" :key="record.course_id+':'+record.content_version_id" />
+      <ChapterPulse v-if="showChart" :record="record" :key="record.course_id+':'+record.content_version_id" />
       <details class="learning-section" aria-labelledby="record-summary-title" data-ui-key="record-summary">
-        <summary class="fold-summary"><h3 id="record-summary-title">学习概览</h3></summary>
+        <summary class="fold-summary"><h3 id="record-summary-title">{{ showChart ? '正式作答统计' : '学习概览' }}</h3></summary>
         <article class="record-summary" data-summary-card>
           <div class="record-summary-grid">
-            <p><strong>{{ record.summary.stage_count }}</strong> 个阶段</p>
-            <p>已通过 <strong>{{ record.summary.passed_stage_count }}</strong> 个</p>
+            <p v-if="!showChart"><strong>{{ record.summary.stage_count }}</strong> 个阶段</p>
+            <p v-if="!showChart">已通过 <strong>{{ record.summary.passed_stage_count }}</strong> 个</p>
             <p><strong>{{ record.summary.attempt_count }}</strong> 次正式尝试</p>
             <p>
               快速诊断 <strong>{{ record.summary.final_diagnosis_attempt_count }}</strong> 次
@@ -196,7 +198,7 @@ onBeforeUnmount(() => {
               <strong>{{ record.summary.evidenced_knowledge_point_count }}</strong>
               个知识点有正式作答
             </p>
-            <p>
+            <p v-if="!showChart || !record.summary.open_wrong_question_count">
               <strong>{{ record.summary.open_wrong_question_count }}</strong>
               道未解决错题
             </p>
@@ -245,7 +247,7 @@ onBeforeUnmount(() => {
       </details>
 
       <details data-fold-section="chapter-records-title"
-        v-if="record.chapters.length"
+        v-if="!showChart && record.chapters.length"
         class="learning-section"
         aria-labelledby="chapter-records-title"
         data-chapter-records
@@ -296,7 +298,6 @@ onBeforeUnmount(() => {
       >
         <summary class="fold-summary"><h3 id="weak-points-title">优先补强这些知识点 <small class="fold-count">{{ record.weak_points.length }} 项</small></h3></summary>
         <div class="learning-section-heading">
-          <p class="route-kicker">错题与薄弱点</p>
 
           <p>按未解决错题次数排序，关联章节、难度和当前掌握度。</p>
         </div>
@@ -340,9 +341,8 @@ onBeforeUnmount(() => {
           </RouterLink>
         </div>
       </details>
-      <details class="learning-section" aria-labelledby="record-actions-title">
+      <details v-if="!studioEnabled || record.next_tasks.length" class="learning-section" aria-labelledby="record-actions-title">
         <summary class="fold-summary">
-          <p class="route-kicker">现在做什么</p>
           <h3 id="record-actions-title">阶段学习建议</h3>
         </summary>
         <div v-if="record.next_tasks.length" class="route-list">
@@ -366,12 +366,8 @@ onBeforeUnmount(() => {
         </p>
       </details>
 
-      <details data-fold-section="stage-records-title" class="learning-section" aria-labelledby="stage-records-title">
+      <details v-if="!studioEnabled || record.stages.length" data-fold-section="stage-records-title" class="learning-section" aria-labelledby="stage-records-title">
         <summary class="fold-summary"><h3 id="stage-records-title">阶段记录 <small class="fold-count">{{ record.stages.length }} 项</small></h3></summary>
-        <div class="learning-section-heading">
-          <p class="route-kicker">阶段账本</p>
-
-        </div>
         <div v-if="record.stages.length" class="route-list">
           <article
             v-for="stage in record.stages"
@@ -403,14 +399,27 @@ onBeforeUnmount(() => {
         <p v-else class="learning-state">当前没有已发布的阶段记录。</p>
       </details>
 
+      <div v-if="studioEnabled" class="question-scope" role="group" aria-label="选择提问范围">
+        <button type="button" :aria-pressed="questionScope==='record'" @click="questionScope='record'">问学习进度</button>
+        <button type="button" :aria-pressed="questionScope==='course'" @click="questionScope='course'">问课程知识</button>
+      </div>
+      <!-- Each form owns its draft and request. Changing the view must never forward a question. -->
       <LearningRecordQaCard
+        v-show="!studioEnabled || questionScope==='record'"
         :access-token="props.accessToken"
         :course-id="courseId"
       />
       <LearningRecordCourseQaCard
+        v-show="!studioEnabled || questionScope==='course'"
         :access-token="props.accessToken"
         :course-id="courseId"
       />
     </template>
   </section>
 </template>
+
+<style scoped>
+.question-scope{display:flex;gap:4px;width:min(100%,330px);margin:26px 0 12px;background:#eeeee8;border-radius:15px;padding:4px}
+.system-fusion .question-scope button{flex:1;padding:6px;min-height:44px;border:none;background:transparent;color:#535569;font:600 15px/1.5 var(--ui-font);box-shadow:none;border-radius:12px}
+.system-fusion .question-scope button[aria-pressed=true]{background:white;color:#2945bb;box-shadow:0 1px 5px #27283c16}
+</style>
