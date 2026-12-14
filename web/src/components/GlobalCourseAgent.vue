@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { ApiError } from "../api";
 import { isCpuLesson } from "../scheduleLens";
-import { useFreshLayout } from "../uiPreferences";
+import { readUiPreference, useFreshLayout, writeUiPreference } from "../uiPreferences";
 import { ASSESSMENT_INTENT_EVENT, assessmentRoute, pendingAssessments, type AssessmentIntent } from "../assessmentIntent";
 import recoveryCopy from "../data/assessmentRecoveryCopy.json";
 import studyCopy from "../data/studyToolCopy.json";
@@ -112,7 +112,9 @@ const effectivePage = (): AgentPage => {
     content_version_id: page.value.content_version_id ?? policy.value?.content_version_id,
     course_path_binding_id: page.value.course_path_binding_id ?? policy.value?.binding_id };
 };
-const canSend = computed(() => Boolean(policy.value?.consented && draft.value.trim() && !busy.value && !loading.value && !props.suspended && !assessmentRequestPending.value));
+const waitingForReceipt=ref(false);
+let receiptTimer:number|undefined;
+const canSend = computed(() => Boolean(!waitingForReceipt.value && policy.value?.consented && draft.value.trim() && !busy.value && !loading.value && !props.suspended && !assessmentRequestPending.value));
 const memoryLabels: Record<string, string> = { preference: "讲解偏好", learning_goal: "学习目标", open_question: "待解疑问", conversation_summary: "讨论记录" };
 
 function paragraphCitations(reply: AgentReply, ids: string[]) {
@@ -170,6 +172,7 @@ function checkedPolicy(result: AgentPolicy, context: AgentPage): AgentPolicy {
   throw new Error("missing_visibility_revision");
 }
 async function initialize(): Promise<void> {
+  stopReceiptWatch();
   if (assessmentRequestPending.value) { turns.value = []; return; }
   const current = ++generation;
   controller?.abort(); controller = new AbortController();
@@ -231,6 +234,7 @@ watch(() => [props.userId, props.accessToken, signature.value] as const, (next, 
   void initialize();
 }, { immediate: true });
 function clearVisibleHistory(): void {
+  stopReceiptWatch();
   photo.value=undefined;
   generation++; conversationReadSequence++; statusReadSequence++;
   controller?.abort(); busy.value = false; loading.value = false;
@@ -243,7 +247,7 @@ function clearVisibleHistory(): void {
 async function recheckVisibleState(): Promise<void> {
   if (visibilityController || !open.value || document.visibilityState === "hidden" || props.suspended
       || !page.value || !policy.value || assessmentRequestPending.value
-      || !(policy.value.revisit || turns.value.length || conversationList.value.length || memories.value.length || answerHistory.value.length || busy.value || view.value === 'picture' || view.value === 'tools' || view.value === 'coach')) return;
+      || !(policy.value.revisit || policy.value.tutoring || waitingForReceipt.value || turns.value.length || conversationList.value.length || memories.value.length || answerHistory.value.length || busy.value || view.value === 'picture' || view.value === 'tools' || view.value === 'coach')) return;
   const current = generation, currentSignature = signature.value, currentUser = props.userId, currentToken = props.accessToken;
   const previous = policy.value.visibility_revision;
   const probe = new AbortController(); visibilityController = probe;
@@ -258,7 +262,10 @@ async function recheckVisibleState(): Promise<void> {
     const response = await Promise.race([agentPolicy(currentToken, context, probe.signal), deadline]);
     if (!stillCurrent()) return;
     const latest = checkedPolicy(response, context);
-    if(policy.value && latest.visibility_revision===previous)policy.value.revisit=latest.revisit;
+    if(policy.value && latest.visibility_revision===previous){
+      policy.value.revisit=latest.revisit;
+      policy.value.tutoring=latest.tutoring;
+    }
     if (latest.visibility_revision !== previous || !latest.enabled || latest.consented !== policy.value?.consented
       || (view.value === "picture" && (!latest.vision_available || !latest.tools_available))
       || (view.value === "coach" && !latest.coach_available)
@@ -439,12 +446,27 @@ async function openPanel(): Promise<void> {
   await initialize();
   await nextTick(); input.value?.focus();
 }
-async function recoverRequest(): Promise<void> {
-  if (!receipt.value || !page.value || busy.value || assessmentRequestPending.value) return;
+function stopReceiptWatch(){
+  if(receiptTimer!==undefined)window.clearTimeout(receiptTimer);
+  receiptTimer=undefined;
+  waitingForReceipt.value=false;
+  statusReadSequence++;
+}
+watch([open,()=>props.suspended,()=>receipt.value?.id],([visible,suspended,id],[,,previous])=>{
+  if(!visible||suspended||id!==previous)stopReceiptWatch();
+});
+async function recoverRequest(poll=0): Promise<void> {
+  if (!receipt.value || !page.value || busy.value || !open.value || props.suspended ||
+    !policy.value?.consented || assessmentRequestPending.value || document.visibilityState==="hidden"){
+    stopReceiptWatch();return;
+  }
+  if(receiptTimer!==undefined)window.clearTimeout(receiptTimer);
+  waitingForReceipt.value=true;
   const current = generation; const sequence = ++statusReadSequence; const remembered = receipt.value;
   try {
     const result = await agentRequestStatus(props.accessToken, page.value, remembered.id);
     if (current !== generation || sequence !== statusReadSequence || receipt.value?.id !== remembered.id) return;
+    waitingForReceipt.value=false;
     if (result.conversation_id) conversationId.value = result.conversation_id;
     if (result.turn?.response) {
       turns.value = [...turns.value.filter(t => t.id !== result.turn!.id), result.turn];
@@ -453,13 +475,25 @@ async function recoverRequest(): Promise<void> {
     } else if (result.status === 'assessment_restricted') {
       error.value = assessmentHistoryHidden;
     } else if (result.status === 'processing') {
-      error.value = '上次提问仍在处理，草稿已保留。可稍后再次读取进度。';
+      if(poll<20){
+        waitingForReceipt.value=true;
+        error.value="";
+        receiptTimer=window.setTimeout(()=>{
+          if(current===generation && sequence===statusReadSequence && remembered.id===receipt.value?.id)
+            void recoverRequest(poll+1);
+        },Math.min(10000,2000*(poll+1)));
+      }else error.value="上次提问仍在处理，请稍后读取进度，无需重新发送。";
     } else if (!pending.value) {
       error.value = '上次提问尚未完成，问题已保留。作答共享已关闭；如需参考原作答，请重新勾选后发送。';
       receipt.value = undefined;
     }
     saveDraft();
-  } catch (failure) { if (current === generation && sequence === statusReadSequence) error.value = message(failure); }
+  } catch (failure) {
+    if (current === generation && sequence === statusReadSequence){
+      waitingForReceipt.value=false;
+      error.value=message(failure);
+    }
+  }
 }
 function closePanel(): void { photo.value=undefined; saveDraft(); open.value = false; void nextTick(() => trigger.value?.focus()); }
 function confirmStatus(): void {
@@ -482,7 +516,10 @@ async function consent(granted: boolean): Promise<void> {
   try {
     await agentConsent(props.accessToken, page.value, policy.value.notice_sha256, granted);
     if (current !== generation) return;
-    policy.value = { ...policy.value, consented: granted }; view.value = "chat";
+    // Consent changes the server's visibility revision. Rebind before accepting a new send.
+    clearVisibleHistory();
+    view.value="chat";
+    await initialize();
   } catch (failure) { if (current === generation) error.value = message(failure); }
   finally { if (current === generation) busy.value = false; }
 }
@@ -536,7 +573,7 @@ async function sendPicture(question:string,picture:import("../agentPicture").Pic
   }finally{if(current===generation)busy.value=false}
 }
 async function send(retry = false, prepareProblem = false): Promise<void> {
-  if (assessmentRequestPending.value || (!canSend.value && !retry) || busy.value || props.suspended || !policy.value?.consented) return;
+  if (waitingForReceipt.value || assessmentRequestPending.value || (!canSend.value && !retry) || busy.value || props.suspended || !policy.value?.consented) return;
   if (policy.value.tools_available === false && (prepareProblem || toolProblem.value ||
       (retry && (pending.value?.payload.tool_problem || pending.value?.payload.prepare_problem)))) {
     error.value = "本次不能附带推演条件，请移除条件后再提问。"; return;
@@ -633,6 +670,28 @@ watch(historyIds, ids => {
     pending.value = undefined; saveDraft();
   }
 }, { deep: true });
+const moveLabel={
+  prerequisite:"先补一个前置概念",contrast:"把容易混淆的两步分开",transfer:"换个条件再试",
+  independent:"独立完成一题",recall:"先回想，再看讲义",quiet:""
+};
+const paused=ref(false);
+const pauseKey=()=>"tutor-pause:"+courseId.value;
+watch([open,signature,()=>props.userId],()=>{
+  const until=readUiPreference(props.userId,pauseKey());
+  paused.value=typeof until==="number" && until>Date.now();
+},{immediate:true});
+function pauseAdvice(){
+  writeUiPreference(props.userId,pauseKey(),Date.now()+86400000);
+  paused.value=true;
+}
+const tutoring=computed(()=>{
+  const current=policy.value;
+  const advice=current?.tutoring;
+  return !paused.value && current?.consented && current.tools_available && !assessmentRequestPending.value &&
+    !props.suspended && !page.value?.formal_assessment && page.value?.point_source_id &&
+    advice && advice.mode!=="quiet" && !receipt.value && !pending.value && !toolProblem.value &&
+    !useMyAnswer.value && !draft.value && !busy.value ? advice : null;
+});
 const revisit=computed(()=>policy.value?.consented && policy.value.tools_available && !assessmentRequestPending.value
   && !props.suspended && !page.value?.formal_assessment ? policy.value.revisit : null);
 async function finishRevisit(){
@@ -731,6 +790,7 @@ async function checkSuggestedProblem(problem: StudyProblem): Promise<void> {
   openTools(); await nextTick(); toolsPanel.value?.loadProblem(problem);
 }
 onBeforeUnmount(() => {
+  stopReceiptWatch();
   saveDraft(); generation++; controller?.abort(); media?.removeEventListener("change", onMedia);
   window.clearInterval(visibilityInterval); visibilityController?.abort();
   if (visibilityTimeout !== null) window.clearTimeout(visibilityTimeout);
@@ -768,7 +828,8 @@ onBeforeUnmount(() => {
       <div v-if="courses.length > 1 && !context && !route.query.courseId" class="agent-course"><label>课程 <select v-model="chosenCourse"><option value="" disabled>请选择当前课程</option><option v-for="course in courses" :key="course.id" :value="course.id">{{ course.title }}</option></select></label></div>
       <p v-if="suspended" class="agent-notice" role="status">请先恢复登录状态，提问草稿仍保留。</p>
       <div v-if="error && (view !== 'tools' || !policy?.consented || assessmentRequestPending || suspended)" class="agent-notice" role="alert"><p>{{ error }}</p><button v-if="storedAssessments.length && !busy" type="button" :disabled="suspended" @click="resumeAssessment">{{ recoveryCopy.resume_label }}</button><button v-else-if="pending && !busy && policy?.consented && !assessmentRequestPending" type="button" :disabled="suspended" @click="send(true)">重试刚才的问题</button><button v-else-if="!busy" type="button" :disabled="suspended" @click="confirmStatus">重新确认状态</button></div>
-      <button v-if="receipt && !busy && policy?.consented && view === 'chat'" type="button" :disabled="suspended" @click="recoverRequest">读取上次提问进度</button>
+      <p v-if="waitingForReceipt && view==='chat'" class="agent-status" role="status">回答仍在生成，完成后会自动显示。</p>
+      <button v-else-if="receipt && !busy && policy?.consented && view === 'chat'" type="button" :disabled="suspended" @click="recoverRequest()">读取上次提问进度</button>
       <p v-if="loading" class="agent-status" role="status">正在确认课程与助教状态…</p>
       <nav v-if="policy && !loading" class="agent-tabs" aria-label="助教功能"><button type="button" :aria-current="view === 'chat' ? 'page' : undefined" @click="view = 'chat'">对话</button><button v-if="coachReady" :aria-current="view==='coach'?'page':undefined" :disabled="busy" type="button" @click="startCoaching()">陪练</button><button v-if="!page?.formal_assessment && policy.tools_available !== false" type="button" :disabled="busy || assessmentRequestPending || suspended" :aria-current="view === 'tools' ? 'page' : undefined" @click="openTools">一起推演</button><button type="button" :disabled="busy" :aria-current="view === 'history' ? 'page' : undefined" @click="showView('history')">历史对话</button><button type="button" :disabled="busy" :aria-current="view === 'memory' ? 'page' : undefined" @click="showView('memory')">我的记忆</button><button v-if="policy.consented" type="button" :disabled="busy || assessmentRequestPending" @click="newConversation">新对话</button></nav>
       <section v-if="!loading && policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><p>{{ policy.tools_available === false ? studentCopy.chat_intro : studentCopy.assistant_intro }}</p><details class="agent-full-notice"><summary>{{ studentCopy.full_notice_label }}</summary><QaAnswerText :text="policy.notice"/></details><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">{{ studentCopy.enable_label }}</button><button type="button" @click="closePanel">暂不开启</button><div v-if="toolProblem && draft"><strong>你的问题</strong><p>{{ draft }}</p></div></section>
@@ -787,7 +848,16 @@ onBeforeUnmount(() => {
             <button type="button" @click="suggest(revisit.question+' 我的想法是')">写下思路再问</button>
             <button type="button" @click="finishRevisit">结束提醒并遗忘</button>
           </aside>
-          <div v-if="!turns.length && !revisit && !(studioEnabled && answering)" class="agent-empty">
+          <aside v-if="view==='chat' && tutoring && !turns.length && !revisit" class="lesson-advice" aria-label="本课下一步">
+            <span>根据本课练习</span>
+            <h3>{{moveLabel[tutoring.mode]}}</h3>
+            <p>{{tutoring.reason}}</p>
+            <RouterLink v-if="tutoring.url && safeHref(tutoring.url)" :to="safeHref(tutoring.url)!" @click="closePanel">回看「{{tutoring.title}}」 →</RouterLink>
+            <div><button type="button" @click="suggest(tutoring.prompt)">准备一个问题</button>
+              <button type="button" @click="pauseAdvice">暂停 24 小时</button></div>
+            <small>问题会放入草稿，由你决定是否发送。</small>
+          </aside>
+          <div v-else-if="!turns.length && !revisit && !(studioEnabled && answering)" class="agent-empty">
             <h3>{{ cpuLesson ? '哪一步还没想明白？' : '今天想弄懂什么？' }}</h3>
             <p>可以问概念、追问当前步骤，也可以让我带你回到相关图解。</p>
             <button type="button" :disabled="!!draft || !!pending || !!receipt || busy || suspended || assessmentRequestPending" @click="suggest('请用一个具体例子解释当前知识点。')">先用例子讲一遍</button>
@@ -922,6 +992,14 @@ onBeforeUnmount(() => {
 .agent-thread, .agent-history, .agent-memory, .agent-consent { padding: 22px; overflow: auto; flex: 1; min-height: 0; min-width: 0; overscroll-behavior: contain; }
 .agent-consent h3 { margin-top: 0; }
 .agent-consent button { margin: 12px 8px 0 0; }
+.lesson-advice{background:#f3f5ff;border:1px solid #d7dcfe;color:#212842;padding:16px;border-radius:16px;font-size:14px;line-height:1.65}
+.lesson-advice span{color:#3445a5;font-size:13px;font-weight:650}
+.lesson-advice h3{font-size:19px;margin:6px 0}
+.lesson-advice p{margin:6px 0 10px}
+.lesson-advice div{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.agent-panel .lesson-advice button:first-child{color:white;background:#344bcd;border-color:#344bcd}
+.lesson-advice small{display:block;font-size:12px;color:#535970}
+.agent-empty button+button{margin-left:6px}
 .agent-empty { border: 1px solid var(--ink); border-radius: 15px; background: var(--lime-soft); padding: 20px; }
 .agent-empty h3 { font-size: 21px; margin: 0 0 10px; line-height: 1.5; }
 .agent-empty p, .agent-muted { color: var(--muted); font-size: 13px; }

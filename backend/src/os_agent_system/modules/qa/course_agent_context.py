@@ -212,13 +212,10 @@ def add_navigation_context(
             )
 
 
-def course_search_candidates(
-    session: Session,
-    *,
-    version: ContentVersion,
-    stage_ids: tuple[str, ...],
-    include_structured: bool = False,
-) -> list[tuple[KnowledgePoint, str, RetrievalDocument]]:
+def approved_course_points(
+    session: Session, *, version: ContentVersion, stage_ids: tuple[str, ...],
+) -> dict[str, tuple[KnowledgePoint, str]]:
+    """Single scope boundary for both document retrieval and learning decisions."""
     rows = session.execute(
         select(KnowledgePoint, LearningStage.source_id)
         .join(
@@ -239,7 +236,17 @@ def course_search_candidates(
         )
         .order_by(LearningStage.stage_order, KnowledgePoint.source_id)
     ).all()
-    by_point = {point.id: (point, stage) for point, stage in rows}
+    return {point.id: (point, stage) for point, stage in rows}
+
+
+def course_search_candidates(
+    session: Session,
+    *,
+    version: ContentVersion,
+    stage_ids: tuple[str, ...],
+    include_structured: bool = False,
+) -> list[tuple[KnowledgePoint, str, RetrievalDocument]]:
+    by_point = approved_course_points(session, version=version, stage_ids=stage_ids)
     searchable = {
         key: " ".join([value[0].name, *(value[0].aliases or []), value[0].learning_objective or ""])
         for key, value in by_point.items()

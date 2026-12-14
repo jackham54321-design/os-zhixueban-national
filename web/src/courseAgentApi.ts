@@ -2,7 +2,15 @@ import { courseAgentRequest } from "./api";
 import type { AgentPage } from "./courseAgentContext";
 import type { StudyProblem, StudyToolResult } from "./studyTools";
 
+export interface TutoringMove {
+  mode:"prerequisite"|"contrast"|"transfer"|"independent"|"recall"|"quiet";
+  reason:string;
+  prompt:string;
+  title?:string;
+  url?:string;
+}
 export interface AgentPolicy {
+  tutoring?: TutoringMove | null;
   enabled: boolean; consented: boolean; notice: string; notice_version: string; notice_sha256: string;
   content_version_id: string; binding_id: string; version_label: string; visibility_revision?: string;
   tools_available?: boolean;

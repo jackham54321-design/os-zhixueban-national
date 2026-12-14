@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from os_agent_system.modules.learning.checkpoints import CheckpointFact
 
 from .course_agent_context import AgentContext, static_lessons
 from .course_agent_contract import AgentAsk, ImageAsk
+from .tutor_policy import decide
 
 
 @lru_cache(maxsize=1)
@@ -68,18 +70,8 @@ def lesson_check(request: AgentAsk, context: AgentContext, limited: bool) -> dic
 
 def choose_teaching_move(facts: list[CheckpointFact], anchor: str, path: str) -> str | None:
     """Use the evidence of the current lesson only. Never export an answer or score."""
-    own = [f for f in facts if f.point_id == anchor and f.path_type == path]
-    if any(f.latest_correct is False for f in own):
-        return "并排比较两个只差一个条件的例子，先让学生指出哪一步分叉。"
-    if any(f.delayed_passed for f in own):
-        return "给一个跨情境的边界例子，邀请学生讲清规则的适用范围。"
-    if any(f.independent_transfer for f in own):
-        return "让学生先回忆判断依据，再改变一个条件检验能否迁移。"
-    if any(f.transfer_passed for f in own):
-        return "先隐去中间步骤，请学生独立说出下一步，再按需补提示。"
-    if own:
-        return "示范一个关键判断，换个例子让学生尝试。"
-    return None
+    move = decide(anchor, path, facts, Counter(), None)
+    return move.prompt if move else None
 
 
 def guidance(check: dict[str, Any]) -> dict[str, Any]:

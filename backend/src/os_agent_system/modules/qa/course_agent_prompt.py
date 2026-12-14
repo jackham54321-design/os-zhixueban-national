@@ -13,6 +13,7 @@ from os_agent_system.modules.qa.course_agent_context import AgentContext
 from os_agent_system.modules.qa.course_agent_contract import AgentAsk, ImageAsk
 from os_agent_system.modules.qa.lesson_checks import guidance, lesson_check
 from os_agent_system.modules.qa.study_tools import StudyProblem, solve_study_problem
+from os_agent_system.modules.qa.tutor_evidence import source_plan
 from os_agent_system.modules.qa.tutor_reasoning import contrast
 from os_agent_system.modules.qa.worksheet import SCAN_PROMPT
 
@@ -129,6 +130,18 @@ def build_agent_prompt(
         # Authorized context collection puts the validated current lesson first.
         data["current_page_topic"] = context.topics[0]
     rules = ANSWER_RULES + (CURRENT_PAGE_RULES if "current_page_topic" in data else "")
+    if (
+        not assessment_limited and not request.page.formal_assessment
+        and not request.prepare_problem and not request.tool_problem
+        and not request.use_my_answer and not isinstance(request, ImageAsk)
+    ):
+        plan = source_plan(request.message, context)
+        if plan:
+            data["question_evidence"] = plan
+            rules += (
+                "\n逐问回应。question_evidence 只给出候选材料位置。逐段核对引用与题意，"
+                "不要用第一问的出处证明另一问。缺条件先追问，资料不足明确标为补充。"
+            )
     check = lesson_check(request, context, assessment_limited)
     comparison = contrast(request, context, assessment_limited, check)
     if comparison:

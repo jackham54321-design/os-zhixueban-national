@@ -32,7 +32,6 @@ from os_agent_system.modules.content.models import (
     UserRole,
 )
 from os_agent_system.modules.identity.database_api import IdentityDatabaseApi
-from os_agent_system.modules.learning.checkpoints import load_checkpoint_facts
 from os_agent_system.modules.learning.exam_training_models import ExamPracticeAttempt
 from os_agent_system.modules.learning.models import (
     LearningEvent,
@@ -108,8 +107,10 @@ from os_agent_system.modules.qa.course_agent_retrieval import (
     text_sha256,
     verify_prepared_selection,
 )
-from os_agent_system.modules.qa.lesson_checks import catalog, choose_teaching_move, lesson_check
+from os_agent_system.modules.qa.lesson_checks import catalog, lesson_check
 from os_agent_system.modules.qa.study_tools import StudyProblem, solve_study_problem
+from os_agent_system.modules.qa.tutor_evidence import QuestionCoverage
+from os_agent_system.modules.qa.tutor_policy import lesson_decision
 from os_agent_system.modules.qa.tutor_reasoning import contrast
 from os_agent_system.modules.qa.vision import VISION_ALLOWANCE
 from os_agent_system.modules.qa.worksheet import Worksheet, diagnose, unpack_scan
@@ -120,7 +121,7 @@ TURN = "global_agent_turn"
 MEMORY = "global_agent_memory"
 MEMORY_JOB = "global_agent_memory_job"
 
-PROMPT_VERSION = "global-agent-v3.0-lesson-vision"
+PROMPT_VERSION = "global-agent-v3.1-evidence"
 MEMORY_PROMPT_VERSION = "global-agent-memory-v1"
 # Written by the designated course editor for an unresolved short follow-up.
 FOLLOWUP_CLARIFICATION = "能说说你指的那一步涉及什么，或提几个关键词吗？"
@@ -660,7 +661,12 @@ class CourseAgentService:
                 "course_assessment_scopes": active_scopes,
             })
             due = None
+            tutoring = None
             if not limited and data.get("consent") and data.get("notice_sha256") == NOTICE_SHA256:
+                tutoring = lesson_decision(
+                    session, actor.user_id, authority, page,
+                    graph_enabled=self.settings.global_qa_graph_enabled,
+                )
                 now = int(utc_now().timestamp())
                 rows = self._followups(session, actor, authority, exclusions, page.path_type)
                 ready = [row for row in rows if _data(row)["due"] <= now]
@@ -671,6 +677,7 @@ class CourseAgentService:
             return {
                 "enabled": True,
                 "revisit": due,
+                "tutoring": tutoring,
                 "tools_available": not limited,
                 "vision_available": not limited,
                 "coach_available": not limited and page.path_type == "beginner",
@@ -1099,7 +1106,16 @@ class CourseAgentService:
             except ValueError:
                 raise CourseAgentError("global_qa_temporarily_unavailable", 503) from None
         try:
-            prepared = self.retriever.prepare(
+            engine = self.retriever
+            if (
+                self.settings.global_qa_retrieval_mode == "hybrid"
+                and not limited and history_ref is None
+                and not isinstance(request, ImageAsk) and not request.use_my_answer
+                and not request.prepare_problem and request.tool_problem is None
+                and not request.page.exam_question_id and not request.page.school_question_id
+            ):
+                engine = QuestionCoverage(engine)
+            prepared = engine.prepare(
                 retrieval_query, documents, scope=scope, current=current, limit=limit
             )
             if history_ref is not None:
@@ -1971,15 +1987,14 @@ class CourseAgentService:
                 else self._summary(session, actor, authority, request.page)
             )
             if check and request.page.point_source_id and not authority.bank:
-                facts = load_checkpoint_facts(
-                    session, actor.user_id, [authority.course.id],
-                    [authority.version.id], [authority.binding_id],
-                )
-                move = choose_teaching_move(
-                    facts, request.page.point_source_id, request.page.path_type
+                move = lesson_decision(
+                    session, actor.user_id, authority, request.page,
+                    graph_enabled=self.settings.global_qa_graph_enabled,
                 )
                 if move:
-                    summary["teaching_suggestion"] = move
+                    # Only the instructional move reaches the model. Keep personal
+                    # record counts, source attempts and navigation targets local.
+                    summary["teaching_suggestion"] = move["prompt"]
             prompt = build_agent_prompt(
                 request,
                 answer_context,
