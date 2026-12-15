@@ -91,7 +91,14 @@ _PUBLIC_ACCESS_ERROR_CODES = frozenset(
 )
 
 
-def _public_access_error_code(response: httpx.Response) -> str | None:
+_BENCHMARK_ERROR_CODES = frozenset({
+    "1113", "1302", "1305", "1308", "1309", "1310", "1311", "1313",
+    "1314", "1315", "1316", "1317", "1318", "1319", "1320", "1321",
+    "401001", "401002", "401003", "401004", "401005",
+})
+
+
+def _public_access_error_code(response: httpx.Response, *, benchmark: bool = False) -> str | None:
     # Preserve a known diagnostic category, never a provider message or arbitrary echoed value.
     if len(response.content) > 16384:
         return None
@@ -103,6 +110,8 @@ def _public_access_error_code(response: httpx.Response) -> str | None:
         return None
     detail = payload.get("error", payload)
     candidate = detail.get("code") if isinstance(detail, dict) else None
+    if benchmark and type(candidate) in (str, int) and str(candidate) in _BENCHMARK_ERROR_CODES:
+        return str(candidate)
     return (
         candidate
         if isinstance(candidate, str) and candidate in _PUBLIC_ACCESS_ERROR_CODES
@@ -236,7 +245,9 @@ class _ChatTransport:
             raise ModelGatewayError(
                 "provider_http_error",
                 status_code=error.response.status_code,
-                provider_error_code=_public_access_error_code(error.response),
+                provider_error_code=_public_access_error_code(
+                    error.response, benchmark=provider == "benchmark"
+                ),
             ) from None
         except httpx.RequestError:
             raise ModelGatewayError("provider_unreachable") from None
