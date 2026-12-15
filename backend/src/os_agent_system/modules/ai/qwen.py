@@ -147,24 +147,10 @@ def validate_qwen_api_base(value: str) -> str:
     return approved
 
 
-class QwenModelGateway:
-    def __init__(self, settings: Settings, client: httpx.Client | None = None) -> None:
-        if settings.model_provider != "qwen":
-            raise ModelGatewayConfigurationError("Qwen gateway requires model_provider=qwen.")
-        self._api_base = validate_qwen_api_base(settings.model_api_base)
-        if not all(
-            (
-                settings.model_base_model,
-                settings.model_fast_model,
-                settings.model_strong_model,
-            )
-        ):
-            raise ModelGatewayConfigurationError("Qwen requires base, fast, and strong model IDs.")
-        api_key = settings.resolved_model_api_key
-        if not api_key:
-            raise ModelGatewayConfigurationError("Qwen requires an API key.")
-        if not valid_qwen_api_key(api_key):
-            raise ModelGatewayConfigurationError("Qwen API key format is invalid.")
+class _ChatTransport:
+    """Shared dispatch lock, single HTTP request and strict response parser."""
+
+    def __init__(self, settings: Settings, api_key: str, client: httpx.Client | None) -> None:
         self._settings = settings
         self._api_key = api_key
         self._client = client or httpx.Client(
@@ -178,7 +164,10 @@ class QwenModelGateway:
         if self._owns_client:
             self._client.close()
 
-    def generate(self, request: ModelRequest) -> ModelResponse:
+    def _send(
+        self, request: ModelRequest, route: QwenRoute, endpoint: str,
+        request_payload: dict[str, Any], provider: str,
+    ) -> ModelResponse:
         if request.before_dispatch is not None:
             # Guarded sends rely on a verified synchronous HTTP/1.1 trace. An
             # injected transport can omit trace callbacks and must fail closed.
@@ -194,44 +183,6 @@ class QwenModelGateway:
                 verified_transport = False
             if not verified_transport or request.on_dispatch is None:
                 raise ModelGatewayError("provider_dispatch_guard_unavailable")
-        route = route_qwen_request(self._settings, request.purpose)
-        if request.image is not None and request.purpose == "global_course_qa":
-            route = QwenRoute("qwen3.8-flash", False)
-        endpoint = f"{self._api_base}/chat/completions"
-        request_payload: dict[str, Any] = {
-            "model": route.model_name,
-            "messages": [{"role": "user", "content": request.input_text}],
-            "enable_thinking": route.enable_thinking,
-            "max_completion_tokens": self._settings.model_max_completion_tokens,
-            "stream": False,
-        }
-        if request.image is not None:
-            if (
-                request.purpose != "global_course_qa"
-                or route.model_name != "qwen3.8-flash"
-                or not request.image.startswith("data:image/png;base64,")
-            ):
-                raise ModelGatewayError("invalid_vision_request")
-            request_payload["messages"] = [{"role": "user", "content": [
-                {"type": "image_url", "image_url": {"url": request.image}},
-                {"type": "text", "text": request.input_text},
-            ]}]
-        if route.enable_thinking:
-            request_payload["thinking_budget"] = self._settings.model_thinking_budget_tokens
-        if request.purpose.strip() in GLOBAL_QA_PURPOSES:
-            request_payload["response_format"] = {"type": "json_object"}
-            if route.model_name == "deepseek-v4.1-flash-1017":
-                request_payload.pop("thinking_budget", None)
-                request_payload.pop("max_completion_tokens", None)
-                request_payload["max_tokens"] = self._settings.global_qa_max_output_tokens
-                if route.enable_thinking:
-                    request_payload["reasoning_effort"] = "high"
-            else:
-                request_payload["max_completion_tokens"] = (
-                    min(self._settings.global_qa_max_output_tokens, 2048)
-                    if request.purpose.strip() == "global_course_memory"
-                    else self._settings.global_qa_max_output_tokens
-                )
         dispatch_started = False
 
         def dispatch_trace(name: str, _info: dict[str, Any]) -> None:
@@ -297,6 +248,10 @@ class QwenModelGateway:
         except ValueError:
             raise ModelGatewayError("provider_invalid_json") from None
         choice = _first_choice(payload)
+        if provider == "deepseek" and payload.get("model") not in {
+            "deepseek-flash", "deepseek-v4.1-flash-1214",
+        }:
+            raise ModelGatewayError("provider_model_mismatch")
         finish_reason = choice.get("finish_reason")
         if not isinstance(finish_reason, str):
             raise ModelGatewayError("provider_invalid_response")
@@ -318,14 +273,77 @@ class QwenModelGateway:
             text=text,
             citations=(),
             no_hit=not bool(text.strip()),
-            provider="qwen",
+            provider=provider,
             model_name=route.model_name,
             thinking_enabled=route.enable_thinking,
-            reasoning_text=reasoning,
+            reasoning_text=reasoning if provider == "qwen" else None,
             usage=_flatten_numeric_usage(payload),
             finish_reason=finish_reason,
             request_id=_provider_request_id(payload, response),
         )
+
+
+
+class QwenModelGateway(_ChatTransport):
+    def __init__(self, settings: Settings, client: httpx.Client | None = None) -> None:
+        if settings.model_provider != "qwen":
+            raise ModelGatewayConfigurationError("Qwen gateway requires model_provider=qwen.")
+        self._api_base = validate_qwen_api_base(settings.model_api_base)
+        if not all(
+            (
+                settings.model_base_model,
+                settings.model_fast_model,
+                settings.model_strong_model,
+            )
+        ):
+            raise ModelGatewayConfigurationError("Qwen requires base, fast, and strong model IDs.")
+        api_key = settings.resolved_model_api_key
+        if not api_key:
+            raise ModelGatewayConfigurationError("Qwen requires an API key.")
+        if not valid_qwen_api_key(api_key):
+            raise ModelGatewayConfigurationError("Qwen API key format is invalid.")
+        super().__init__(settings, api_key, client)
+
+    def generate(self, request: ModelRequest) -> ModelResponse:
+        route = route_qwen_request(self._settings, request.purpose)
+        if request.image is not None and request.purpose == "global_course_qa":
+            route = QwenRoute("qwen3.8-flash", False)
+        endpoint = f"{self._api_base}/chat/completions"
+        request_payload: dict[str, Any] = {
+            "model": route.model_name,
+            "messages": [{"role": "user", "content": request.input_text}],
+            "enable_thinking": route.enable_thinking,
+            "max_completion_tokens": self._settings.model_max_completion_tokens,
+            "stream": False,
+        }
+        if request.image is not None:
+            if (
+                request.purpose != "global_course_qa"
+                or route.model_name != "qwen3.8-flash"
+                or not request.image.startswith("data:image/png;base64,")
+            ):
+                raise ModelGatewayError("invalid_vision_request")
+            request_payload["messages"] = [{"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": request.image}},
+                {"type": "text", "text": request.input_text},
+            ]}]
+        if route.enable_thinking:
+            request_payload["thinking_budget"] = self._settings.model_thinking_budget_tokens
+        if request.purpose.strip() in GLOBAL_QA_PURPOSES:
+            request_payload["response_format"] = {"type": "json_object"}
+            if route.model_name == "deepseek-v4.1-flash-1017":
+                request_payload.pop("thinking_budget", None)
+                request_payload.pop("max_completion_tokens", None)
+                request_payload["max_tokens"] = self._settings.global_qa_max_output_tokens
+                if route.enable_thinking:
+                    request_payload["reasoning_effort"] = "high"
+            else:
+                request_payload["max_completion_tokens"] = (
+                    min(self._settings.global_qa_max_output_tokens, 2048)
+                    if request.purpose.strip() == "global_course_memory"
+                    else self._settings.global_qa_max_output_tokens
+                )
+        return self._send(request, route, endpoint, request_payload, "qwen")
 
 
 def _first_choice(payload: Any) -> dict[str, Any]:
@@ -373,5 +391,12 @@ def build_model_gateway(
     if settings.model_provider == "disabled":
         return DisabledModelGateway()
     if settings.model_provider == "qwen":
+        if settings.direct_tutor_enabled:
+            from .deepseek import TutorGateway
+
+            secret = settings.official_tutor_secret()
+            if not secret or client is not None:
+                raise ModelGatewayConfigurationError("Direct gateway configuration unavailable.")
+            return TutorGateway(settings, secret)
         return QwenModelGateway(settings, client=client)
     raise ModelGatewayConfigurationError(f"Unsupported model provider: {settings.model_provider}")

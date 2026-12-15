@@ -91,12 +91,20 @@ def _read_secret_file(path: Path | None, *, require_owner_only: bool) -> str:
     if path is None:
         return ""
     try:
-        metadata = path.lstat()
-        if path.is_symlink() or not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 16 * 1024:
+        if not hasattr(os, "O_NOFOLLOW"):
             return ""
-        if require_owner_only and (metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077):
-            return ""
-        return path.read_text(encoding="utf-8").strip()
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            metadata = os.fstat(fd)
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > 16 * 1024:
+                return ""
+            if require_owner_only and (metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077):
+                return ""
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                data = stream.read(16 * 1024 + 1)
+            return data.decode("utf-8").strip() if len(data) <= 16 * 1024 else ""
+        finally:
+            os.close(fd)
     except (OSError, UnicodeDecodeError):
         return ""
 
@@ -182,6 +190,10 @@ class Settings(BaseSettings):
     # Positive values enable enrolled students and cap all course-agent reservations.
     # Zero retains the original allowlist-only policy.
     global_qa_student_site_budget_yuan: int = Field(default=0, ge=0, le=2000)
+    # Official DeepSeek is opt-in. Images, memory and other modules stay on Bailian.
+    global_qa_official_reading: Literal["disabled", "low", "high"] = "disabled"
+    global_qa_official_complex: Literal["disabled", "low", "high"] = "disabled"
+    global_qa_official_key_file: Path | None = None
     global_qa_fast_model: str = "qwen3.8-flash"
     global_qa_strong_model: str = "deepseek-v4.1-flash-1017"
     global_qa_max_output_tokens: int = Field(default=8192, ge=128, le=16384)
@@ -292,10 +304,27 @@ class Settings(BaseSettings):
         )
 
     @property
+    def direct_tutor_enabled(self) -> bool:
+        return self.global_qa_enabled and (
+            self.global_qa_official_reading != "disabled"
+            or self.global_qa_official_complex != "disabled"
+        )
+
+    def official_tutor_secret(self) -> SecretStr | None:
+        path = self.global_qa_official_key_file
+        if not path or not path.is_absolute():
+            return None
+        value = _read_secret_file(path, require_owner_only=True)
+        if not value or value == self.resolved_model_api_key:
+            return None
+        return SecretStr(value)
+
+    @property
     def model_ready(self) -> bool:
         if (
             self.model_provider != "qwen"
             or approved_qwen_api_base(self.model_api_base) is None
+            or (self.direct_tutor_enabled and not self.official_tutor_secret())
             or (self.environment == "production" and self.model_api_key is not None)
         ):
             return False

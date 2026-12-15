@@ -251,11 +251,31 @@ class CourseAgentService:
         self.sessions, self.gateway, self.settings = session_factory, gateway, settings
         self.retriever = retriever
         self.notice = NOTICE_TEXT
+        self.notice_version = NOTICE_VERSION
+        self.recipient_summary = ""
         self.notice_hash = NOTICE_SHA256
         if settings.global_qa_fast_model in {"qwen4-max","deepseek-v4.1-flash-1017"}:
             self.notice = NOTICE_TEXT.replace("Qwen3.8-Flash 或 DeepSeek-V4.1-Flash-1017",
                 f"{settings.global_qa_fast_model}（普通文字）、DeepSeek-V4.1-Flash-1017（复杂题）、"
                 "Qwen3.8-Flash（图片和记忆整理）")
+            self.notice_hash = hashlib.sha256(self.notice.encode()).hexdigest()
+        if settings.direct_tutor_enabled:
+            actions = []
+            if settings.global_qa_official_reading != "disabled":
+                actions.append("理清题意")
+            if settings.global_qa_official_complex != "disabled":
+                actions.append("复杂文字问题（含完整解析、读题后确认的问题和工具推演）")
+            self.notice_version = "global-course-agent-direct-v1"
+            self.recipient_summary = (
+                "、".join(actions) + "由 DeepSeek 官方 API（deepseek-flash）处理。"
+                "理清题意只发送问题与本路线的概念目录和判断条件。复杂文字问题可包括课内依据、"
+                "相关对话、学习摘要和你主动分享的答案。其余任务由阿里云百炼处理，包括看图和记忆整理。"
+                "系统保存问答和学习记忆，可随时关闭助教或遗忘记忆。"
+            )
+            self.notice = self.notice.replace(
+                "答疑通过阿里云百炼调用",
+                self.recipient_summary + "百炼使用",
+            ).replace("仅向百炼发送本次问题", "仅向相应服务商发送本次问题")
             self.notice_hash = hashlib.sha256(self.notice.encode()).hexdigest()
 
     @contextmanager
@@ -785,7 +805,8 @@ class CourseAgentService:
                     data.get("consent") and data.get("notice_sha256") == self.notice_hash
                 ),
                 "notice": self.notice,
-                "notice_version": NOTICE_VERSION,
+                "recipient_summary": self.recipient_summary,
+                "notice_version": self.notice_version,
                 "notice_sha256": self.notice_hash,
                 "content_version_id": authority.version.id,
                 "binding_id": authority.binding_id,
@@ -808,7 +829,7 @@ class CourseAgentService:
                     **data,
                     "consent": granted,
                     "notice_sha256": self.notice_hash,
-                    "notice_version": NOTICE_VERSION,
+                    "notice_version": self.notice_version,
                     "generation": int(data.get("generation", 0)) + 1,
                     "journal_checkpoint": exclusions.head,
                 }
@@ -2249,6 +2270,7 @@ class CourseAgentService:
                 generated = self.gateway.generate(
                     ModelRequest(
                         answer_purpose(request), PROMPT_VERSION, lease.prompt,
+                        reading=request.interpret_only,
                         image=request.picture.url if isinstance(request, ImageAsk) else None,
                         on_dispatch=dispatch.release, before_dispatch=dispatch.begin,
                     )

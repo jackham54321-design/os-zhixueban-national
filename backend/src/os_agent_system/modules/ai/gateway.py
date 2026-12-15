@@ -14,6 +14,7 @@ class ModelRequest:
     on_dispatch: Callable[[], None] | None = field(default=None, repr=False, compare=False)
     before_dispatch: Callable[[], None] | None = field(default=None, repr=False, compare=False)
     image: str | None = field(default=None, repr=False)
+    reading: bool = False
 
 
 @dataclass(frozen=True)

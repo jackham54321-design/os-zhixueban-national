@@ -21,6 +21,7 @@ export interface PracticeReply {
 export const practiceAnswer=(token:string,page:AgentPage,key:string,choice:number|null)=>
   courseAgentRequest<PracticeReply>(token,"memories/practice",{page,key,choice,remember:true});
 export interface AgentPolicy {
+  recipient_summary?:string;
   daily_plan?:{completed:number;next_due:number|null;tasks:Array<{title:string;reason:string;minutes:number;url:string;due:boolean}>}|null;
   interpret_available?:boolean;
   practice?:TutorPractice|null;
