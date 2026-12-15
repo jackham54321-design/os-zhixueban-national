@@ -10,10 +10,12 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from os_agent_system.course_kit import progress, route
+
 from .course_agent_authority import AgentAuthority
 from .course_agent_context import approved_course_points, static_lessons
 from .course_agent_contract import AgentPage
-from .lesson_checks import catalog
+from .lesson_checks import catalog, practice_code
 from .study_tools import (
     BankerProblem,
     BankerProcess,
@@ -22,8 +24,7 @@ from .study_tools import (
     ReplacementProblem,
     solve_study_problem,
 )
-
-DAY = 86400
+from .tutor_lenses import lenses, stretch
 
 
 @lru_cache(maxsize=1)
@@ -141,8 +142,20 @@ def challenge(code: str, step: int, salt: str) -> tuple[dict[str, Any], int, str
     return {"question": prompt, "choices": choices}, expected, explanation, trace
 
 
+def _selected(
+    code: str, outcomes: list[bool | None], salt: str
+) -> tuple[dict[str, Any], int, str, list[str]]:
+    if route(outcomes) == "stretch":
+        item = stretch(code, salt)
+        quiz, expected = item.present(salt, len(outcomes))
+        return quiz, expected, item.reason, list(item.trace)
+    return challenge(code, len(outcomes), salt)
+
+
 def project(point: str, state: dict[str, Any], now: int, salt: str) -> dict[str, Any]:
-    code = catalog()["anchors"][point]
+    code = practice_code(point, state)
+    if not code:
+        raise ValueError("无对应课程")
     rule = catalog()["rules"][code]
     step = len(state.get("outcomes", []))
     phase = state.get("phase", "diagnose")
@@ -150,7 +163,7 @@ def project(point: str, state: dict[str, Any], now: int, salt: str) -> dict[str,
     outcomes = state.get("outcomes", [])
     if phase == "transfer":
         view["guidance"] = (
-            "判断正确。换个场景，看看原来的理由是否还成立。"
+            "判断正确。现在多考虑一个条件，独立试试。"
             if outcomes[0]
             else f"先找出「{rule['prior']}」这个条件，再看下面的情境。"
         )
@@ -161,12 +174,14 @@ def project(point: str, state: dict[str, Any], now: int, salt: str) -> dict[str,
             else f"今天先回看「{rule['prior']}」，明天再试一道新题。"
         )
     elif phase == "retry":
-        view["guidance"] = "隔日题还没答对。先回看判断依据，下次用做过的题复练。"
+        view["guidance"] = "先回看判断依据，再用基础情境复练。"
     if phase in ("done", "relearn"):
         return view
     if state.get("due", 0) > now:
         return {**view, "phase": "waiting", "due": state["due"]}
-    quiz, _, _, _ = challenge(code, step, salt)
+    quiz, _, _, _ = _selected(code, outcomes, salt)
+    if phase == "transfer":
+        view["level"] = route(outcomes)
     key = hashlib.sha256(
         json.dumps([salt, point, state, quiz], sort_keys=True).encode()
     ).hexdigest()
@@ -176,28 +191,19 @@ def project(point: str, state: dict[str, Any], now: int, salt: str) -> dict[str,
 def advance(
     point: str, state: dict[str, Any], now: int, salt: str, choice: int | None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    code = catalog()["anchors"][point]
+    code = practice_code(point, state)
+    if not code:
+        raise ValueError("无对应课程")
     outcomes = state.get("outcomes", [])
-    step = len(outcomes)
-    quiz, expected, explanation, trace = challenge(code, step, salt)
+    quiz, expected, explanation, trace = _selected(code, outcomes, salt)
     matched = choice == expected
-    due = 0
-    if step == 0:
-        phase = "transfer"
-    elif step == 1:
-        phase = "recall"
-        due = now + DAY
-    elif matched:
-        phase = "done"
-    elif step == 2:
-        phase = "retry"
-        due = now + DAY
-    else:
-        phase = "relearn"
+    updated = [*outcomes, matched if choice is not None else None]
+    phase, due = progress(updated, now)
     new = {
         "point": point,
+        "lesson_code": code,
         "phase": phase,
-        "outcomes": [*outcomes, matched if choice is not None else None],
+        "outcomes": updated,
         "due": due,
     }
     return new, {
@@ -205,5 +211,6 @@ def advance(
         "answer": quiz["choices"][expected],
         "why": explanation,
         "trace": trace,
+        **({"contrast": [lenses()[code].left, lenses()[code].right]} if not matched else {}),
         "next": project(point, new, now, salt),
     }

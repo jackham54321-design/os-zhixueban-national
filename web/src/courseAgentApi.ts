@@ -11,12 +11,12 @@ export interface TutoringMove {
   url?:string;
 }
 export interface TutorPractice {
-  concept:string; step:number; guidance?:string;
+  concept:string; step:number; guidance?:string;level?:"foundation"|"stretch";
   phase:"diagnose"|"transfer"|"waiting"|"recall"|"retry"|"done"|"relearn";
   key?:string; question?:string; choices?:string[]; due?:number;
 }
 export interface PracticeReply {
-  matched:boolean;answer:string;why:string;trace:string[];next:TutorPractice;
+  matched:boolean;answer:string;why:string;trace:string[];contrast?:[string,string];next:TutorPractice;
 }
 export const practiceAnswer=(token:string,page:AgentPage,key:string,choice:number|null)=>
   courseAgentRequest<PracticeReply>(token,"memories/practice",{page,key,choice,remember:true});

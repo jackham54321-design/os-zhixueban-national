@@ -14,7 +14,7 @@ from os_agent_system.modules.learning.models import WrongBookEntry
 from .course_agent_authority import AgentAuthority
 from .course_agent_context import static_lessons
 from .course_agent_contract import AgentPage
-from .lesson_checks import catalog
+from .lesson_checks import catalog, practice_code
 
 DAY = 86400
 
@@ -33,10 +33,10 @@ def schedule(
     finished = 0
     chapters: set[str] = set()
     for position, point in enumerate(allowed):
-        code = catalog()["anchors"].get(point)
-        if code not in rules:
-            continue
         track = tracks.get(point, {})
+        code = practice_code(point, track)
+        if not code or code not in rules:
+            continue
         due = track.get("due", 0)
         phase = track.get("phase")
         if (

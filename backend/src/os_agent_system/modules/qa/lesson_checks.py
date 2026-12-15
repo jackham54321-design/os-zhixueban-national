@@ -24,6 +24,22 @@ def catalog() -> dict[str, Any]:
     return result
 
 
+_PREVIOUS = {
+    "essential:buffering-basics": "06-025",
+    "essential:file-basics": "07-026",
+    "problem:file-linked": "07-031",
+}
+
+
+def practice_code(point: str, state: dict[str, Any]) -> str | None:
+    current = catalog()["anchors"].get(point)
+    if point in _PREVIOUS and state.get("outcomes") and not state.get("lesson_code"):
+        return _PREVIOUS[point]
+    if point in _PREVIOUS and state.get("lesson_code") == _PREVIOUS[point]:
+        return _PREVIOUS[point]
+    return str(current) if current else None
+
+
 def lesson_check(request: AgentAsk, context: AgentContext, limited: bool) -> dict[str, Any] | None:
     page = request.page
     if (

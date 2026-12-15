@@ -3,12 +3,13 @@
 # ruff: noqa: RUF001
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from .course_agent_context import AgentContext
+from .course_agent_context import AgentContext, static_lessons
 from .course_agent_contract import AgentAsk, ImageAsk
 from .course_agent_retrieval import (
     BM25Index,
@@ -20,6 +21,7 @@ from .course_agent_retrieval import (
 )
 from .lesson_checks import catalog
 from .study_tools import BankerProblem, BankerProcess, ReplacementProblem, solve_study_problem
+from .tutor_lenses import lenses
 
 
 @dataclass(frozen=True)
@@ -132,6 +134,51 @@ def match(query: str) -> list[Distinction]:
     return [row for row in RULES if any(word.upper() in text for word in row.terms)]
 
 
+# Recognize variations in a lesson already selected by the course service.
+# Never use these shorter words alone to select a topic across courses.
+EXCERPT_TERMS = {
+    "01-037": ("中断", "异常"),
+    "02-039": ("程序是", "进程是"),
+    "02-016": ("互斥",),
+    "02-020": ("前后顺序",),
+    "02-043": ("线程共享",),
+    "02-046": ("公平", "饥饿"),
+    "03-011": ("时间片",),
+    "03-033": ("检测",),
+    "04-005": ("装入", "链接"),
+    "04-032": ("界限", "重定位"),
+    "04-019": ("页框",),
+    "06-003": ("驱动",),
+    "08-020": ("日志", "事务"),
+    "08-025": ("寻道", "旋转"),
+    "isolation": ("微内核",),
+    "boot": ("虚拟机",),
+    "migration": ("亲和性", "迁移"),
+    "hierarchy": ("高速缓存",),
+    "timeline": ("多道",),
+    "pipeline": ("单槽",),
+}
+
+
+def teaching_cases(query: str) -> list[Distinction]:
+    """Do not broaden automated assertion checking with conversational aliases."""
+    text = query.casefold()
+    rules = catalog()["rules"]
+    found = {row.anchor: row for row in match(query)}
+    for code, lens in lenses().items():
+        rule = rules[code]
+        terms = (*lens.terms, rule["concept"])
+        if code == "03-011" and re.search(r"\bRR\b", text, re.ASCII | re.I):
+            terms = (*terms, "RR")
+        if code not in found and any(term.casefold() in text for term in terms):
+            found[code] = Distinction(
+                code, terms, rule["concept"], rule["prior"], lens.left, lens.right, rule["transfer"]
+            )
+    if "阻塞与唤醒" in text and not any(x in text for x in ("就绪", "运行态")):
+        found.pop("02-041", None)
+    return list(found.values())
+
+
 class ConceptRetriever:
     """Explicit lexical + ontology mode for the small local course. No vector fallback."""
 
@@ -181,24 +228,31 @@ def contrast(
         )
     ):
         return None
-    candidates = match(request.message)
+    candidates = teaching_cases(request.message)
     if len(candidates) != 1:
         return None
     rule = candidates[0]
-    # An anchor is only a hint. At least one real, admitted excerpt must discuss it.
+    # A term mentioned in another lesson cannot ground this comparison.
+    anchors = catalog()["anchors"]
+    paths = set()
+    for resource in context.resources:
+        if resource.kind != "lesson":
+            continue
+        path = urlsplit(resource.url).path
+        key = path.split("/")[-1]
+        if path.startswith("/learn/final/"):
+            key = next((r["key"] for r in static_lessons() if r["url"] == path), "")
+        if anchors.get(key) == rule.anchor:
+            paths.add(path)
+    terms = (*rule.terms, *EXCERPT_TERMS.get(rule.anchor, ()))
     allowed = [
         e.id
         for e in context.evidence
         if e.id not in context.heading_evidence_ids
-        and any(t.upper() in e.text.upper() for t in rule.terms)
+        and urlsplit(e.url).path in paths
+        and any(t.upper() in e.text.upper() for t in terms)
     ]
     if not allowed:
-        return None
-    key = catalog()["anchors"]
-    if not (check and check["id"] == rule.anchor) and not any(
-        r.kind == "lesson" and key.get(urlsplit(r.url).path.split("/")[-1]) == rule.anchor
-        for r in context.resources
-    ):
         return None
     data = asdict(rule)
     data.pop("terms")
