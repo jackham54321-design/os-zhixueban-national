@@ -239,6 +239,8 @@ class AgentLease:
     followup_answer: str
     assessment_limited: bool
     assessment_marker: str
+    purpose: str
+    skip_auto_memory: bool
     reading_topics: dict[str, str] | None = None
 
 
@@ -276,6 +278,9 @@ class CourseAgentService:
         self.notice_version = NOTICE_VERSION
         self.recipient_summary = ""
         self.notice_hash = NOTICE_SHA256
+        self.auto_clarify = (
+            settings.global_qa_auto_clarify and settings.global_qa_official_reading != "disabled"
+        )
         if settings.global_qa_fast_model in {"qwen4-max","deepseek-v4.1-flash-1017"}:
             self.notice = NOTICE_TEXT.replace("Qwen3.8-Flash 或 DeepSeek-V4.1-Flash-1017",
                 f"{settings.global_qa_fast_model}（普通文字）、DeepSeek-V4.1-Flash-1017（复杂题）、"
@@ -284,7 +289,8 @@ class CourseAgentService:
         if settings.direct_tutor_enabled:
             actions = []
             if settings.global_qa_official_reading != "disabled":
-                actions.append("理清题意")
+                actions.append("理清题意（含自动识别的条件缺失或表述不清的首问）"
+                               if self.auto_clarify else "理清题意")
             if settings.global_qa_official_complex != "disabled":
                 actions.append("复杂文字问题（含完整解析、读题后确认的问题和工具推演）")
             self.notice_version = "global-course-agent-direct-v1"
@@ -2155,16 +2161,32 @@ class CourseAgentService:
                 memories=memories,
                 assessment_limited=limited,
             )
-            reading_topics=None
-            if request.interpret_only:
-                reading_topics=intent.options(sorted(d.key for d in documents))
-                if not reading_topics:
+            reading_topics = None
+            if request.interpret_only or (
+                self.auto_clarify and not limited and not authority.teacher
+                and self.retriever is not None and documents and intent.needs_clarification(request)
+            ):
+                reading_topics = intent.options(sorted(d.key for d in documents)) or None
+                if request.interpret_only and not reading_topics:
                     raise CourseAgentError("course_scope_unavailable",409)
-                prompt=intent.prompt(request.message,reading_topics)
+                if reading_topics:
+                    prompt = intent.prompt(request.message, reading_topics)
+            completing = (
+                self.auto_clarify and not limited and not authority.teacher and history
+                and history_dependencies and history_dependencies[-1]["turn_id"] == latest_id
+                and not isinstance(request, ImageAsk)
+                and history[-1]["answer"].startswith("还差一个条件。")
+                and intent.missing_condition(history[-1]["question"])
+                and intent.parameter_reply(request.message)
+            )
+            purpose = (
+                "global_course_qa_complex" if reading_topics or completing
+                else answer_purpose(request)
+            )
             budget_prompt = prompt
             if isinstance(request, ImageAsk):
                 budget_prompt += " " * VISION_ALLOWANCE
-            self._reserve(session, state, budget_prompt, answer_purpose(request))
+            self._reserve(session, state, budget_prompt, purpose)
             # A retry after a code upgrade uses the current prompt, even when the
             # failed turn was created under an older version.
             turn.prompt_version = PROMPT_VERSION
@@ -2190,6 +2212,8 @@ class CourseAgentService:
                 else "",
                 limited,
                 self._assessment_marker(session, actor, authority, request.page),
+                purpose,
+                bool(completing or (self.auto_clarify and intent.numeric_task_only(request.message))),
                 reading_topics,
             )
 
@@ -2294,8 +2318,8 @@ class CourseAgentService:
             try:
                 generated = self.gateway.generate(
                     ModelRequest(
-                        answer_purpose(request), PROMPT_VERSION, lease.prompt,
-                        reading=request.interpret_only,
+                        lease.purpose, PROMPT_VERSION, lease.prompt,
+                        reading=lease.reading_topics is not None,
                         image=request.picture.url if isinstance(request, ImageAsk) else None,
                         on_dispatch=dispatch.release, before_dispatch=dispatch.begin,
                     )
@@ -2304,7 +2328,7 @@ class CourseAgentService:
                 dispatch.release()
             if not dispatch.started:
                 raise CourseAgentError("global_qa_temporarily_unavailable", 503)
-            conditions_enabled = answer_conditions_enabled(
+            conditions_enabled = lease.reading_topics is None and answer_conditions_enabled(
                 request, assessment_limited=lease.assessment_limited
             )
             prepare = (
@@ -2314,14 +2338,14 @@ class CourseAgentService:
                 unpack_scan(generated.text) if isinstance(request, ImageAsk) and request.scan_steps
                 else (generated.text, None)
             )
-            if request.interpret_only:
-                text=intent.clarification(text,lease.reading_topics or {},request.message)
+            if lease.reading_topics is not None:
+                text=intent.clarification(text,lease.reading_topics,request.message)
             candidate, presentation_repairs = prepare(
                 text, lease.context.evidence, lease.context.resources
             )
             if (
                 lease.has_followup_source
-                and not request.interpret_only
+                and lease.reading_topics is None
                 and _history_for_retrieval_allowed(request)
                 and (
                     candidate.paragraphs[0].kind == "clarification"
@@ -2495,7 +2519,8 @@ class CourseAgentService:
                 and request.tool_problem is None
                 and not request.prepare_problem
                 and not lease.assessment_limited
-                and not request.interpret_only
+                and lease.reading_topics is None
+                and not lease.skip_auto_memory
                 and not _declines_memory(request.message)
             ):
                 try:

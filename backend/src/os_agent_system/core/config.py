@@ -191,7 +191,9 @@ class Settings(BaseSettings):
     # Zero retains the original allowlist-only policy.
     global_qa_student_site_budget_yuan: int = Field(default=0, ge=0, le=2000)
     # Official DeepSeek is opt-in. Images, memory and other modules stay on Bailian.
-    global_qa_official_reading: Literal["disabled", "low", "high"] = "disabled"
+    # "off" uses the official model with thinking off. "disabled" keeps it off that route.
+    global_qa_official_reading: Literal["disabled", "off", "low", "high"] = "disabled"
+    global_qa_auto_clarify: bool = False
     global_qa_official_complex: Literal["disabled", "low", "high"] = "disabled"
     global_qa_official_key_file: Path | None = None
     global_qa_fast_model: str = "qwen3.8-flash"

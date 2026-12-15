@@ -4,12 +4,88 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Literal
 
 from pydantic import Field
 
-from .course_agent_contract import StrictModel
+from .course_agent_contract import AgentAsk, ImageAsk, StrictModel
 from .lesson_checks import catalog
+
+
+def needs_clarification(request: AgentAsk) -> bool:
+    """First-turn, standalone reading only. Never discard a prior turn or attached work."""
+    page = request.page
+    if (
+        isinstance(request, ImageAsk) or request.conversation_id or request.use_my_answer
+        or request.prepare_problem or request.tool_problem or request.explanation != "hint"
+        or page.exam_question_id or page.school_question_id or page.formal_assessment
+        or page.school_topic or len(request.message) > 600
+    ):
+        return False
+    text = re.sub(r"\s+", "", request.message).strip("，。！？!?")
+    if text.startswith("我想问的是「"):
+        return False
+    if re.fullmatch(
+        r"(?:那|所以)?(?:它|他|这一步|那个东西|这里|这个|这)"
+        r"(?:现在|到底|怎么|为什么|又|还|就|会|是|在|突然|被|，|,){0,8}"
+        r"(?:等什么|换掉了|变了|不对|错了|卡住了|什么意思|怎么算|怎么来的|怎么办|为什么)"
+        r"(?:啊|呢|，为什么|,为什么)?", text
+    ):
+        return True
+    if re.search(r"(?:帮我|请|先)?(?:理清题意|梳理题意|看不懂题意|不确定题目在问什么|题目到底在问什么)", text):
+        return True
+    if re.search(r"(?:两处|题干|条件|题目).{0,35}(?:矛盾|对不上|不一致|又说|却写|又写)", text):
+        return True
+    return bool(missing_condition(text))
+
+
+def missing_condition(query: str) -> str:
+    """Use a checkable missing premise to make a vague follow-up actionable."""
+    text = re.sub(r"\s+", "", query).strip("，。！？!?")
+    if len(text) > 600:
+        return ""
+    # SCAN needs an initial direction. Avoid rerouting stated directions, other
+    # algorithms, conceptual questions or a single-sided queue.
+    if (re.search(r"电梯(?:算法|法|调度)|(?<![a-z-])scan(?![a-z])", text, re.I)
+        and re.search(r"下一(?:站|个|次)|先(?:去|到|访问|服务)|第一(?:站|个)", text)
+        and not re.search(r"方向|向|往|递增|递减|上行|下行|增大|减小|外圈|内圈|从\d+到", text)):
+        head = re.search(r"磁头(?:当前|现在|起始|初始|位置|位于|停在|在|是|为|[:：])*([0-9]+)", text)
+        if head:
+            position = int(head[1])
+            queue = [int(n) for n in re.findall(r"[0-9]+", text[:head.start()] + "，" + text[head.end():])]
+            if queue and min(queue) < position < max(queue) and position not in queue:
+                return "磁头起初朝磁道号增大还是减小的方向移动？"
+    if (
+        re.search(r"页号|逻辑地址|页内偏移", text) and re.search(r"\d", text)
+        and re.search(r"物理地址(?:是|为|等于)?(?:多少|几)|求(?:出)?物理地址", text)
+        and not re.search(r"页表|页框|块号|帧号|映射|物理块|基址|装入|驻留|对应", text)
+    ):
+        return "页表中，这个逻辑页对应的物理页框号是多少？"
+    return ""
+
+
+def parameter_reply(text: str) -> bool:
+    """A bare value for a requested condition carries no long-term preference."""
+    return bool(re.fullmatch(
+        r"(?:(?:磁头)?(?:先|初始)?(?:向|往|朝)(?:磁道号)?(?:增大|减小|大|小|上|下|高|低)"
+        r"(?:的)?(?:方向)?(?:移动|走|扫描)?|(?:页框号?|物理块号?|帧号)?(?:为|是|=)?[0-9]+)",
+        re.sub(r"\s+", "", text).rstrip("。.!！"),
+    ))
+
+
+def numeric_task_only(text: str) -> bool:
+    """Avoid a second provider call for bare numerical exercises. Keep personal cues."""
+    return bool(
+        re.search(r"页框|页表|页号|物理地址|缺页|访问串|磁道|磁头", text)
+        and len(re.findall(r"[0-9]+", text)) >= 2
+        and not re.search(
+            r"我|偏好|更想|希望|喜欢|习惯|记住|记下|复习|计划|目标|以后|下次|明天|每天|"
+            r"学会|不会|疑问|不懂|不理解|卡在|看不明白|为什么|为何|怎么|经常|总是|出错|还没",
+            text,
+        )
+        and re.search(r"多少|几次|哪[一个页里]|哪儿|谁|求出|计算出", text)
+    )
 
 
 class Reading(StrictModel):
@@ -57,7 +133,10 @@ def clarification(text: str, topics: dict[str, str], query: str) -> str:
         reading = Reading(topics=[], need="ambiguous", ask="")
     names = [topics[p] for p in reading.topics]
     title = "、".join(names)
-    if reading.need == "clear":
+    missing = missing_condition(query)
+    if missing and reading.need in ("missing", "ambiguous", "clear"):
+        body = "还差一个条件。" + missing
+    elif reading.need == "clear":
         body = f"我理解你想问的是「{title}」。是这个意思吗？可以修改下面的提问再发送。"
     elif reading.need == "outside":
         body = "这和操作系统里的哪个概念有关？可以补充正在看的章节或例子。"
@@ -72,7 +151,7 @@ def clarification(text: str, topics: dict[str, str], query: str) -> str:
         }[reading.need]
         body = lead + ask
     drafts = []
-    if names and reading.need != "outside":
+    if names and reading.need != "outside" and not missing:
         for label in [title] if reading.need == "clear" else names:
             prefix = f"我想问的是「{label}」。"
             if len(prefix + query) <= 150:
