@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>随身课堂</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf9f2;color:#212332;font:16px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}
+header,main,footer{max-width:1060px;margin:auto;padding:22px}header{display:flex;align-items:center;gap:12px;border-bottom:1px solid #dfdfd7}
+b{background:#d6f568;border-radius:14px;padding:7px 12px;transform:rotate(-5deg);flex-shrink:0}h1{font-size:21px;line-height:1.3}h2{font-size:clamp(23px,3vw,32px);margin:6px 0 14px;line-height:1.32}
+main{display:grid;grid-template-columns:260px 1fr;gap:26px;align-items:start}article,section{padding:clamp(18px,3vw,32px);background:white;border:1px solid #e4e3dc;border-radius:22px;margin-bottom:16px;min-width:0}
+article{box-shadow:0 12px 28px #24294708}small,label,footer,summary{font-size:14px;color:#595d6c}summary{cursor:pointer;padding:8px 0}
+button,input,select{font:inherit;border:1px solid #dcddd7;background:white;padding:9px 14px;border-radius:13px;color:inherit;min-height:44px;max-width:100%}
+button{cursor:pointer}button:hover{border-color:#4961cf}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9362ec;outline-offset:2px}
+input[type=search],select{width:100%;margin:6px 0 14px}input[type=checkbox]{min-height:auto;accent-color:#324bc6}
+#content{min-width:0}nav{max-height:52vh;overflow:auto}nav button{display:block;width:100%;border-color:transparent;text-align:left;background:transparent}
+nav button[aria-current=true],.primary{background:#344ccc;color:white;font-weight:650}#chooser{display:none}
+#prompt{font-size:20px;font-weight:650}#body{white-space:pre-wrap}#stage{display:inline-block;border-radius:9px;padding:2px 10px;background:#eae5ff;color:#513c9e}
+#choices{display:flex;gap:8px;flex-wrap:wrap}#choices button{flex:auto}#feedback:not(:empty){border-radius:14px;padding:16px;margin-bottom:16px;background:#eff8d9}#feedback p{margin:5px 0}
+#feedback .pair{background:white;border-inline-start:4px solid #8563ea;border-radius:7px;padding:8px}#feedback .pair+.pair{border-color:#fc9162}
+#hint{display:block;margin-top:12px}footer{padding-top:0}#clear{margin-left:8px;font-size:14px}button:disabled{opacity:.6}p{margin:10px 0 16px}
+@media(max-width:730px){main{grid-template-columns:1fr;gap:12px;padding:14px}header{padding:10px 16px}nav{display:none}#chooser{display:block;margin-bottom:0}footer{padding:14px}#prompt{font-size:18px}h1{font-size:19px}}
+</style>
+<header><b>CS</b><h1 id="title"></h1></header>
+<main><aside><label for="find">从讲义里找</label><input type="search" id="find" placeholder="输入术语或原文片段">
+<small id="hits" aria-live="polite"></small><nav id="list" aria-label="课程目录"></nav><select id="chooser" aria-label="选择小节"></select></aside>
+<div id="content"><article><small id="source"></small><h2 id="name"></h2><div id="feedback" role="status"></div>
+<small id="stage"></small><p id="prompt"></p><div id="choices"></div><small id="hint"></small></article>
+<section><details id="reference"><summary>回看讲义与依据</summary><p id="body"></p></details></section></div></main>
+<footer><label><input type="checkbox" id="remember"> 在此浏览器记住练习进度，方便隔日继续</label><button id="clear">重置本页进度</button><p id="note">默认只在当前页面练习。离线自测，不计成绩，不连接外部模型。</p></footer>
+<script type="application/json" id="data">__COURSE_JSON__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), pack=JSON.parse($("data").textContent), lessons=pack.lessons;
+const key="course-lesson:"+pack.revision, labels={diagnose:"先判断",foundation:"回到基础",stretch:"进阶挑战",recall:"隔日回想",retry:"基础复练",done:"本轮完成",relearn:"复习关键条件"};
+const el=(tag,text,cls="")=>{const x=document.createElement(tag);x.textContent=text;x.className=cls;return x};
+let current=0, state={}, timer;
+$("title").textContent=document.title=pack.title;
+function fail(){ $("remember").checked=false;$("note").textContent="此浏览器未能访问本地进度，本页仍可练习。"; }
+try{
+ const saved=localStorage.getItem(key);
+ if(saved){const s=JSON.parse(saved); if(s && typeof s==="object") {state=s;$("remember").checked=true}}
+}catch{fail()}
+function save(){
+ try{if($("remember").checked)localStorage.setItem(key,JSON.stringify(state));else localStorage.removeItem(key)}catch{fail()}
+}
+$("remember").onchange=save;
+$("clear").onclick=()=>{state={};save();show(current)};
+function action(text,fn,cls=""){const btn=el("button",text,cls);btn.onclick=fn;$("choices").append(btn)}
+function show(index,keep=false){
+ clearTimeout(timer); current=index;
+ const x=lessons[index];if(!x)return;
+ $("chooser").value=index;
+ for(const btn of $("list").children)btn.setAttribute("aria-current",String(+btn.dataset.i===index));
+ $("source").textContent=x.source; $("name").textContent=x.name;$("body").textContent=x.body;
+ $("reference").open=false;$("choices").replaceChildren();$("hint").textContent="";
+ if(!keep)$("feedback").replaceChildren();
+ const {phase="diagnose",due=0}=state[index]||{};
+ if(!x.cards.diagnose){
+  $("stage").textContent="自主回忆";$("prompt").textContent="合上讲义，你会怎样解释「"+x.name+"」？";
+  action("想好了，核对原文",()=>{$("reference").open=true},"primary");
+  $("hint").textContent="本节没有教师标注，暂不判分。";return;
+ }
+ $("stage").textContent=labels[phase];
+ if(due>Date.now()){
+  $("prompt").textContent="下一题留到明天。"+new Date(due).toLocaleString("zh-CN")+" 后再来试试。";
+  $("hint").textContent=$("remember").checked?"请用同一浏览器打开相同文件。":"关闭前可勾选下方选项，保留这次进度。";
+  timer=setTimeout(()=>show(index),Math.min(86400001,due-Date.now()+50));return;
+ }
+ const card=x.cards[phase==="retry"?"foundation":phase];
+ if(!card){$("prompt").textContent=phase==="done"?"本轮结束，可以换个章节了。":"先回看讲义里的关键条件，再做独立练习。"}
+ else{
+  $("prompt").textContent=card.question+(/[？?。！!]$/.test(card.question)?"":"？");
+  [...card.choices,"没把握"].forEach((value,i)=>action(value,()=>{
+   const ok=card.answer===i, [next,delay]=pack.steps[phase][Number(ok)];
+   const feedback=$("feedback"),answer=el("p","");
+   answer.append(el("strong",(ok?"判断正确":"一起核对")+" · "+card.choices[card.answer]));
+   feedback.replaceChildren(el("small","上一题 · "+card.question),answer,el("p",card.why));
+   for(const step of card.trace)feedback.append(el("p",step));
+   if(!ok)for(const line of x.pair)feedback.append(el("p",line,"pair"));
+   state[index]={phase:next,due:delay?Date.now()+1000*delay:0};save();show(index,true);
+  }));
+ }
+ if(x.prior && ["foundation","retry","relearn"].includes(phase))action("先回看 · "+x.prior,()=>{ $("find").value="";filter(lessons.findIndex(y=>y.name===x.prior));$("reference").open=true});
+}
+function filter(prefer){
+ const q=$("find").value.trim().toLowerCase();$("list").replaceChildren();$("chooser").replaceChildren();
+ const hits=lessons.map((x,i)=>({i,score:[x.name,...(x.terms||[]),x.body].reduce((v,t,k)=>Math.max(v,t.toLowerCase().includes(q)?(k===0?3:t===x.body?1:2):0),0)})).filter(h=>h.score).sort((a,b)=>b.score-a.score);
+ $("hits").textContent=hits.length?"共 "+hits.length+" 节":"未找到，请换个术语";$("content").hidden=!hits.length;
+ for(const {i} of hits){
+  const label=lessons[i].name, btn=el("button",label);btn.dataset.i=i;btn.onclick=()=>show(i);
+  $("list").append(btn);$("chooser").append(new Option(label,i));
+ }
+ if(hits.length)show(hits.some(h=>h.i===prefer)?prefer:hits[0].i);
+}
+$("chooser").onchange=()=>show(+$("chooser").value);
+$("find").oninput=()=>filter(-1);filter(0);
+</script></html>
