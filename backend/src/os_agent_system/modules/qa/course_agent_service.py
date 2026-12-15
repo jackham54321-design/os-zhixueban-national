@@ -41,7 +41,7 @@ from os_agent_system.modules.learning.models import (
     StageAttempt,
 )
 from os_agent_system.modules.pilot.models import DataDeletionRequest
-from os_agent_system.modules.qa import tutor_constraints, tutor_practice
+from os_agent_system.modules.qa import daily, intent, tutor_constraints, tutor_practice
 from os_agent_system.modules.qa.agent_memory_journal import MemoryExclusions, MemoryJournal
 from os_agent_system.modules.qa.agent_request_lock import (
     AgentDispatchLease,
@@ -217,6 +217,7 @@ class AgentLease:
     followup_answer: str
     assessment_limited: bool
     assessment_marker: str
+    reading_topics: dict[str, str] | None = None
 
 
 class _DeferredDispatch:
@@ -249,6 +250,13 @@ class CourseAgentService:
     ):
         self.sessions, self.gateway, self.settings = session_factory, gateway, settings
         self.retriever = retriever
+        self.notice = NOTICE_TEXT
+        self.notice_hash = NOTICE_SHA256
+        if settings.global_qa_fast_model in {"qwen4-max","deepseek-v4.1-flash-1017"}:
+            self.notice = NOTICE_TEXT.replace("Qwen3.8-Flash 或 DeepSeek-V4.1-Flash-1017",
+                f"{settings.global_qa_fast_model}（普通文字）、DeepSeek-V4.1-Flash-1017（复杂题）、"
+                "Qwen3.8-Flash（图片和记忆整理）")
+            self.notice_hash = hashlib.sha256(self.notice.encode()).hexdigest()
 
     @contextmanager
     def _work_scope(
@@ -437,7 +445,7 @@ class CourseAgentService:
         update_state: bool = True,
     ) -> MemoryExclusions:
         data = _data(state)
-        if consent and (not data.get("consent") or data.get("notice_sha256") != NOTICE_SHA256):
+        if consent and (not data.get("consent") or data.get("notice_sha256") != self.notice_hash):
             raise CourseAgentError("global_qa_consent_required", 403)
         exclusions = self._journal().read(actor.user_id)
         if data.get("journal_checkpoint") not in exclusions.checkpoints:
@@ -614,7 +622,7 @@ class CourseAgentService:
 
     def _practice(
         self, session: Session, actor: Principal, page: AgentPage, authority: AgentAuthority,
-        exclusions: MemoryExclusions, now: int,
+        exclusions: MemoryExclusions, now: int, *, agenda: dict[str,Any] | None = None,
     ) -> tuple[dict[str, Any], str, str, AiInteraction | None] | None:
         allowed = tutor_practice.scope(session, authority, page)
         if not allowed:
@@ -638,6 +646,11 @@ class CourseAgentService:
                 track = _data(row)["track"]
                 if track["point"] in allowed:
                     tracks.setdefault(track["point"], row)
+        if agenda is not None:
+            plan=daily.plan(session,actor.user_id,authority,page,allowed,
+                {k:_data(r)["track"] for k,r in tracks.items()},now)
+            if plan:
+                agenda.update(plan)
         if not point and not page.point_source_id and not page.school_topic:
             ready = [(t["due"], p) for p, r in tracks.items()
                      if (t := _data(r)["track"])["phase"] in ("transfer", "recall", "retry")
@@ -671,6 +684,8 @@ class CourseAgentService:
             track, reply = tutor_practice.advance(
                 point, _data(row)["track"] if row else {}, now, salt, choice
             )
+            track["last"]=now
+            reply["next"]=tutor_practice.project(point,track,now,salt)
             note = {"kind": "tutor_practice", "manual": True, "source_turn_ids": [],
                     "text": f"「{view['concept']}」自测 · 已完成 {view['step'] + 1} 次判断",
                     "track": track}
@@ -737,13 +752,17 @@ class CourseAgentService:
             due = None
             tutoring = None
             practice = None
-            if not limited and data.get("consent") and data.get("notice_sha256") == NOTICE_SHA256:
+            agenda: dict[str, Any] = {}
+            if (not limited and data.get("consent")
+                and data.get("notice_sha256") == self.notice_hash):
                 tutoring = lesson_decision(
                     session, actor.user_id, authority, page,
                     graph_enabled=self.settings.global_qa_graph_enabled,
                 )
                 now = int(utc_now().timestamp())
-                practice = self._practice(session, actor, page, authority, exclusions, now)
+                practice = self._practice(
+                    session, actor, page, authority, exclusions, now, agenda=agenda
+                )
                 rows = self._followups(session, actor, authority, exclusions, page.path_type)
                 ready = [row for row in rows if _data(row)["due"] <= now]
                 ready = self._pending_recall(session, actor, authority, page.path_type, ready)
@@ -755,15 +774,19 @@ class CourseAgentService:
                 "revisit": due,
                 "tutoring": tutoring,
                 "practice": practice[0] if practice else None,
+                "daily_plan": agenda or None,
+                "interpret_available": (
+                    not limited and self.retriever is not None and not authority.teacher
+                ),
                 "tools_available": not limited,
                 "vision_available": not limited,
                 "coach_available": not limited and page.path_type == "beginner",
                 "consented": bool(
-                    data.get("consent") and data.get("notice_sha256") == NOTICE_SHA256
+                    data.get("consent") and data.get("notice_sha256") == self.notice_hash
                 ),
-                "notice": NOTICE_TEXT,
+                "notice": self.notice,
                 "notice_version": NOTICE_VERSION,
-                "notice_sha256": NOTICE_SHA256,
+                "notice_sha256": self.notice_hash,
                 "content_version_id": authority.version.id,
                 "binding_id": authority.binding_id,
                 "version_label": authority.version.label,
@@ -773,7 +796,7 @@ class CourseAgentService:
     def consent(
         self, actor: Principal, page: AgentPage, notice_sha256: str, granted: bool
     ) -> dict[str, Any]:
-        if notice_sha256 != NOTICE_SHA256:
+        if notice_sha256 != self.notice_hash:
             raise CourseAgentError("global_qa_notice_changed", 409)
         with self.sessions.begin() as session:
             authority = require_agent_authority(session, actor, self.settings, page)
@@ -784,7 +807,7 @@ class CourseAgentService:
                 state.structured_output = {
                     **data,
                     "consent": granted,
-                    "notice_sha256": NOTICE_SHA256,
+                    "notice_sha256": self.notice_hash,
                     "notice_version": NOTICE_VERSION,
                     "generation": int(data.get("generation", 0)) + 1,
                     "journal_checkpoint": exclusions.head,
@@ -802,6 +825,10 @@ class CourseAgentService:
         calls = int(data.get("calls", 0)) if data.get("budget_day") == today else 0
         reserved = int(data.get("reserved_micro_yuan", 0)) if data.get("budget_day") == today else 0
         strong = purpose == "global_course_qa_complex"
+        text_model = self.settings.global_qa_fast_model if purpose=="global_course_qa" else ""
+        rate_in,rate_out = (2.0,8.0) if strong or text_model.startswith("deepseek-") else (0.8,2.7)
+        if text_model=="qwen4-max":
+            rate_in,rate_out = 10.0,30.0
         output = (
             min(self.settings.global_qa_max_output_tokens, 2048)
             if purpose == "global_course_memory"
@@ -809,17 +836,17 @@ class CourseAgentService:
         )
         # Conservative reservation at documented peak rates, including reasoning output.
         estimate = math.ceil(
-            (len(prompt.encode()) + 1024) * (2 if strong else 0.8) + output * (8 if strong else 2.7)
+            (len(prompt.encode()) + 1024) * rate_in + output * rate_out
         )
         if (
             calls >= self.settings.global_qa_daily_request_limit
             or reserved + estimate > self.settings.global_qa_daily_budget_yuan * 1_000_000
         ):
             raise CourseAgentError("global_qa_budget_exhausted", 429)
-        if self.settings.global_qa_student_site_budget_yuan:
-            reserve_site_budget(
-                session, now, estimate, self.settings.global_qa_student_site_budget_yuan, STATE
-            )
+        # Continue accounting for allowlisted users while general access is off.
+        reserve_site_budget(
+            session, now, estimate, self.settings.global_qa_student_site_budget_yuan, STATE
+        )
         state.structured_output = {
             **data,
             "budget_day": today,
@@ -1750,6 +1777,8 @@ class CourseAgentService:
                 or request.prepare_problem
             ):
                 raise CourseAgentError("global_qa_assessment_hints_only", 403)
+            if request.interpret_only and (limited or self.retriever is None or authority.teacher):
+                raise CourseAgentError("global_qa_assessment_hints_only",403)
             if replay_only:
                 completed = session.scalar(
                     select(AiInteraction.id).where(
@@ -2082,6 +2111,12 @@ class CourseAgentService:
                 memories=memories,
                 assessment_limited=limited,
             )
+            reading_topics=None
+            if request.interpret_only:
+                reading_topics=intent.options(sorted(d.key for d in documents))
+                if not reading_topics:
+                    raise CourseAgentError("course_scope_unavailable",409)
+                prompt=intent.prompt(request.message,reading_topics)
             budget_prompt = prompt
             if isinstance(request, ImageAsk):
                 budget_prompt += " " * VISION_ALLOWANCE
@@ -2111,6 +2146,7 @@ class CourseAgentService:
                 else "",
                 limited,
                 self._assessment_marker(session, actor, authority, request.page),
+                reading_topics,
             )
 
     def _image_signature(
@@ -2231,11 +2267,14 @@ class CourseAgentService:
                 unpack_scan(generated.text) if isinstance(request, ImageAsk) and request.scan_steps
                 else (generated.text, None)
             )
+            if request.interpret_only:
+                text=intent.clarification(text,lease.reading_topics or {},request.message)
             candidate, presentation_repairs = prepare(
                 text, lease.context.evidence, lease.context.resources
             )
             if (
                 lease.has_followup_source
+                and not request.interpret_only
                 and _history_for_retrieval_allowed(request)
                 and (
                     candidate.paragraphs[0].kind == "clarification"
@@ -2409,6 +2448,7 @@ class CourseAgentService:
                 and request.tool_problem is None
                 and not request.prepare_problem
                 and not lease.assessment_limited
+                and not request.interpret_only
             ):
                 try:
                     memory_result = self.summarize_memory(actor, request.page, lease.turn_id)

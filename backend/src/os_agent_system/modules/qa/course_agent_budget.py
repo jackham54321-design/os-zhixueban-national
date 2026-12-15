@@ -19,7 +19,7 @@ def reserve_site_budget(
     midnight = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     key = dict(subject_id="course-agent-site", scope="qa.micro_yuan", window_started_at=midnight)
     dialect = session.get_bind().dialect.name
-    if dialect not in ("postgresql", "sqlite") or estimate <= 0:
+    if dialect not in ("postgresql", "sqlite") or estimate <= 0 or limit_yuan < 0:
         raise CourseAgentError("global_qa_temporarily_unavailable", 503)
     insert = pg_insert if dialect == "postgresql" else sqlite_insert
     created = session.scalar(
@@ -40,10 +40,13 @@ def reserve_site_budget(
         )
         estimate += int(carried or 0)
     counter = RateLimitWindow.request_count
+    # A zero setting disables general student access. Existing allowlisted
+    # reservations remain counted, bounded by the storage column's capacity.
+    ceiling = limit_yuan * 1_000_000 if limit_yuan else 2_147_483_647
     accepted = session.scalar(
         update(RateLimitWindow)
         .filter_by(**key)
-        .where(counter >= 0, counter <= limit_yuan * 1_000_000 - estimate)
+        .where(counter >= 0, counter <= ceiling - estimate)
         .values(request_count=counter + estimate)
         .returning(counter)
         .execution_options(synchronize_session=False)

@@ -91,6 +91,28 @@ class QuestionCoverage:
         limit: int = 3,
     ) -> PreparedSelection:
         primary = self.backend.prepare(query, documents, scope=scope, current=current, limit=limit)
+        # A learner can confirm the assistant's proposed terms. They are
+        # search hints only; every selected lesson must pass the original scope.
+        clarified = re.fullmatch(r"我想问的是「([^「」]{1,80})」。(.+)", query)
+        if clarified and not primary.graph_fingerprint and limit > 1:
+            hints = clarified.group(1).split("、")
+            if 1 <= len(hints) <= limit - int(current is not None):
+                verify_prepared_selection(
+                    primary, documents, scope=scope, query=query, current=current, limit=limit
+                )
+                anchors = catalog()["anchors"]
+                rules = catalog()["rules"]
+                eligible = [d for d in documents if d.key in anchors and d.text.strip()]
+                choices = []
+                for hint in hints:
+                    ids = [d.key for d in eligible if rules[anchors[d.key]]["concept"] == hint]
+                    if len(ids) != 1:
+                        return primary
+                    choices.append(ids[0])
+                pinned = list(
+                    dict.fromkeys(([current] if current else []) + choices + list(primary.keys))
+                )
+                return replace(primary, keys=tuple(pinned[:limit]))
         parts = subquestions(query)
         if (
             not parts
@@ -202,7 +224,9 @@ class QuestionCoverage:
 
 def source_plan(query: str, context: AgentContext) -> list[dict[str, Any]]:
     """Bind facet labels to real, non-heading excerpts; never add a synthetic citation."""
-    parts = subquestions(query)
+    clarified = re.fullmatch(r"我想问的是「([^「」]{1,80})」。(.+)", query)
+    parts = subquestions(clarified.group(2) if clarified else query)
+    names = clarified.group(1).split("、") if clarified else []
     if not parts:
         return []
     entries = [e for e in context.evidence if e.id not in context.heading_evidence_ids]
@@ -212,6 +236,10 @@ def source_plan(query: str, context: AgentContext) -> list[dict[str, Any]]:
     result = []
     for i, part in enumerate(parts):
         targets = constraints.targets(part)
+        if len(names) == len(parts):
+            named = {k for k, r in catalog()["rules"].items() if r["concept"] == names[i]}
+            if named:
+                targets = named
         ranked = index.rank(part, limit=len(docs))
         if len(targets) == 1:
             ranked.sort(key=lambda eid: sources.get(eid) not in targets)

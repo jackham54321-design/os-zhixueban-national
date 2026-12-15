@@ -3,6 +3,8 @@ import {computed,inject,onBeforeUnmount,ref,watch} from "vue";
 import {loadLearningRecord,type LearningRecord,type LearningNextAction} from "../api";
 import {useUiOwner,readUiPreference,writeUiPreference} from "../uiPreferences";
 import {buildPlan,goals} from "../studyPlan";
+import {lessonAgenda} from "../courseAgentContext";
+const agenda=inject(lessonAgenda,null);
 import {launchCoach,type Problem} from "../coach";
 
 const props=defineProps<{token:string;course:string;version:string;first:LearningNextAction;due:boolean}>();
@@ -18,8 +20,7 @@ function sync(){
   const at=readUiPreference(owner.value,retestKey);
   retest.value=typeof at==="number"&&at>Date.now()-7*86400000 ? at : 0;
   dueNow.value=retest.value>0&&Date.now()>=retest.value;
-  const until=readUiPreference(owner.value,key);
-  muted.value=typeof until==="number" && until>Date.now();
+  muted.value=[key,"tutor-pause:"+props.course].some(k=>{const until=readUiPreference(owner.value,k);return typeof until==="number" && until>Date.now()});
 }
 sync();
 function stopRetest(){writeUiPreference(owner.value,retestKey,0);sync()}
@@ -51,7 +52,9 @@ watch(()=>props.token,()=>{seq++;record.value=undefined;expanded.value=working.v
 function mute(hours:number){
   if(hours===-1){setPreference(false);stopRetest()}
   writeUiPreference(owner.value,key,hours===-1?Number.MAX_SAFE_INTEGER:hours?Date.now()+hours*3600000:0);
+  if(!hours)writeUiPreference(owner.value,"tutor-pause:"+props.course,0);
   sync();expanded.value=false;
+  window.dispatchEvent(new Event("os-coach-change"));
   if(muted.value!==!!hours)message.value="无法保存偏好，请检查浏览器存储。";
 }
 async function plan(t:number){
@@ -77,13 +80,25 @@ async function startLab(){
   if(!await launch?.(props.course,seed))message.value="陪练暂不可用，请确认课程、登录或测评状态。";
   else if(dueNow.value)stopRetest();
 }
-const blocks=computed(()=>record.value?buildPlan(record.value,props.first,minutes.value,props.due,goal.value):[]);
+const schedule=computed(()=>props.first.kind==="resume"?null:agenda?.(props.course,props.version));
+const blocks=computed(()=>{
+  if(!record.value)return [];
+  const original=buildPlan(record.value,props.first,minutes.value,props.due,goal.value);
+  const list=schedule.value?.tasks??[];
+  if(!list.length || goal.value===0)return original;
+  const first=props.due||props.first.kind==="review"?original.slice(0,1):[];
+  const selected=[...first,...list].filter((a,i,arr)=>arr.findIndex(b=>b.url.split("?")[0]===a.url.split("?")[0])===i).slice(0,minutes.value===5?1:minutes.value===10?2:3);
+  return selected.map((t,i)=>({...t,minutes:Math.floor(minutes.value/selected.length)+(i<minutes.value%selected.length?1:0)}));
+});
 </script>
 <template>
   <section class="today" aria-label="私人助教">
     <template v-if="!muted">
       <div class="today-bar"><strong><i aria-hidden="true">✦</i> 今天能学多久？</strong>
         <div class="times"><button v-for="t in [5,10,20]" :key="t" :aria-pressed="expanded&&minutes===t" @click="plan(t)">{{t}} 分钟</button></div>
+      </div>
+      <div v-if="!expanded && schedule?.tasks[0]?.due && !due" class="itinerary">
+        <RouterLink :to="schedule.tasks[0].url"><b>到期</b><span><strong>{{schedule.tasks[0].title}}</strong><small>合上讲义，独立回想一次</small></span><b aria-hidden="true">→</b></RouterLink>
       </div>
       <div v-if="expanded" class="itinerary" aria-live="polite">
         <p v-if="working">正在核对本课的作答和复习记录…</p>

@@ -248,7 +248,7 @@ function clearVisibleHistory(): void {
 async function recheckVisibleState(): Promise<void> {
   if (visibilityController || !open.value || document.visibilityState === "hidden" || props.suspended
       || !page.value || !policy.value || assessmentRequestPending.value
-      || !(policy.value.practice || policy.value.revisit || policy.value.tutoring || waitingForReceipt.value || turns.value.length || conversationList.value.length || memories.value.length || answerHistory.value.length || busy.value || view.value === 'picture' || view.value === 'tools' || view.value === 'coach')) return;
+      || !(policy.value.daily_plan || policy.value.practice || policy.value.revisit || policy.value.tutoring || waitingForReceipt.value || turns.value.length || conversationList.value.length || memories.value.length || answerHistory.value.length || busy.value || view.value === 'picture' || view.value === 'tools' || view.value === 'coach')) return;
   const current = generation, currentSignature = signature.value, currentUser = props.userId, currentToken = props.accessToken;
   const previous = policy.value.visibility_revision;
   const previousPractice = policy.value.practice;
@@ -267,6 +267,7 @@ async function recheckVisibleState(): Promise<void> {
     if(policy.value && latest.visibility_revision===previous){
       policy.value.revisit=latest.revisit;
       policy.value.tutoring=latest.tutoring;
+      policy.value.daily_plan=latest.daily_plan;
       if(policy.value.practice===previousPractice)policy.value.practice=latest.practice;
     }
     if (latest.visibility_revision !== previous || !latest.enabled || latest.consented !== policy.value?.consented
@@ -367,7 +368,7 @@ function invalidateVisibleHistory(): void {
 function onVisibilityChange(): void {
   if (document.visibilityState === "hidden") {
     clearVisibleHistory();
-    if(policy.value){policy.value.revisit=null;policy.value.practice=null;}
+    if(policy.value){policy.value.revisit=null;policy.value.practice=null;policy.value.daily_plan=null;}
   } else if (refreshStoredAssessments(true)) {
     return;
   } else if (open.value && (view.value==="coach" || view.value==="picture") && policy.value) {
@@ -535,6 +536,7 @@ watch([open,view,signature,()=>props.accessToken,conversationId],()=>{
 watch(pictureReady, ready=>{if(!ready && view.value==="picture")view.value="chat"});
 // Deep links only open a surface. They never supply an image, issue consent, or send a question.
 let entryHandled=false;
+watch(()=>route.fullPath,()=>{entryHandled=false});
 watch([()=>route.query.tutor,()=>props.context?.page.course_id,loading,available,()=>policy.value?.consented],async([entry,course])=>{
   if(entryHandled || (entry!=="scan" && entry!=="ask") || !course || course!==courseId.value ||
      loading.value || !available.value || !policy.value?.enabled || props.suspended || busy.value ||
@@ -575,7 +577,7 @@ async function sendPicture(question:string,picture:import("../agentPicture").Pic
     else error.value="未能确认读图结果。请先查历史对话，避免重复发送。图片只在本页临时保留。";
   }finally{if(current===generation)busy.value=false}
 }
-async function send(retry = false, prepareProblem = false): Promise<void> {
+async function send(retry = false, prepareProblem = false, interpret=false): Promise<void> {
   if (waitingForReceipt.value || assessmentRequestPending.value || (!canSend.value && !retry) || busy.value || props.suspended || !policy.value?.consented) return;
   if (policy.value.tools_available === false && (prepareProblem || toolProblem.value ||
       (retry && (pending.value?.payload.tool_problem || pending.value?.payload.prepare_problem)))) {
@@ -592,6 +594,12 @@ async function send(retry = false, prepareProblem = false): Promise<void> {
       explanation: explanation.value, use_my_answer: useMyAnswer.value,
       shared_answer: useMyAnswer.value ? props.context?.getSharedAnswer?.() || null : null,
       history_attempt_ids: useMyAnswer.value ? [...historyIds.value] : [] };
+    if(interpret){
+      if(!policy.value.interpret_available || useMyAnswer.value || toolProblem.value || prepareProblem ||
+          page.value?.formal_assessment || draft.value.trim().length>600)return;
+      payload.interpret_only=true;
+      payload.explanation="hint";
+    }
     if (toolProblem.value) payload.tool_problem = toolProblem.value;
     if (prepareProblem && !toolProblem.value) payload.prepare_problem = true;
     requestId = pending.value && JSON.stringify(pending.value.payload) === JSON.stringify(payload)
@@ -679,13 +687,21 @@ const moveLabel={
 };
 const paused=ref(false);
 const pauseKey=()=>"tutor-pause:"+courseId.value;
+function syncPause(){
+  paused.value=[pauseKey(),"coach-dismiss:"+courseId.value].some(k=>{
+    const until=readUiPreference(props.userId,k);return typeof until==="number"&&until>Date.now();
+  });
+}
+window.addEventListener("os-coach-change",syncPause);
+const pauseTimer=window.setInterval(syncPause,60000);
+onBeforeUnmount(()=>{window.clearInterval(pauseTimer);window.removeEventListener("os-coach-change",syncPause)});
 watch([open,signature,()=>props.userId],()=>{
-  const until=readUiPreference(props.userId,pauseKey());
-  paused.value=typeof until==="number" && until>Date.now();
+  syncPause();
 },{immediate:true});
 function pauseAdvice(){
   writeUiPreference(props.userId,pauseKey(),Date.now()+86400000);
   paused.value=true;
+  window.dispatchEvent(new Event("os-coach-change"));
 }
 const tutoring=computed(()=>{
   const current=policy.value;
@@ -695,6 +711,9 @@ const tutoring=computed(()=>{
     advice && advice.mode!=="quiet" && !receipt.value && !pending.value && !toolProblem.value &&
     !useMyAnswer.value && !draft.value && !busy.value ? advice : null;
 });
+const today=computed(()=> !paused.value && policy.value?.consented && policy.value.tools_available &&
+  !assessmentRequestPending.value && !props.suspended && !page.value?.formal_assessment &&
+  !page.value?.point_source_id && !page.value?.school_topic ? policy.value.daily_plan : null);
 const revisit=computed(()=>policy.value?.consented && policy.value.tools_available && !assessmentRequestPending.value
   && !props.suspended && !page.value?.formal_assessment ? policy.value.revisit : null);
 async function finishRevisit(){
@@ -715,7 +734,7 @@ async function changeMemory(item: AgentMemory, forget = false): Promise<void> {
     else await agentEditMemory(props.accessToken, page.value, item.id, memoryEditText.value.trim());
     if (current !== generation) return;
     if(policy.value?.revisit?.id===item.id)policy.value.revisit=null;
-    if(policy.value && item.kind==="tutor_practice")policy.value.practice=null;
+    if(policy.value && item.kind==="tutor_practice"){policy.value.practice=null;policy.value.daily_plan=null;}
     memoryEditId.value = null; pending.value = undefined;
     const refreshed = await agentMemories(props.accessToken, page.value);
     if (current === generation) { memories.value = refreshed.items; nextMemories.value = refreshed.next_offset ?? null; }
@@ -786,7 +805,11 @@ async function openLessonHelp(scope:import("../api").CheckpointContext,prompt:st
   suggest(prompt);
   return draft.value===prompt;
 }
-defineExpose({openCoach,openLessonHelp});
+function readAgenda(course:string,version:string){
+  if(!today.value||courseId.value!==course||version!==policy.value?.content_version_id||page.value?.path_type!=="beginner"||loading.value)return null;
+  return {...today.value,tasks:today.value.tasks.filter(t=>safeHref(t.url))};
+}
+defineExpose({openCoach,openLessonHelp,readAgenda});
 watch(coachReady, ready=>{ if (!ready && view.value==="coach") view.value="chat"; });
 function openTools(): void { view.value = 'tools'; error.value = ''; }
 async function checkSuggestedProblem(problem: StudyProblem): Promise<void> {
@@ -818,7 +841,7 @@ onBeforeUnmount(() => {
           <AssistantChip v-if="studioEnabled" small :working="answering" />
           <svg v-else viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65">
             <path d="M17.5 9.4a7.4 7.4 0 0 1-9.8 7L2 18l1.3-5a7.5 7.5 0 1 1 14.2-3.6Z" stroke-linejoin="round" />
-          </svg>{{ open ? "收起助教" : revisit ? "有复习" : "问助教" }}
+          </svg>{{ open ? "收起助教" : revisit || today?.tasks.some(t=>t.due) ? "有复习" : "问助教" }}
         </template>
         <template v-else><CourseCharacter mini />{{revisit?"有复习":"课程助教"}} <span aria-hidden="true">↗</span></template>
       </button>
@@ -846,7 +869,17 @@ onBeforeUnmount(() => {
         <section v-else-if="view === 'history'" class="agent-history"><p v-if="!conversationList.length">还没有保存的对话。</p><article v-for="item in conversationList" :key="item.id"><button type="button" :disabled="busy || suspended" @click="restoreConversation(item.id)">{{ item.title }}</button><button type="button" class="agent-subtle" :disabled="busy || suspended" @click="forgetConversation(item)">删除</button></article></section>
         <section v-else-if="view === 'memory'" class="agent-memory"><p>记忆帮助衔接疑问和调整讲法，不代表正式掌握度。</p><p v-if="!memories.length">目前没有可用记忆。助教会从你明确表达的偏好、目标和疑问中逐步整理。</p><article v-for="item in memories" :key="item.id"><span class="agent-tag">{{ memoryLabels[item.kind] ?? '讨论记录' }}{{ item.due ? ' · '+new Date(item.due*1000).toLocaleDateString('zh-CN')+' 复习' : item.manual ? ' · 你已纠正' : '' }}</span><template v-if="memoryEditId === item.id"><label :for="`memory-${item.id}`">修改记忆</label><textarea :id="`memory-${item.id}`" v-model="memoryEditText" maxlength="240"/><button type="button" :disabled="busy || suspended || !memoryEditText.trim()" @click="changeMemory(item)">保存修改</button><button type="button" @click="memoryEditId = null">取消</button></template><template v-else><p>{{ item.text }}</p><button v-if="!item.due && item.kind!=='tutor_practice'" type="button" :disabled="busy || suspended" @click="memoryEditId = item.id; memoryEditText = item.text">纠正</button><button type="button" :disabled="busy || suspended" @click="changeMemory(item, true)">{{item.due?"取消提醒并遗忘":"遗忘"}}</button></template></article><details><summary>关闭助教</summary><p>停止使用个人答疑上下文。对话与记忆可单独删除，课程作答保持原样。</p><button type="button" :disabled="busy || suspended" @click="consent(false)">关闭课程助教</button></details></section>
         <section v-else-if="view !== 'tools'" ref="threadBody" class="agent-thread" aria-label="答疑对话" aria-live="polite">
-          <TutorPractice v-if="view==='chat' && !paused && !revisit && !turns.length && !draft && !busy && !pending && !receipt && !toolProblem && !useMyAnswer && page && !page.formal_assessment && !suspended && !assessmentRequestPending && policy.consented && policy.tools_available && policy.practice"
+          <aside v-if="today && view==='chat' && !revisit && !turns.length && !draft && !busy && !receipt && !pending && !toolProblem && !useMyAnswer" class="today" aria-label="今日安排">
+            <header><strong>今天这样学</strong><span>已练 {{today.completed}} 项</span></header>
+            <p v-if="!today.tasks.length">今天先到这里。{{today.next_due?"下次回想时间到了，我会在这里提醒你。":""}}</p>
+            <template v-for="(task,i) in today.tasks" :key="task.url">
+              <RouterLink v-if="safeHref(task.url)" :to="safeHref(task.url)!">
+                <b>{{i+1}}</b><span>{{task.title}}<small>{{task.reason}} · 约 {{task.minutes}} 分钟</small></span><span aria-hidden="true">↗</span>
+              </RouterLink>
+            </template>
+            <button type="button" @click="pauseAdvice">暂停建议 24 小时</button>
+          </aside>
+          <TutorPractice v-if="!today && view==='chat' && !paused && !revisit && !turns.length && !draft && !busy && !pending && !receipt && !toolProblem && !useMyAnswer && page && !page.formal_assessment && !suspended && !assessmentRequestPending && policy.consented && policy.tools_available && policy.practice"
             :key="signature+policy.visibility_revision+policy.practice.concept" :plan="policy.practice" :page="effectivePage()" :token="accessToken"
             @advance="policy.practice=$event" @pause="pauseAdvice" @ask="suggest" />
           <aside v-if="view==='chat' && revisit && !draft && !busy && !pending && !receipt && !toolProblem" class="revisit">
@@ -943,6 +976,7 @@ onBeforeUnmount(() => {
             <button class="agent-primary" type="submit" :disabled="!canSend">{{ busy ? '正在回答' : '发送' }}</button>
           </div>
           <div class="agent-options"><label><input v-model="useMyAnswer" type="checkbox" :disabled="busy || suspended || !!page?.formal_assessment" @change="shareChanged">结合我的作答</label><label><input v-model="explanation" type="checkbox" true-value="full" false-value="hint" :disabled="busy || suspended || !!page?.formal_assessment">完整解析</label></div>
+          <button v-if="policy.interpret_available && !toolProblem && !useMyAnswer && !page?.formal_assessment && !page?.school_question_id && !page?.exam_question_id && draft.trim().length>0 && draft.trim().length<=600" class="agent-prepare-action interpret" type="button" :disabled="!canSend" @click="send(false,false,true)">帮我理清题意</button>
           <button v-if="!toolProblem && !page?.formal_assessment && policy.tools_available !== false" data-action="prepare-study-problem" class="agent-prepare-action" type="button" :disabled="!canSend" @click="send(false, true)">{{ studyCopy.prepare_button }}</button>
           <details v-if="useMyAnswer" class="agent-sharing"><summary>本次共享的范围</summary><p>{{ context?.getSharedAnswer ? '会只读参考当前题的草稿。' : '此页面没有可共享的当前草稿，可选择下面的历史作答。' }}作答正文不会自动写入长期记忆。</p><label v-for="item in answerHistory" :key="item.id"><input v-model="historyIds" type="checkbox" :value="item.id" :disabled="!historyIds.includes(item.id) && historyIds.length >= 3">{{ item.question }} · {{ item.attempted_at.slice(0,10) }}</label></details>
         </form>
@@ -1058,6 +1092,14 @@ onBeforeUnmount(() => {
 .case-pair p,.case-pair div{font-size:14px;margin:10px 0;padding:8px 10px;border-radius:10px;background:white}
 .case-pair div{background:#e3f7bd}
 .agent-panel .case-pair button{color:#3442a3;text-align:left;border:0;background:transparent;padding-left:0}
+.today{background:white;border:1px solid #e4e1da;border-radius:18px;padding:16px;margin-bottom:14px}
+.today header,.today a{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.today header{margin-bottom:10px}.today header span,.today small{color:#656374;font-size:13px}
+.today a{color:#26243b;text-decoration:none;padding:12px 0;border-top:1px solid #efedf4;line-height:1.6}
+.today a:hover,.today a:focus-visible{color:#2c47c7}.today b{background:#e2f58a;border-radius:11px;min-width:32px;text-align:center;line-height:32px}
+.today a:nth-of-type(2) b{background:#ffbea5}.today a:nth-of-type(3) b{background:#cec4ff}
+.today a span:first-of-type{flex:1}.today small{display:block}.today button{font-size:12px;color:#544c76;min-height:40px;background:#f5f3fb;border:0;border-radius:12px;padding:0 12px}
+.agent-composer .interpret{margin-right:10px;min-height:38px;padding:4px 10px}
 .tutor-steps{padding:12px 16px;margin-bottom:16px;background:#eff8dc;border-radius:14px;line-height:1.7;overflow-wrap:anywhere}
 .tutor-steps summary{cursor:pointer;font-weight:650}.tutor-steps ol{padding-left:1.4em}.tutor-steps li+li{margin-top:.45em}
 .revisit{background:#f0ecff;padding:16px;margin:0 0 18px;border-radius:14px;line-height:1.6}

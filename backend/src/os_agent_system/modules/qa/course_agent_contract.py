@@ -40,10 +40,16 @@ class AgentAsk(StrictModel):
     shared_answer: str | None = Field(default=None, max_length=20000)
     history_attempt_ids: list[str] = Field(default_factory=list, max_length=3)
     tool_problem: StudyProblem | None = Field(default=None, exclude_if=lambda value: value is None)
+    interpret_only: bool = Field(default=False, strict=True, exclude_if=lambda value: not value)
     prepare_problem: bool = Field(default=False, strict=True, exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def check_shared_answer_consent(self) -> AgentAsk:
+        if self.interpret_only and (self.use_my_answer or self.prepare_problem or self.tool_problem
+            or self.page.exam_question_id or self.page.school_question_id
+            or self.page.formal_assessment
+            or self.explanation!="hint" or len(self.message)>600):
+            raise ValueError("standalone_interpretation_required")
         if not self.message.strip():
             raise ValueError("message_empty")
         if not self.use_my_answer and (self.shared_answer or self.history_attempt_ids):
@@ -67,6 +73,7 @@ class ImageAsk(AgentAsk):
         if (
             self.conversation_id is not None or self.use_my_answer or self.shared_answer is not None
             or self.history_attempt_ids or self.tool_problem or self.prepare_problem
+            or self.interpret_only
         ):
             raise ValueError("standalone_image_required")
         return self
@@ -135,6 +142,9 @@ def answer_purpose(request: AgentAsk) -> str:
     )
     if (
         concrete_question
+        or request.interpret_only
+        or len(re.findall(r"[^?\uff1f]{5,}[?\uff1f]+", request.message)) >= 2
+        or request.message.startswith("我想问的是「")
         or request.tool_problem is not None
         or request.prepare_problem
         or request.explanation == "full"

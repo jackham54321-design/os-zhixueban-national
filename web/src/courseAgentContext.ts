@@ -2,6 +2,8 @@ import { inject, onBeforeUnmount, watchEffect, type InjectionKey, type ShallowRe
 
 import type {CheckpointContext, CheckpointResult} from "./api";
 
+export type DailyAgenda=NonNullable<import("./courseAgentApi").AgentPolicy["daily_plan"]>;
+export const lessonAgenda:InjectionKey<(course:string,version:string)=>DailyAgenda|null>=Symbol("lesson-agenda");
 export type LessonIntervention = {label: string; prompt: string};
 export const launchLessonHelp: InjectionKey<(context:CheckpointContext, prompt:string)=>Promise<boolean>> =
   Symbol("launch-lesson-help");

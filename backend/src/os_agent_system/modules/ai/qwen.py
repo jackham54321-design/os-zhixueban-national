@@ -114,6 +114,12 @@ def route_qwen_request(settings: Settings, purpose: str) -> QwenRoute:
         field, thinking = GLOBAL_QA_PURPOSES[normalized]
         model = getattr(settings, field)
         expected = "deepseek-v4.1-flash-1017" if thinking else "qwen3.8-flash"
+        if normalized == "global_course_memory" and model in (
+            "qwen4-max", "deepseek-v4.1-flash-1017"
+        ):
+            return QwenRoute("qwen3.8-flash", False)
+        if normalized == "global_course_qa" and model in ("qwen4-max", "deepseek-v4.1-flash-1017"):
+            return QwenRoute(model, False)
         if model != expected:
             raise ModelGatewayConfigurationError("Global course QA model is not approved.")
         return QwenRoute(model, thinking)
@@ -189,6 +195,8 @@ class QwenModelGateway:
             if not verified_transport or request.on_dispatch is None:
                 raise ModelGatewayError("provider_dispatch_guard_unavailable")
         route = route_qwen_request(self._settings, request.purpose)
+        if request.image is not None and request.purpose == "global_course_qa":
+            route = QwenRoute("qwen3.8-flash", False)
         endpoint = f"{self._api_base}/chat/completions"
         request_payload: dict[str, Any] = {
             "model": route.model_name,
@@ -216,7 +224,8 @@ class QwenModelGateway:
                 request_payload.pop("thinking_budget", None)
                 request_payload.pop("max_completion_tokens", None)
                 request_payload["max_tokens"] = self._settings.global_qa_max_output_tokens
-                request_payload["reasoning_effort"] = "high"
+                if route.enable_thinking:
+                    request_payload["reasoning_effort"] = "high"
             else:
                 request_payload["max_completion_tokens"] = (
                     min(self._settings.global_qa_max_output_tokens, 2048)

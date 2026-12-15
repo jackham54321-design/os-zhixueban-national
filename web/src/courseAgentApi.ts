@@ -21,6 +21,8 @@ export interface PracticeReply {
 export const practiceAnswer=(token:string,page:AgentPage,key:string,choice:number|null)=>
   courseAgentRequest<PracticeReply>(token,"memories/practice",{page,key,choice,remember:true});
 export interface AgentPolicy {
+  daily_plan?:{completed:number;next_due:number|null;tasks:Array<{title:string;reason:string;minutes:number;url:string;due:boolean}>}|null;
+  interpret_available?:boolean;
   practice?:TutorPractice|null;
   tutoring?: TutoringMove | null;
   enabled: boolean; consented: boolean; notice: string; notice_version: string; notice_sha256: string;
@@ -63,6 +65,7 @@ export interface AgentAskPayload {
   use_my_answer: boolean; shared_answer?: string | null; history_attempt_ids: string[];
   tool_problem?: StudyProblem;
   prepare_problem?: boolean;
+  interpret_only?: boolean;
 }
 export interface AgentTurn { id: string; question: string; status: string; response?: AgentReply | null; excluded_from_memory?: boolean }
 export interface AgentMemory { due?:number; id: string; kind: string; text: string; manual: boolean; created_at: string }
