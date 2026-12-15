@@ -47,6 +47,35 @@ _MODEL_OUTSTANDING = 64
 _MODEL_POOL_INIT_LOCK = threading.Lock()
 
 
+class MemoryWorkers:
+    """Bounded, process-local FIFO per owner, separate from the foreground pool."""
+
+    def __init__(self) -> None:
+        self.lanes = [
+            (ThreadPoolExecutor(max_workers=1, thread_name_prefix="qa-memory"),
+             threading.BoundedSemaphore(4))
+            for _ in range(4)
+        ]
+
+    def submit(self, owner: str, task: Callable[[], None]) -> bool:
+        worker, slots = self.lanes[hash(owner) % len(self.lanes)]
+        if not slots.acquire(blocking=False):
+            return False
+        try:
+            future = worker.submit(task)
+        except RuntimeError:
+            slots.release()
+            return False
+        future.add_done_callback(lambda _: slots.release())
+        return True
+
+    def shutdown(self) -> None:
+        for worker, _ in self.lanes:
+            worker.shutdown(wait=False, cancel_futures=True)
+        for worker, _ in self.lanes:
+            worker.shutdown(wait=True)
+
+
 class PageRequest(StrictModel):
     page: AgentPage
 
@@ -188,8 +217,15 @@ async def ask(
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> dict[str, Any]:
     identifier = _require_prefixed_client_request_id(idempotency_key, "gqa:")
+    service = _service(request)
+    if request.app.state.settings.global_qa_background_memory:
+        with _MODEL_POOL_INIT_LOCK:
+            workers = getattr(request.app.state, "global_qa_memory_workers", None)
+            if workers is None:
+                workers = request.app.state.global_qa_memory_workers = MemoryWorkers()
+        service.submit_memory = workers.submit
     return await _call_model(
-        request, lambda: _service(request).answer(principal, payload, identifier)
+        request, lambda: service.answer(principal, payload, identifier)
     )
 
 

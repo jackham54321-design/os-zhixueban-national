@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any, Literal
 
 from sqlalchemy import func, select
@@ -274,6 +275,7 @@ class CourseAgentService:
     ):
         self.sessions, self.gateway, self.settings = session_factory, gateway, settings
         self.retriever = retriever
+        self.submit_memory: Callable[[str, Callable[[], None]], bool] | None = None
         self.notice = NOTICE_TEXT
         self.notice_version = NOTICE_VERSION
         self.recipient_summary = ""
@@ -1769,6 +1771,10 @@ class CourseAgentService:
         response = deepcopy(data.get("response"))
         if not isinstance(response, dict):
             return None
+        # A process restart may drop optional work. Do not leave a stale pending
+        # indication on history reads or turn replay, or automatically re-dispatch it.
+        if response.get("memory_status") == "pending" and self._memory_expired(data):
+            response["memory_status"] = "skipped"
         citations = response.get("citations")
         if not isinstance(citations, list):
             return response
@@ -2170,19 +2176,33 @@ class CourseAgentService:
                 if request.interpret_only and not reading_topics:
                     raise CourseAgentError("course_scope_unavailable",409)
                 if reading_topics:
-                    prompt = intent.prompt(request.message, reading_topics)
+                    prompt = intent.prompt(request.message, reading_topics, enhanced=True)
             completing = (
                 self.auto_clarify and not limited and not authority.teacher and history
                 and history_dependencies and history_dependencies[-1]["turn_id"] == latest_id
                 and not isinstance(request, ImageAsk)
-                and history[-1]["answer"].startswith("还差一个条件。")
-                and intent.missing_condition(history[-1]["question"])
+                and history[-1]["answer"].startswith(("还差一个条件。", "有两处条件需要先核对。"))
+                and (intent.missing_condition(history[-1]["question"])
+                     or intent.conflict(history[-1]["question"]))
                 and intent.parameter_reply(request.message)
             )
             purpose = (
                 "global_course_qa_complex" if reading_topics or completing
                 else answer_purpose(request)
             )
+            if completing:
+                prompt = (
+                    "本轮是对上一轮追问的参数确认。使用刚补充的值替代有冲突的同一参数，"
+                    "沿用没有变化的条件。若仍有歧义，只问最关键的一点；否则继续讲下一步。"
+                    "仍遵守下方讲解方式和证据约束。\n" + prompt
+                )
+            elif (purpose == "global_course_qa" and not isinstance(request, ImageAsk)
+                  and not limited and request.explanation == "hint"):
+                prompt = (
+                    "普通答疑先说结论，再给关键理由。简单问题用一两段讲清，不复述题干，"
+                    "不为凑段落编例子。只使用本轮提供的证据编号，补充说明的 evidence_ids 留空数组。"
+                    "不需要推荐时 resource_ids 和 suggestions 都留空数组。\n" + prompt
+                )
             budget_prompt = prompt
             if isinstance(request, ImageAsk):
                 budget_prompt += " " * VISION_ALLOWANCE
@@ -2213,7 +2233,9 @@ class CourseAgentService:
                 limited,
                 self._assessment_marker(session, actor, authority, request.page),
                 purpose,
-                bool(completing or (self.auto_clarify and intent.numeric_task_only(request.message))),
+                bool(completing or (
+                    self.auto_clarify and intent.numeric_task_only(request.message)
+                )),
                 reading_topics,
             )
 
@@ -2512,7 +2534,8 @@ class CourseAgentService:
                 turn.processing_status = "answer_ready"
                 turn.provider, turn.model_name = generated.provider, generated.model_name
                 turn.provider_request_ids = [generated.request_id] if generated.request_id else []
-            # This separate, economical call never receives assistant text or shared answers.
+            # Queue only after the answer and the final access check have committed.
+            defer_memory = False
             if (
                 not request.use_my_answer
                 and not isinstance(request, ImageAsk)
@@ -2523,14 +2546,16 @@ class CourseAgentService:
                 and not lease.skip_auto_memory
                 and not _declines_memory(request.message)
             ):
-                try:
-                    memory_result = self.summarize_memory(actor, request.page, lease.turn_id)
-                except Exception:
-                    # Memory is optional work; a transient failure must not discard a saved answer.
-                    # The access check below still prevents returning after revocation/forgetting.
+                if self.submit_memory is not None:
+                    defer_memory = True
                     response["memory_status"] = "pending"
                 else:
-                    response["memory_status"] = memory_result["status"]
+                    try:
+                        memory_result = self.summarize_memory(actor, request.page, lease.turn_id)
+                    except Exception:
+                        response["memory_status"] = "pending"
+                    else:
+                        response["memory_status"] = memory_result["status"]
             # Memory work may take another provider round-trip; check access again before return.
             with self.sessions.begin() as session:
                 authority = require_agent_authority(session, actor, self.settings, request.page)
@@ -2561,6 +2586,13 @@ class CourseAgentService:
                     raise CourseAgentError("global_qa_memory_changed", 409)
                 turn = self._owned(session, actor, lease.turn_id, TURN, request.page.course_id)
                 turn.structured_output = {**_data(turn), "response": response}
+                if defer_memory:
+                    turn.structured_output = {
+                        **_data(turn),
+                        "memory_deadline": int(
+                            utc_now().timestamp() + 5 * self.settings.model_timeout_seconds + 60
+                        ),
+                    }
                 if turn.attempt_count != lease.attempt or turn.processing_status != "answer_ready":
                     raise CourseAgentError("global_qa_request_changed", 409)
                 turn.processing_status = "completed"
@@ -2574,6 +2606,16 @@ class CourseAgentService:
                     ),
                 )
                 assert visible_response is not None
+            if defer_memory and self.submit_memory is not None:
+                try:
+                    accepted = self.submit_memory(actor.user_id, partial(
+                        self._background_memory, actor, request.page.model_copy(), lease.turn_id
+                    ))
+                except Exception:
+                    accepted = False
+                if not accepted:
+                    visible_response["memory_status"] = "skipped"
+                    self._skip_pending_memory(actor, lease.turn_id)
             # Never replay the extracted handwritten attempts into history, memory or logs.
             if worksheet is not None:
                 visible_response["worksheet"] = worksheet.model_dump()
@@ -2870,7 +2912,41 @@ class CourseAgentService:
         with self._work_scope(actor, page, "memory"):
             return self._summarize_memory(actor, page, turn_id)
 
-    def _summarize_memory(self, actor: Principal, page: AgentPage, turn_id: str) -> dict[str, Any]:
+    @staticmethod
+    def _memory_expired(data: dict[str, Any]) -> bool:
+        deadline = data.get("memory_deadline")
+        return isinstance(deadline, int) and utc_now().timestamp() >= deadline
+
+    def _skip_pending_memory(self, actor: Principal, turn_id: str) -> None:
+        # Never reconstitute forgotten content. Lock and change only a pending flag.
+        try:
+            with self.sessions.begin() as session:
+                turn = session.scalar(select(AiInteraction).where(
+                    AiInteraction.id == turn_id, AiInteraction.user_id == actor.user_id,
+                    AiInteraction.purpose == TURN, AiInteraction.processing_status == "completed",
+                ).with_for_update())
+                if turn is not None:
+                    self._finish_pending_memory(turn, "skipped")
+        except Exception:
+            logger.warning("Course memory status unavailable")
+
+    @staticmethod
+    def _finish_pending_memory(turn: AiInteraction, status: str) -> None:
+        data = _data(turn)
+        response = data.get("response")
+        if isinstance(response, dict) and response.get("memory_status") == "pending":
+            turn.structured_output = {**data, "response": {**response, "memory_status": status}}
+
+    def _background_memory(self, actor: Principal, page: AgentPage, turn_id: str) -> None:
+        try:
+            with self._work_scope(actor, page, "memory"):
+                self._summarize_memory(actor, page, turn_id, automatic=True)
+        except Exception:
+            self._skip_pending_memory(actor, turn_id)
+
+    def _summarize_memory(
+        self, actor: Principal, page: AgentPage, turn_id: str, *, automatic: bool = False
+    ) -> dict[str, Any]:
         with self.sessions.begin() as session:
             authority = require_agent_authority(session, actor, self.settings, page)
             state = self._state(session, actor, authority)
@@ -2892,6 +2968,16 @@ class CourseAgentService:
                 raise CourseAgentError("global_qa_memory_source_not_allowed", 409)
             assessment_marker = self._assessment_marker(session, actor, authority, page)
             assessment_limited = self._assessment_limited(session, actor, authority, page)
+            if automatic and (
+                turn.processing_status != "completed"
+                or self._memory_expired(data)
+                or data.get("response", {}).get("memory_status") != "pending"
+                or data.get("memory_generation") != int(_data(state).get("generation", 0))
+                or data.get("memory_journal_head") != exclusions.head
+                or data.get("assessment_marker") != assessment_marker
+                or data.get("assessment_limited") or data.get("has_image")
+            ):
+                raise CourseAgentError("global_qa_memory_changed", 409)
             if assessment_limited:
                 raise CourseAgentError("global_qa_assessment_hints_only", 403)
             if (
@@ -2908,6 +2994,8 @@ class CourseAgentService:
             )
             if existing and existing.processing_status == "completed":
                 return {"status": "updated"}
+            if existing and automatic:
+                raise CourseAgentError("global_qa_request_changed", 409)
             if (
                 existing
                 and existing.processing_status == "processing"
@@ -3054,6 +3142,7 @@ class CourseAgentService:
                 job.processing_status = "completed"
                 job.model_name, job.provider = output.model_name, output.provider
                 job.structured_output = {**_data(job), "usage": output.usage}
+                self._finish_pending_memory(source_turn, "updated")
         except Exception:
             with self.sessions.begin() as session:
                 failed_job = session.get(AiInteraction, job_id)

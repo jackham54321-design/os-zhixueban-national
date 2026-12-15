@@ -212,6 +212,11 @@ def _create_app(
                 def finish_workers() -> None:
                     try:
                         qa_workers[0].shutdown(wait=True, cancel_futures=True)
+                        memory_workers = getattr(
+                            application.state, "global_qa_memory_workers", None
+                        )
+                        if memory_workers is not None:
+                            memory_workers.shutdown()
                         close_resources()
                     except Exception as error:
                         failures.append(error)
