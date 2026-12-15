@@ -248,6 +248,8 @@ class _ChatTransport:
         except ValueError:
             raise ModelGatewayError("provider_invalid_json") from None
         choice = _first_choice(payload)
+        if provider == "benchmark" and payload.get("model") != route.model_name:
+            raise ModelGatewayError("provider_model_mismatch")
         if provider == "deepseek" and payload.get("model") not in {
             "deepseek-flash", "deepseek-v4.1-flash-1214",
         }:

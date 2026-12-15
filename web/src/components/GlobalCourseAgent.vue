@@ -133,8 +133,18 @@ function revealCitation(turnId: string, citationId: string): void {
   target.scrollIntoView({ block: "nearest" });
 }
 
+const noStorage="当前对话会保留问答记录，本次未发送。可以改用不保存问答的程序推演。";
+const manageMemory="请到「我的记忆」选择要遗忘的条目，本次未发送。";
+function storageAction(text:string){
+  const t=text.replace(/[\s，。！？、,.!?]/g,"");
+  if(/(?:不要|别|不许|无需|请勿|禁止)(?:再|帮我|给我)?(?:保存|记录|留存|存储)(?:这次|这条|本次|本轮|此次|我的)?(?:聊天|对话|提问|消息|问题|问答|内容|记录)/.test(t))return noStorage;
+  if(/(?:忘掉|忘记|遗忘|删除|清除)(?:我之前|我的记忆|之前的|已保存|这条记忆)/.test(t))return manageMemory;
+  return "";
+}
 function message(error: unknown): string {
   if (error instanceof ApiError) {
+    if(error.code==="global_qa_no_storage_unavailable")return noStorage;
+    if(error.code==="global_qa_manage_memory")return manageMemory;
     if (error.status === 401) return "请先恢复登录。提问草稿已保留。";
     if (error.code === "global_qa_assessment_hints_only") return "这次正式测评只开放概念提示，请关闭完整解析和作答共享后继续。";
     if (error.code === "global_qa_budget_exhausted") return "当前助教调用额度不足，提问草稿已保留。";
@@ -149,7 +159,9 @@ function message(error: unknown): string {
 function saveDraft(): void {
   if (!draftScope || draftScope !== `${props.userId}:${courseId.value}`) return;
   storageWarning.value = !writeAgentDraft(props.userId, courseId.value, {
-    text: draft.value, conversationId: conversationId.value, pending: pending.value, receipt: receipt.value, toolProblem: toolProblem.value
+    text: storageAction(draft.value) ? "" : draft.value, conversationId: conversationId.value,
+    pending: storageAction(pending.value?.payload.message??"") ? undefined : pending.value,
+    receipt: receipt.value, toolProblem: toolProblem.value
   });
 }
 watch([draft, conversationId, pending, receipt, toolProblem], saveDraft, { deep: true });
@@ -586,6 +598,8 @@ async function send(retry = false, prepareProblem = false, interpret=false): Pro
   if (retry && pending.value?.payload.use_my_answer && !useMyAnswer.value) {
     pending.value = undefined; error.value = '作答共享已关闭。问题仍保留，请按当前共享范围重新发送。'; saveDraft(); return;
   }
+  const action=storageAction(retry && pending.value ? pending.value.payload.message : draft.value);
+  if(action){error.value=action;return}
   let payload: AgentAskPayload;
   let requestId: string;
   if (retry && pending.value) { payload = pending.value.payload; requestId = pending.value.id; }

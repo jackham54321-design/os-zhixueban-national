@@ -134,6 +134,28 @@ def _data(row: AiInteraction) -> dict[str, Any]:
     return dict(row.structured_output) if isinstance(row.structured_output, dict) else {}
 
 
+def _storage_request(message: str) -> str | None:
+    text = re.sub(r"[\s，。！？、,.!?]", "", message)
+    if re.search(r"(?:不要|别|不许|无需|请勿|禁止)(?:再|帮我|给我)?(?:保存|记录|留存|存储)"
+                 r"(?:这次|这条|本次|本轮|此次|我的)?"
+                 r"(?:聊天|对话|提问|消息|问题|问答|内容|记录)", text):
+        return "global_qa_no_storage_unavailable"
+    if re.search(r"(?:忘掉|忘记|遗忘|删除|清除)(?:我之前|我的记忆|之前的|已保存|这条记忆)", text):
+        return "global_qa_manage_memory"
+    return None
+
+
+def _declines_memory(message: str) -> bool:
+    """Only skip this turn. Forgetting a stored record requires its separate action."""
+    compact = re.sub(r"[\s，。！？、,.!?]", "", message)
+    return bool(re.search(
+        r"(?:别|不要|不用|请勿|不许|禁止|无需|停止|拒绝)(?:再|帮我|给我|把这条消息)?"
+        r"(?:记住|记录|记下|存入|保存|添加记忆|记忆)|"
+        r"(?:忘掉|忘记|遗忘|删除|清除)(?:这条|本条|本次|刚才|我之前|我的记忆|此条)",
+        compact,
+    ))
+
+
 def _as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
@@ -1366,7 +1388,7 @@ class CourseAgentService:
             data = _data(old)
             if old.id in exclusions.source_turn_ids or old.id in exclusions.record_ids:
                 continue
-            if data.get("has_image"):
+            if data.get("has_image") or data.get("declined_memory"):
                 continue
             if data.get("personal_answer_used") and not request.use_my_answer:
                 continue
@@ -1981,6 +2003,7 @@ class CourseAgentService:
                             request.use_my_answer or isinstance(request, ImageAsk)
                         ),
                         "has_image": isinstance(request, ImageAsk),
+                        "declined_memory": _declines_memory(request.message),
                     },
                     request.page.path_type,
                     status="processing",
@@ -2192,6 +2215,8 @@ class CourseAgentService:
     def answer(
         self, actor: Principal, request: AgentAsk, request_id: str, *, image_ticket: str = ""
     ) -> dict[str, Any]:
+        if reason := _storage_request(request.message):
+            raise CourseAgentError(reason, 422)
         if isinstance(request, ImageAsk):
             policy = self.policy(actor, request.page)
             if not policy["vision_available"]:
@@ -2471,6 +2496,7 @@ class CourseAgentService:
                 and not request.prepare_problem
                 and not lease.assessment_limited
                 and not request.interpret_only
+                and not _declines_memory(request.message)
             ):
                 try:
                     memory_result = self.summarize_memory(actor, request.page, lease.turn_id)
@@ -2641,7 +2667,8 @@ class CourseAgentService:
                     "question": data.get("question", ""),
                     "status": status,
                     "response": response,
-                    "excluded_from_memory": row.id in exclusions.source_turn_ids,
+                    "excluded_from_memory": (row.id in exclusions.source_turn_ids
+                                                 or bool(_data(row).get("declined_memory"))),
                 },
             }
 
@@ -2684,7 +2711,8 @@ class CourseAgentService:
                     ),
                     "response": self._response_with_source_excerpts(session, actor, row)
                     if row.processing_status == "completed" and not restricted else None,
-                    "excluded_from_memory": row.id in exclusions.source_turn_ids,
+                    "excluded_from_memory": (row.id in exclusions.source_turn_ids
+                                                 or bool(_data(row).get("declined_memory"))),
                 }
 
             return {
@@ -2828,9 +2856,9 @@ class CourseAgentService:
                 authority.version.id, authority.binding_id
             ):
                 raise CourseAgentError("content_generation_changed", 409)
-            if turn.processing_status not in {"completed", "answer_ready"} or data.get(
-                "personal_answer_used"
-            ):
+            if (turn.processing_status not in {"completed", "answer_ready"}
+                or data.get("personal_answer_used") or data.get("declined_memory")
+                or _declines_memory(str(data.get("question", "")))):
                 raise CourseAgentError("global_qa_memory_source_not_allowed", 409)
             if (
                 turn_id in exclusions.source_turn_ids
