@@ -83,6 +83,10 @@ _PUBLIC_ACCESS_ERROR_CODES = frozenset(
         "invalid_api_key",
         "ModelNotFound",
         "model_not_found",
+        "ModelNotOpen",
+        "InvalidEndpointOrModel.ModelIDAccessDisabled",
+        "InvalidEndpointOrModel.NotFound",
+        "UnsupportedModel",
     }
 )
 
