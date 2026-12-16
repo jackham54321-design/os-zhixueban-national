@@ -56,7 +56,7 @@ onBeforeUnmount(clear);
       <button type="button" :aria-pressed="!scan" :disabled="busy" @click="scan=false;approved=false">自由看图</button>
       <button type="button" :aria-pressed="scan" :disabled="busy" @click="scan=true;approved=false">核对手写步骤</button>
     </div>
-    <p>{{ scan ? "支持分页地址、累计缺页数、银行家安全序列。保留表头和单位，整张图只放一道题。" : "拍下手写步骤、页表或调度图。" }}请裁掉姓名、学号等个人信息。</p>
+    <p>{{ scan ? "支持分页、页面置换、安全序列、CPU 调度、信号量和磁盘调度。保留表头和单位，整张图只放一道题。" : "拍下手写步骤、页表或调度图。" }}请裁掉姓名、学号等个人信息。</p>
     <div v-if="scan && samples && !shot" class="examples">先试一张自制题图
       <button v-for="(title,key) in sampleNames" :key="key" type="button" :disabled="busy || working" @click="example(key)">{{title}}</button>
     </div>

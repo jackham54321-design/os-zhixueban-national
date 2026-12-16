@@ -1218,7 +1218,7 @@ async function requestJson<T>(
   accessToken?: string
 ): Promise<T> {
   const headers = new Headers(options.headers);
-  headers.set("Accept", "application/json");
+  if (!headers.has("Accept")) headers.set("Accept", "application/json");
   if (options.body) headers.set("Content-Type", "application/json");
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
   const response = await fetchApi(`${apiPrefix}${path}`, {
@@ -1932,7 +1932,9 @@ export async function courseAgentRequest<T>(
     method: options.method ?? "POST",
     body: JSON.stringify(payload),
     ...(options.requestId ? { headers: { "Idempotency-Key": options.requestId,
-      ...(options.imageTicket && endpoint==="ask-image" ? {"X-Image-Confirmation":options.imageTicket} : {}) } } : {}),
+      ...(options.imageTicket && endpoint==="ask-image" ? {
+        "X-Image-Confirmation":options.imageTicket, "Accept":"application/json; worksheets=2"
+      } : {}) } } : {}),
     signal: options.signal
   }, accessToken);
 }

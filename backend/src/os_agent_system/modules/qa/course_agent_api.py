@@ -6,7 +6,7 @@ import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -87,6 +87,13 @@ class ListRequest(PageRequest):
 class WorksheetRequest(PageRequest):
     worksheet: Worksheet
     confirmed: bool = Field(strict=True)
+
+
+class WorkPlanRequest(PageRequest):
+    skill: str = Field(pattern=r"^[A-Za-z]{2,12}$")
+    action: Literal["start", "pass", "again", "cancel"]
+    key: str = Field(pattern=r"^[0-9a-f]{64}$")
+    remember: bool = Field(strict=True)
 
 
 class SolveRequest(PageRequest):
@@ -262,11 +269,21 @@ async def ask_image(
     except ValueError:
         raise HTTPException(422, detail={"code": "global_qa_image_invalid"}) from None
     ticket = request.headers.get("X-Image-Confirmation", "")
-    return await _call_model(
+    result = await _call_model(
         request, lambda: _service(request).answer(
             principal, payload, identifier, image_ticket=ticket
         )
     )
+    # Old tabs cannot render a new sheet shape. Keep their original three types intact.
+    sheet = result.get("worksheet")
+    if (isinstance(sheet, dict) and sheet.get("kind") in ("cpu", "disk", "sync")
+            and "worksheets=2" not in request.headers.get("accept", "")):
+        result = {**result, "paragraphs": [{
+            "kind": "clarification", "text": "当前页面不支持这类步骤，请更新页面后手动核对。",
+            "evidence_ids": [],
+        }]}
+        result.pop("worksheet", None)
+    return result
 
 
 @router.post("/tools/check-worksheet")
@@ -296,6 +313,17 @@ def check_lesson(
 ) -> dict[str, Any]:
     return _call(lambda: _service(request).check_prediction(
         principal, payload.page, payload.turn_id, payload.prediction
+    ))
+
+
+@router.post("/memories/work-review")
+def work_review(
+    payload: WorkPlanRequest, request: Request, principal: ShortLivedCurrentPrincipal
+) -> dict[str, Any]:
+    if not payload.remember:
+        raise HTTPException(422, detail={"code": "global_qa_revisit_consent_required"})
+    return _call(lambda: _service(request).update_work(
+        principal, payload.page, payload.skill, payload.action, payload.key
     ))
 
 

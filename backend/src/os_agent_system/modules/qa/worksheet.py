@@ -26,7 +26,32 @@ SCAN_PROMPT = """你是作业抄录器，只识别印刷题和手写答案。不
 分页（字节编址）：{"kind":"paging","fields":{"address":"<逻辑地址>","size":"<页大小数字>","unit":"<KB或B>","table":"<页号>:<页框号>;<页号>:<页框号>","work":"<手写页号> <手写偏移> <手写页框号> <手写物理地址>"}}
 置换（初始为空）：{"kind":"replacement","fields":{"algorithm":"<FIFO或LRU或OPT>","frames":"<页框数>","refs":"<印刷页面序列，用空格分隔>","work":"<手写累计缺页次数，每列一项，用空格分隔>"}}
 银行家安全性（没有新申请）：{"kind":"banker","fields":{"available":"<向量，用空格分隔>","matrix":"<进程名>:<Allocation用空格分隔>/<Max用空格分隔>;<下一进程名>:<Allocation>/<Max>","work":"<手写进程名序列，用空格分隔>"}}
+CPU 调度（无切换开销）：{"kind":"cpu","fields":{"algorithm":"<SJF 或 SRTF>","jobs":"<进程名>:<到达时刻> <运行时长>;<下一进程名>:<到达时刻> <运行时长>","work":"<学生写出的甘特图进程顺序，空格分隔，连续相同段合并，不记空闲>"}}
+单个记录型信号量（P 减一，V 加一，FIFO 唤醒）：{"kind":"sync","fields":{"initial":"<初值>","events":"<进程名>:P <进程名>:V <继续逐项抄写>","work":"<学生写出的每步信号量值，空格分开，保留负号>"}}
+静态磁盘调度（不含 SCAN）：{"kind":"disk","fields":{"algorithm":"<SSTF 或 LOOK>","start":"<起始磁道>","direction":"<LOOK 递增填 UP，递减填 DOWN，未写方向填 ?，SSTF 填 NA>","requests":"<请求队列，空格分隔>","work":"<学生写出的服务次序，仅请求磁道，空格分开>"}}
 表格必须逐项列出全部列或全部进程。手写答案不一定正确，忠实抄录。看不清的字段只能写 ?。不属于以上类型，返回 {"kind":"unknown"}。"""
+
+
+class TraceSheet(ToolInput):
+    """Transcription only. The browser runs the same simulation as manual input."""
+
+    kind: Literal["cpu", "sync", "disk"]
+    fields: dict[str, str]
+
+    @model_validator(mode="after")
+    def validate_shape(self) -> TraceSheet:
+        expected = {
+            "cpu": {"algorithm", "jobs", "work"},
+            "disk": {"algorithm", "start", "direction", "requests", "work"},
+            "sync": {"initial", "events", "work"},
+        }
+        if self.fields.keys() != expected[self.kind] or any(
+            not re.fullmatch(r"[a-zA-Z0-9_ \n,:;/，；：?？→、\t-]{1,512}", text)
+            for text in self.fields.values()
+        ):
+            raise ValueError("trace_fields_invalid")
+        return self
+
 
 FIELDS = {
     "paging": {"address", "size", "unit", "table", "work"},
@@ -49,7 +74,7 @@ class Worksheet(ToolInput):
         return self
 
 
-def unpack_scan(text: str) -> tuple[str, Worksheet | None]:
+def unpack_scan(text: str) -> tuple[str, Worksheet | TraceSheet | None]:
     def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         if len({k for k, _ in pairs}) != len(pairs):
             raise ValueError("duplicate_answer_field")
@@ -57,7 +82,11 @@ def unpack_scan(text: str) -> tuple[str, Worksheet | None]:
 
     try:
         raw = json.loads(text, object_pairs_hook=unique)
-        draft = Worksheet.model_validate(raw)
+        draft: Worksheet | TraceSheet | None
+        if isinstance(raw, dict) and raw.get("kind") in ("cpu", "sync", "disk"):
+            draft = TraceSheet.model_validate(raw)
+        else:
+            draft = Worksheet.model_validate(raw)
     except (ValueError, RecursionError):
         draft = None
     message = (

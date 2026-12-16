@@ -2,6 +2,7 @@ import type { AgentPage } from "./courseAgentContext";
 import type { Worksheet, WorkReport } from "./courseAgentApi";
 import type { StudyProblem, StudyToolResult } from "./studyTools";
 import { readUiPreference, writeUiPreference } from "./uiPreferences";
+import {traceTopics,type TraceSkill} from "./workTraces";
 
 export const samples:Record<Worksheet["kind"],Worksheet["fields"]> = {
   replacement:{algorithm:"LRU",frames:"3",refs:"1 2 3 1 4 2 5 1",work:"1 2 3 3 4 4 5 6"},
@@ -9,10 +10,12 @@ export const samples:Record<Worksheet["kind"],Worksheet["fields"]> = {
   banker:{available:"1 1",matrix:"P0:1 0/3 1;P1:0 2/1 4;P2:1 2/2 2",work:"P0 P2 P1"}
 };
 export const topics = {
+  ...traceTopics,
   FIFO:"先进先出",LRU:"最近最久未使用",OPT:"最佳置换",paging:"分页地址",banker:"安全序列"
 };
 export type Skill = keyof typeof topics;
-export const skillFor=(p:StudyProblem):Skill=>p.kind==="replacement"?p.algorithm:p.kind;
+export type ClassicSkill=Exclude<Skill,TraceSkill>;
+export const skillFor=(p:StudyProblem):ClassicSkill=>p.kind==="replacement"?p.algorithm:p.kind;
 // Only concept labels and verified rule choices enter a follow-up draft.
 export function followUp(report:WorkReport):string {
   const p=report.trace.input;
@@ -26,7 +29,7 @@ export function followUp(report:WorkReport):string {
   return "我想弄懂"+topic+"。请换一个小例子，先让我预测关键一步，等我回答再讲。";
 }
 export interface Task {problem:StudyProblem; prompt:string; fields:string[]}
-export function variant(skill:Skill, seed:number, delayed=false):Task {
+export function variant(skill:ClassicSkill, seed:number, delayed=false):Task {
   const n=seed%7+1;
   if(skill==="paging"){
     const page=1+seed%3, size=delayed?4:1+seed%2, offset=23+seed%231;
@@ -90,7 +93,18 @@ export function parseAnswers(skill:Skill, raw:string[]):string[]|null {
   return text.length===2 && text.every(s=>/^\d{1,9}$/.test(s))?text.map(s=>String(Number(s))):null;
 }
 
-export type Review = {skill:Skill;due:number};
+export type Review = {skill:Skill;due:number;ready?:boolean;stage?:number;key?:string};
+export const isDue=(item:Review,now:number)=>item.ready??(item.due<=now);
+// The same appointment opens the same problem on another device. No draft
+// answers leave the first device. Ordinary, unscheduled practice stays random.
+export function practiceSeed(review?:Review){
+  if(!review)return Math.floor(Math.random()*10000);
+  let seed=17;
+  for(const c of [review.skill,review.due,review.stage].join("/")){
+    seed=(Math.imul(31,seed)+c.charCodeAt(0))>>>0;
+  }
+  return seed%10000;
+}
 export function scopeFor(owner:string,page:AgentPage){
   if(!owner||!page.course_path_binding_id||!page.content_version_id||page.formal_assessment||
      page.exam_question_id||page.school_question_id)return null;

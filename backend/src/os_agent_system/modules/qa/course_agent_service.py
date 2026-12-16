@@ -42,7 +42,14 @@ from os_agent_system.modules.learning.models import (
     StageAttempt,
 )
 from os_agent_system.modules.pilot.models import DataDeletionRequest
-from os_agent_system.modules.qa import daily, intent, tutor_constraints, tutor_practice
+from os_agent_system.modules.qa import (
+    daily,
+    intent,
+    question_conditions,
+    tutor_constraints,
+    tutor_practice,
+    work_plan,
+)
 from os_agent_system.modules.qa.agent_memory_journal import MemoryExclusions, MemoryJournal
 from os_agent_system.modules.qa.agent_request_lock import (
     AgentDispatchLease,
@@ -670,9 +677,65 @@ class CourseAgentService:
                 }
                 return {"due": due, "id": row.id}
 
+    def _work_rows(
+        self, session: Session, actor: Principal, page: AgentPage, authority: AgentAuthority,
+        exclusions: MemoryExclusions, skills: list[str],
+    ) -> dict[str, AiInteraction]:
+        if not skills:
+            return {}
+        rows = session.scalars(select(AiInteraction).where(
+            AiInteraction.user_id == actor.user_id,
+            AiInteraction.course_id == authority.course.id,
+            AiInteraction.content_version_id == authority.version.id,
+            AiInteraction.course_path_binding_id == authority.binding_id,
+            AiInteraction.path_type == page.path_type,
+            AiInteraction.purpose == MEMORY,
+            AiInteraction.processing_status == "completed",
+            AiInteraction.structured_output["kind"].as_string() == "work_review",
+        ))
+        return {_data(r)["skill"]: r for r in rows
+                if r.id not in exclusions.record_ids and _data(r).get("skill") in skills}
+
+    def _work_key(
+        self, actor: Principal, page: AgentPage, authority: AgentAuthority,
+        exclusions: MemoryExclusions, skill: str, row: AiInteraction | None,
+    ) -> str:
+        return self._digest(["work-review-1", actor.user_id, authority.course.id,
+            authority.version.id, authority.binding_id, page.path_type, exclusions.head,
+            skill, _data(row)["revision"] if row else None])
+
+    def update_work(
+        self, actor: Principal, page: AgentPage, skill: str, action: str, key: str
+    ) -> dict[str, Any]:
+        with self._dispatch_mutation_scope(actor), self.sessions.begin() as session:
+            authority = require_agent_authority(session, actor, self.settings, page)
+            state = self._state(session, actor, authority)
+            exclusions = self._context_guard(state, actor)
+            if self._assessment_limited(session, actor, authority, page):
+                raise CourseAgentError("global_qa_assessment_hints_only", 403)
+            skills = work_plan.skills(tutor_practice.scope(session, authority, page))
+            if skill not in skills:
+                raise CourseAgentError("global_qa_item_not_found", 404)
+            row = self._work_rows(session, actor, page, authority, exclusions, skills).get(skill)
+            if key != self._work_key(actor, page, authority, exclusions, skill, row):
+                raise CourseAgentError("global_qa_practice_changed", 409)
+            try:
+                note = work_plan.advance(skill, _data(row) if row else {}, action,
+                                         int(utc_now().timestamp()))
+            except ValueError:
+                raise CourseAgentError("global_qa_practice_changed", 409) from None
+            note["revision"] = new_id()
+            if row:
+                row.structured_output = note
+            else:
+                session.add(self._new_row(actor, authority, MEMORY, "gqa:memory:" + new_id(),
+                                          note, page.path_type))
+        return self.policy(actor, page)
+
     def _practice(
         self, session: Session, actor: Principal, page: AgentPage, authority: AgentAuthority,
         exclusions: MemoryExclusions, now: int, *, agenda: dict[str,Any] | None = None,
+        work: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], str, str, AiInteraction | None] | None:
         allowed = tutor_practice.scope(session, authority, page)
         if not allowed:
@@ -701,6 +764,18 @@ class CourseAgentService:
                 {k:_data(r)["track"] for k,r in tracks.items()},now)
             if plan:
                 agenda.update(plan)
+            if work is not None:
+                skills = work_plan.skills(allowed)
+                appointments = self._work_rows(session, actor, page, authority, exclusions, skills)
+                notes = [_data(r) for r in appointments.values()]
+                work.update(keys={
+                    s: self._work_key(actor, page, authority, exclusions, s, appointments.get(s))
+                    for s in skills
+                }, items=[{"skill": n["skill"], "due": n["due"] * 1000,
+                           "stage": n["stage"], "ready": n["due"] <= now}
+                          for n in notes if n["due"]])
+                if not page.point_source_id and not page.school_topic:
+                    work_plan.combine(agenda, notes, authority.course.id, page.path_type, now)
         if not point and not page.point_source_id and not page.school_topic:
             ready = [(t["due"], p) for p, r in tracks.items()
                      if (t := _data(r)["track"])["phase"] in ("transfer", "recall", "retry")
@@ -803,6 +878,7 @@ class CourseAgentService:
             tutoring = None
             practice = None
             agenda: dict[str, Any] = {}
+            work: dict[str, Any] = {}
             if (not limited and data.get("consent")
                 and data.get("notice_sha256") == self.notice_hash):
                 tutoring = lesson_decision(
@@ -811,7 +887,7 @@ class CourseAgentService:
                 )
                 now = int(utc_now().timestamp())
                 practice = self._practice(
-                    session, actor, page, authority, exclusions, now, agenda=agenda
+                    session, actor, page, authority, exclusions, now, agenda=agenda, work=work
                 )
                 rows = self._followups(session, actor, authority, exclusions, page.path_type)
                 ready = [row for row in rows if _data(row)["due"] <= now]
@@ -825,6 +901,7 @@ class CourseAgentService:
                 "tutoring": tutoring,
                 "practice": practice[0] if practice else None,
                 "daily_plan": agenda or None,
+                "work_plan": work or None,
                 "interpret_available": (
                     not limited and self.retriever is not None and not authority.teacher
                 ),
@@ -939,7 +1016,7 @@ class CourseAgentService:
             row
             for row in rows
             if row.id not in exclusions.record_ids
-            and _data(row).get("kind") != "tutor_practice"
+            and _data(row).get("kind") not in ("tutor_practice", "work_review")
             and not set(_data(row).get("source_turn_ids", [])) & exclusions.source_turn_ids
             and _data(row).get("conversation_id") not in exclusions.conversation_ids
         ]
@@ -2182,8 +2259,8 @@ class CourseAgentService:
                 and history_dependencies and history_dependencies[-1]["turn_id"] == latest_id
                 and not isinstance(request, ImageAsk)
                 and history[-1]["answer"].startswith(("还差一个条件。", "有两处条件需要先核对。"))
-                and (intent.missing_condition(history[-1]["question"])
-                     or intent.conflict(history[-1]["question"]))
+                and (question_conditions.missing(history[-1]["question"])
+                     or question_conditions.conflict(history[-1]["question"]))
                 and intent.parameter_reply(request.message)
             )
             purpose = (
@@ -2838,7 +2915,7 @@ class CourseAgentService:
             self._context_guard(state, actor, consent=False)
             memory = self._owned(session, actor, identifier, MEMORY, page.course_id)
             data = _data(memory)
-            if data.get("kind") == "tutor_practice" and text is not None:
+            if data.get("kind") in ("tutor_practice", "work_review") and text is not None:
                 raise CourseAgentError("global_qa_item_not_found", 404)
             sources = tuple(data.get("source_turn_ids", []))
             with self._dispatch_mutation_scope(actor):

@@ -13,7 +13,11 @@ import {
   agentCourses, agentEditMemory, agentForgetConversation, agentForgetMemory, agentMemories, agentPolicy, agentRequestStatus,
   type AgentAskPayload, type AgentConversation, type AgentMemory, type AgentPolicy, type AgentReply, type AgentTurn
 } from "../courseAgentApi";
-import {reviews,scopeFor,saveReview} from "../workLesson";
+import {provide} from "vue";
+import {reviews,scopeFor,saveReview,isDue} from "../workLesson";
+import {mergeReviews,workAccount} from "../workAccount";
+import {changeWorkPlan,type Worksheet} from "../courseAgentApi";
+import type {TraceSheet} from "../workTraces";
 import {isProblem, type Problem} from "../coach";
 import type { AgentPage, AgentPageContribution } from "../courseAgentContext";
 import { readAgentDraft, writeAgentDraft, type AgentDraft } from "../courseAgentDraft";
@@ -42,6 +46,10 @@ const CoachLab = defineAsyncComponent(()=>import("./CoachLab.vue"));
 const TutorPractice=defineAsyncComponent(()=>import("./TutorPractice.vue"));
 const LessonCheck=defineAsyncComponent(()=>import("./LessonCheck.vue"));
 const WorkDesk=defineAsyncComponent(()=>import("./WorkDesk.vue"));
+const TraceLesson=defineAsyncComponent(()=>import("./TraceLesson.vue"));
+function isTraceSheet(sheet:Worksheet|TraceSheet):sheet is TraceSheet {
+  return ["cpu","sync","disk"].includes(sheet.kind);
+}
 const WorkReview=defineAsyncComponent(()=>import("./WorkReview.vue"));
 const photo=ref<{id:string;preview:string}>();
 const scanOnEntry=ref(false);
@@ -118,7 +126,7 @@ const effectivePage = (): AgentPage => {
 const waitingForReceipt=ref(false);
 let receiptTimer:number|undefined;
 const canSend = computed(() => Boolean(!waitingForReceipt.value && policy.value?.consented && draft.value.trim() && !busy.value && !loading.value && !props.suspended && !assessmentRequestPending.value));
-const memoryLabels: Record<string, string> = { preference: "讲解偏好", learning_goal: "学习目标", open_question: "待解疑问", conversation_summary: "讨论记录" };
+const memoryLabels: Record<string, string> = { work_review:"作业复练",preference: "讲解偏好", learning_goal: "学习目标", open_question: "待解疑问", conversation_summary: "讨论记录" };
 
 function paragraphCitations(reply: AgentReply, ids: string[]) {
   return reply.citations.map((citation, index) => ({ ...citation, number: index + 1 }))
@@ -266,6 +274,7 @@ async function recheckVisibleState(): Promise<void> {
   const current = generation, currentSignature = signature.value, currentUser = props.userId, currentToken = props.accessToken;
   const previous = policy.value.visibility_revision;
   const previousPractice = policy.value.practice;
+  const previousWork = workGeneration;
   const probe = new AbortController(); visibilityController = probe;
   const stillCurrent = () => current === generation && currentSignature === signature.value
     && currentUser === props.userId && currentToken === props.accessToken && open.value
@@ -281,7 +290,10 @@ async function recheckVisibleState(): Promise<void> {
     if(policy.value && latest.visibility_revision===previous){
       policy.value.revisit=latest.revisit;
       policy.value.tutoring=latest.tutoring;
-      policy.value.daily_plan=latest.daily_plan;
+      if(previousWork===workGeneration&&!syncingWork){
+        policy.value.daily_plan=latest.daily_plan;
+        policy.value.work_plan=latest.work_plan;
+      }
       if(policy.value.practice===previousPractice)policy.value.practice=latest.practice;
     }
     if (latest.visibility_revision !== previous || !latest.enabled || latest.consented !== policy.value?.consented
@@ -383,12 +395,12 @@ function invalidateVisibleHistory(): void {
 function onVisibilityChange(): void {
   if (document.visibilityState === "hidden") {
     clearVisibleHistory();
-    if(policy.value){policy.value.revisit=null;policy.value.practice=null;policy.value.daily_plan=null;}
+    if(policy.value){policy.value.revisit=null;policy.value.practice=null;policy.value.daily_plan=null;policy.value.work_plan=null;}
   } else if (refreshStoredAssessments(true)) {
     return;
   } else if (open.value && (view.value==="work" || view.value==="coach" || view.value==="picture") && policy.value) {
     void recheckVisibleState();
-  } else if (!assessmentRequestPending.value && open.value) {
+  } else if (!assessmentRequestPending.value && (open.value||route.name==="learning-home"||route.path==="/learn")) {
     void initialize();
   }
 }
@@ -565,13 +577,31 @@ function prepareLesson(text:string){
   suggest(text);
   void nextTick(()=>input.value?.focus());
 }
-const workItems=computed(()=>workReady.value?reviews(scopeFor(props.userId,effectivePage()),reviewTime.value):[]);
-const dueWork=computed(()=>!paused.value&&workItems.value.some(item=>item.due<=reviewTime.value));
+let workGeneration=0,syncingWork=false;
+const accountPlan=computed(()=>workReady.value?policy.value?.work_plan??null:null);
+provide(workAccount,{
+  plan:accountPlan,
+  async change(skill,key,action){
+    if(!workReady.value||syncingWork||accountPlan.value?.keys[skill]!==key)throw Error();
+    const current=generation,previous=policy.value,context=effectivePage();
+    syncingWork=true; workGeneration++;
+    try{
+      const latest=checkedPolicy(await changeWorkPlan(props.accessToken,context,skill,key,action),context);
+      if(current!==generation||!workReady.value||!previous||previous!==policy.value||
+          latest.visibility_revision!==previous.visibility_revision||!latest.consented||
+          !latest.tools_available||!latest.work_plan)throw Error();
+      previous.work_plan=latest.work_plan;previous.daily_plan=latest.daily_plan;
+      if(action==="start")saveReview(scopeFor(props.userId,context),skill,0);
+    }finally{syncingWork=false;workGeneration++}
+  }
+});
+const workItems=computed(()=>workReady.value?mergeReviews(reviews(scopeFor(props.userId,effectivePage()),reviewTime.value),accountPlan.value):[]);
+const dueWork=computed(()=>!paused.value&&workItems.value.some(item=>isDue(item,reviewTime.value)));
 watch(workReady,ready=>{if(!ready&&view.value==="work")view.value="chat"});
 // Deep links only open a surface. They never supply an image, issue consent, or send a question.
 let entryHandled=false;
 watch(()=>route.fullPath,()=>{entryHandled=false});
-watch([()=>route.query.tutor,()=>props.context?.page.course_id,loading,available,()=>policy.value?.consented],async([entry,course])=>{
+watch([()=>route.query.tutor,()=>props.context?.page.course_id,loading,available,()=>policy.value?.consented,()=>route.query.review],async([entry,course])=>{
   if(entryHandled || (entry!=="scan" && entry!=="ask" && entry!=="work") || !course || course!==courseId.value ||
      loading.value || !available.value || !policy.value?.enabled || props.suspended || busy.value ||
      page.value?.formal_assessment || assessmentRequestPending.value)return;
@@ -773,6 +803,7 @@ async function changeMemory(item: AgentMemory, forget = false): Promise<void> {
     if (current !== generation) return;
     if(policy.value?.revisit?.id===item.id)policy.value.revisit=null;
     if(policy.value && item.kind==="tutor_practice"){policy.value.practice=null;policy.value.daily_plan=null;}
+    if(policy.value && item.kind==="work_review"){policy.value.work_plan=null;policy.value.daily_plan=null;}
     memoryEditId.value = null; pending.value = undefined;
     const refreshed = await agentMemories(props.accessToken, page.value);
     if (current === generation) { memories.value = refreshed.items; nextMemories.value = refreshed.next_offset ?? null; }
@@ -790,6 +821,15 @@ async function forgetConversation(item: AgentConversation): Promise<void> {
     if (conversationId.value === item.id) { conversationId.value = null; turns.value = []; pending.value = undefined; saveDraft(); }
   } catch (failure) { if (current === generation) error.value = message(failure); }
   finally { if (current === generation) busy.value = false; }
+}
+function agendaHref(url:string):string|null{
+  if(!url.startsWith("/learn?"))return safeHref(url);
+  const params=new URLSearchParams(url.slice(7));
+  const skill=params.get("review");
+  if(!accountPlan.value?.items.some(r=>r.ready&&r.skill===skill)||
+    params.get("courseId")!==courseId.value||params.get("pathType")!==page.value?.path_type||
+    params.get("tutor")!=="work"||!skill)return null;
+  return "/learn?"+new URLSearchParams({courseId:courseId.value,pathType:page.value!.path_type,tutor:"work",review:skill});
 }
 function safeHref(url: string): string | null {
   try {
@@ -845,7 +885,10 @@ async function openLessonHelp(scope:import("../api").CheckpointContext,prompt:st
 }
 function readAgenda(course:string,version:string){
   if(!today.value||courseId.value!==course||version!==policy.value?.content_version_id||page.value?.path_type!=="beginner"||loading.value)return null;
-  return {...today.value,tasks:today.value.tasks.filter(t=>safeHref(t.url))};
+  return {...today.value,tasks:today.value.tasks.flatMap(t=>{
+    const url=agendaHref(t.url);
+    return url?[{...t,url}]:[];
+  })};
 }
 defineExpose({openCoach,openLessonHelp,readAgenda});
 watch(coachReady, ready=>{ if (!ready && view.value==="coach") view.value="chat"; });
@@ -901,21 +944,21 @@ onBeforeUnmount(() => {
       <template v-else-if="!loading && policy && (policy.consented || view !== 'chat')">
         <PictureQuestion v-if="view==='picture' && pictureReady" :initial-text="draft" :initial-scan="scanOnEntry" :busy="busy" @cancel="view='chat'" @send="sendPicture" />
         <WorkDesk v-else-if="view==='work' && workReady" :key="signature+policy.visibility_revision" :token="accessToken"
-          :owner="userId" :page="effectivePage()" :items="workItems" :now="reviewTime" :scan="!!pictureReady" :can-ask="askFromWork" @ask="prepareLesson"
+          :owner="userId" :page="effectivePage()" :items="workItems" :now="reviewTime" :target="route.query.review" :scan="!!pictureReady" :can-ask="askFromWork" @ask="prepareLesson"
           @photo="scanOnEntry=true;view='picture'"/>
         <CoachLab v-else-if="view==='coach' && coachReady && page" :key="signature+policy.visibility_revision"
           :token="accessToken" :page="effectivePage()" :owner="userId" :seed="coachSeed"
           :ask-enabled="!!policy.consented && policy.tools_available===true && !busy && !draft && !pending && !receipt && !toolProblem"
           @ask="askWithTool" @navigate="closePanel" />
         <section v-else-if="view === 'history'" class="agent-history"><p v-if="!conversationList.length">还没有保存的对话。</p><article v-for="item in conversationList" :key="item.id"><button type="button" :disabled="busy || suspended" @click="restoreConversation(item.id)">{{ item.title }}</button><button type="button" class="agent-subtle" :disabled="busy || suspended" @click="forgetConversation(item)">删除</button></article></section>
-        <section v-else-if="view === 'memory'" class="agent-memory"><p>记忆帮助衔接疑问和调整讲法，不代表正式掌握度。</p><p v-if="!memories.length">目前没有可用记忆。助教会从你明确表达的偏好、目标和疑问中逐步整理。</p><article v-for="item in memories" :key="item.id"><span class="agent-tag">{{ memoryLabels[item.kind] ?? '讨论记录' }}{{ item.due ? ' · '+new Date(item.due*1000).toLocaleDateString('zh-CN')+' 复习' : item.manual ? ' · 你已纠正' : '' }}</span><template v-if="memoryEditId === item.id"><label :for="`memory-${item.id}`">修改记忆</label><textarea :id="`memory-${item.id}`" v-model="memoryEditText" maxlength="240"/><button type="button" :disabled="busy || suspended || !memoryEditText.trim()" @click="changeMemory(item)">保存修改</button><button type="button" @click="memoryEditId = null">取消</button></template><template v-else><p>{{ item.text }}</p><button v-if="!item.due && item.kind!=='tutor_practice'" type="button" :disabled="busy || suspended" @click="memoryEditId = item.id; memoryEditText = item.text">纠正</button><button type="button" :disabled="busy || suspended" @click="changeMemory(item, true)">{{item.due?"取消提醒并遗忘":"遗忘"}}</button></template></article><details><summary>关闭助教</summary><p>停止使用个人答疑上下文。对话与记忆可单独删除，课程作答保持原样。</p><button type="button" :disabled="busy || suspended" @click="consent(false)">关闭课程助教</button></details></section>
+        <section v-else-if="view === 'memory'" class="agent-memory"><p>记忆帮助衔接疑问和调整讲法，不代表正式掌握度。</p><p v-if="!memories.length">目前没有可用记忆。助教会从你明确表达的偏好、目标和疑问中逐步整理。</p><article v-for="item in memories" :key="item.id"><span class="agent-tag">{{ memoryLabels[item.kind] ?? '讨论记录' }}{{ item.due ? ' · '+new Date(item.due*1000).toLocaleDateString('zh-CN')+' 复习' : item.manual ? ' · 你已纠正' : '' }}</span><template v-if="memoryEditId === item.id"><label :for="`memory-${item.id}`">修改记忆</label><textarea :id="`memory-${item.id}`" v-model="memoryEditText" maxlength="240"/><button type="button" :disabled="busy || suspended || !memoryEditText.trim()" @click="changeMemory(item)">保存修改</button><button type="button" @click="memoryEditId = null">取消</button></template><template v-else><p>{{ item.text }}</p><button v-if="!item.due && item.kind!=='tutor_practice' && item.kind!=='work_review'" type="button" :disabled="busy || suspended" @click="memoryEditId = item.id; memoryEditText = item.text">纠正</button><button type="button" :disabled="busy || suspended" @click="changeMemory(item, true)">{{item.due?"取消提醒并遗忘":"遗忘"}}</button></template></article><details><summary>关闭助教</summary><p>停止使用个人答疑上下文。对话与记忆可单独删除，课程作答保持原样。</p><button type="button" :disabled="busy || suspended" @click="consent(false)">关闭课程助教</button></details></section>
         <section v-else-if="view !== 'tools'" ref="threadBody" class="agent-thread" aria-label="答疑对话" aria-live="polite">
           <button v-if="dueWork && view==='chat' && !busy && !draft && !receipt && !pending" type="button" class="agent-primary" @click="view='work'">已到时间的作业复练 · 换题再试 →</button>
           <aside v-if="today && view==='chat' && !revisit && !turns.length && !draft && !busy && !receipt && !pending && !toolProblem && !useMyAnswer" class="today" aria-label="今日安排">
             <header><strong>今天这样学</strong><span>已练 {{today.completed}} 项</span></header>
             <p v-if="!today.tasks.length">今天先到这里。{{today.next_due?"下次回想时间到了，我会在这里提醒你。":""}}</p>
             <template v-for="(task,i) in today.tasks" :key="task.url">
-              <RouterLink v-if="safeHref(task.url)" :to="safeHref(task.url)!">
+              <RouterLink v-if="agendaHref(task.url)" :to="agendaHref(task.url)!">
                 <b>{{i+1}}</b><span>{{task.title}}<small>{{task.reason}} · 约 {{task.minutes}} 分钟</small></span><span aria-hidden="true">↗</span>
               </RouterLink>
             </template>
@@ -975,9 +1018,13 @@ onBeforeUnmount(() => {
                 <button type="button" :disabled="!!draft || !!pending || !!receipt || busy || !!toolProblem"
                   @click="suggest(turn.response.contrast.test+' 我的判断是')">{{turn.response.contrast.test}} →</button>
               </details>
-              <WorkReview :owner="userId" v-if="workReady && turn.response.worksheet && policy.vision_available && view==='chat' && page && !page.formal_assessment && !suspended && !assessmentRequestPending && turn.response.binding_id===policy.binding_id && turn.response.content_version_id===policy.content_version_id"
+              <template v-if="workReady && turn.response.worksheet && policy.vision_available && view==='chat' && page && !page.formal_assessment && !suspended && !assessmentRequestPending && turn.response.binding_id===policy.binding_id && turn.response.content_version_id===policy.content_version_id">
+              <TraceLesson v-if="isTraceSheet(turn.response.worksheet)" :owner="userId" :page="effectivePage()" :sheet="turn.response.worksheet"
+                 :preview="photo?.id===turn.id ? photo.preview : undefined" :can-ask="askFromWork" @ask="prepareLesson"/>
+              <WorkReview v-else :owner="userId"
                 :token="accessToken" :page="effectivePage()" :sheet="turn.response.worksheet" :preview="photo?.id===turn.id ? photo.preview : undefined"
                 :can-ask="askFromWork" @ask="prepareLesson" />
+              </template>
               <section v-if="turn.response.problem_suggestion" class="agent-prepared-problem"><h4>{{ studyToolNames[turn.response.problem_suggestion.kind] }} · {{ studyCopy.prepared_title }}</h4><p>{{ studyCopy.prepared_help }}</p><button data-action="check-study-problem" type="button" :disabled="busy || suspended || assessmentRequestPending || policy.tools_available === false" @click="checkSuggestedProblem(turn.response!.problem_suggestion!)">{{ studyCopy.prepared_title }} →</button>
                 <button v-if="coachReady && turn.response.problem_suggestion.kind==='replacement'" type="button"
                   :disabled="busy" @click="startCoaching(turn.response.problem_suggestion)">带着这道题先预测 →</button>

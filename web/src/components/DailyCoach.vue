@@ -87,7 +87,7 @@ const blocks=computed(()=>{
   const list=schedule.value?.tasks??[];
   if(!list.length || goal.value===0)return original;
   const first=props.due||props.first.kind==="review"?original.slice(0,1):[];
-  const selected=[...first,...list].filter((a,i,arr)=>arr.findIndex(b=>b.url.split("?")[0]===a.url.split("?")[0])===i).slice(0,minutes.value===5?1:minutes.value===10?2:3);
+  const selected=[...first,...list].filter((a,i,arr)=>arr.findIndex(b=>b.url===a.url)===i).slice(0,minutes.value===5?1:minutes.value===10?2:3);
   return selected.map((t,i)=>({...t,minutes:Math.floor(minutes.value/selected.length)+(i<minutes.value%selected.length?1:0)}));
 });
 </script>

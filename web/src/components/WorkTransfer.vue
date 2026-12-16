@@ -3,17 +3,18 @@ import { computed, onBeforeUnmount, ref } from "vue";
 import { agentSolveProblem } from "../courseAgentApi";
 import type { AgentPage } from "../courseAgentContext";
 import type { StudyToolResult } from "../studyTools";
-import { expected, parseAnswers, reviews, saveReview, scopeFor, topics, variant, type Skill } from "../workLesson";
+import { expected, parseAnswers, practiceSeed,reviews, saveReview, scopeFor, topics, variant, type ClassicSkill, type Review } from "../workLesson";
+import ReviewChoice from "./ReviewChoice.vue";
 import StudyToolTrace from "./StudyToolTrace.vue";
 
-const props=defineProps<{token:string;page:AgentPage;owner:string;skill:Skill;due?:number}>();
+const props=defineProps<{token:string;page:AgentPage;owner:string;skill:ClassicSkill;review?:Review}>();
 const emit=defineEmits<{back:[]}>();
 const scope=scopeFor(props.owner,props.page);
-const seed=Math.floor(Math.random()*10000);
+const seed=practiceSeed(props.review);
 const retried=ref(false);
-const task=computed(()=>variant(props.skill,seed+(retried.value?5:0),!!props.due));
+const task=computed(()=>variant(props.skill,seed+(retried.value?5:0),!!props.review));
 const raw=ref(task.value.fields.map(()=>"")),result=ref<StudyToolResult>(),busy=ref(false);
-const error=ref(""), notice=ref(""), correct=ref<string[]>([]), kept=ref(false);
+const error=ref(""), notice=ref(""), correct=ref<string[]>([]);
 const answer=computed(()=>parseAnswers(props.skill,raw.value));
 const diff=computed(()=>correct.value.findIndex((v,i)=>answer.value?.[i]!==v));
 const feedback=computed(()=>{
@@ -38,12 +39,6 @@ function retry(){
 }
 const request=new AbortController();
 onBeforeUnmount(()=>request.abort());
-function remember(yes:boolean){
-  const due=yes?Date.now()+86400000:0;
-  if(!saveReview(scope,props.skill,due)){notice.value="未能在此浏览器保存更改。";return}
-  kept.value=yes;
-  notice.value=yes?"已约好，24 小时后在这条学习路线的助教里见。":"已取消本机提醒。";
-}
 async function submit(){
   if(!answer.value||busy.value||result.value)return;
   busy.value=true; error.value="";
@@ -54,16 +49,15 @@ async function submit(){
     correct.value=expected(r);
     result.value=r;
     const current=reviews(scope,Date.now()).find(t=>t.skill===props.skill);
-    if(props.due&&current?.due===props.due&&!saveReview(scope,props.skill,0))
+    if(props.review&&!props.review.key&&current?.due===props.review.due&&!saveReview(scope,props.skill,0))
       notice.value="请稍后在作业中取消本机提醒。";
-    else if(current&&current.due!==props.due)kept.value=true;
   }catch{error.value="没能核算。请检查课程和网络状态，作答还在。"}
   finally{busy.value=false}
 }
 </script>
 <template>
 <section class="transfer" aria-label="无提示新题">
-  <small>{{retried?'再练一次':due?'隔日回想':'换一道题'}} · {{topics[skill]}}</small>
+  <small>{{retried?'再练一次':review?'隔日回想':'换一道题'}} · {{topics[skill]}}</small>
   <h3>现在，自己算一次</h3>
   <p class="question">{{task.prompt}}</p>
   <form @submit.prevent="submit">
@@ -85,15 +79,9 @@ async function submit(){
     <p v-else-if="diff>=0">先回看推演，今天不再加题。</p>
     <details data-ui-transient :open="diff>=0"><summary>核算过程</summary><StudyToolTrace :result="result"/></details>
   </section>
-  <template v-if="result&&scope">
-    <template v-if="!due||diff>=0||kept||retried">
-      <small>仅本机记住练习主题与到期时间，不存照片、答案或分数。</small>
-      <button @click="remember(!kept)">{{kept?'取消这项提醒':diff<0?'明天换题再问我':'明天让我再试一次'}}</button>
-    </template>
-    <p v-else-if="!notice">这轮先到这里，不再提醒。</p>
-    <p v-if="notice" role="status">{{notice}}</p>
-  </template>
-  <button :disabled="busy" @click="emit('back')">{{due?'返回作业':'回看原题'}}</button>
+  <ReviewChoice v-if="result" :skill="skill" :scope="scope" :review="review" :correct="diff<0" :retried="retried"/>
+  <p v-if="notice" role="status">{{notice}}</p>
+  <button :disabled="busy" @click="emit('back')">{{review?'返回作业':'回看原题'}}</button>
 </section>
 </template>
 <style scoped>

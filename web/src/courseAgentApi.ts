@@ -21,6 +21,7 @@ export interface PracticeReply {
 export const practiceAnswer=(token:string,page:AgentPage,key:string,choice:number|null)=>
   courseAgentRequest<PracticeReply>(token,"memories/practice",{page,key,choice,remember:true});
 export interface AgentPolicy {
+  work_plan?:import("./workAccount").AccountPlan|null;
   recipient_summary?:string;
   daily_plan?:{completed:number;next_due:number|null;tasks:Array<{title:string;reason:string;minutes:number;url:string;due:boolean}>}|null;
   interpret_available?:boolean;
@@ -51,7 +52,7 @@ export const checkWorksheet = (token:string,page:AgentPage,worksheet:Worksheet,s
 
 export interface AgentReply {
   conditional_steps?:string[];
-  worksheet?: Worksheet;
+  worksheet?: Worksheet | import("./workTraces").TraceSheet;
   contrast?: {contrast:string;condition:string;left:string;right:string;calculation?:string;test:string};
   lesson_check?: LessonProbe;
   conversation_id: string; turn_id: string;
@@ -94,6 +95,8 @@ export const checkLesson = (token:string,page:AgentPage,turn_id:string,predictio
   courseAgentRequest<LessonDecision>(token,"tools/check-lesson",{page,turn_id,prediction});
 export const scheduleRevisit = (token:string,page:AgentPage,turn_id:string,prediction:boolean|null) =>
   courseAgentRequest<{id:string;due:number}>(token,"memories/revisit",{page,turn_id,prediction,remember:true});
+export const changeWorkPlan=(token:string,page:AgentPage,skill:string,key:string,action:string)=>
+  courseAgentRequest<AgentPolicy>(token,"memories/work-review",{page,skill,key,action,remember:true});
 export const agentSolveProblem = (token: string, page: AgentPage, problem: StudyProblem, signal?: AbortSignal) =>
   courseAgentRequest<StudyToolResult>(token, "tools/solve", { page, problem }, { signal });
 export const agentRequestStatus = (token: string, page: AgentPage, id: string) =>
