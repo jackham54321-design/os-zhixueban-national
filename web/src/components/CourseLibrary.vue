@@ -6,8 +6,8 @@ const props=defineProps<{scope:string;token:string;teacher?:boolean}>();
 const stages=["diagnose","foundation","stretch","recall"] as const;
 type Stage=typeof stages[number];
 type Experiment={concept:string;rule:string;cases:[string,string][]};
-type Check={agree:boolean;proof?:{kind:string;page:number;text:string};note:string};
-type Review={unit:Unit;checks:Record<Stage,Check>;first:Stage[];adopted:boolean};
+type Check={priority?:boolean;agree:boolean;proof?:{kind:string;page:number;text:string};note:string};
+type Review={objections?:Record<string,string>;unit:Unit;checks:Record<Stage,Check>;first:Stage[];adopted:boolean};
 type Unit={contrast?:Experiment;title:string;course:string;body:string;source:string;quote:string;terms:string[];misconception:string;correction:string;requires:string[];lab:string}&Record<Stage,string[]>;
 type Material={sha:string;name:string;kind:string;count:number};
 type Card={unit:Unit;book:string;start:number;end:number;slides:string[];exercises:Record<string,number>;supplements?:Record<string,number>};
@@ -16,7 +16,7 @@ type Frame={items:string[];active:number;note:string;extra:string;edges?:string[
 type Page={source:string;text:string;page:number;kind:string};
 type Answer={mode:string;hits:Page[];text:string;quote?:string;follow?:string};
 type Study=Omit<Card,"unit">&{files:Material[];ai:boolean;feedback?:{experiment?:Experiment;contrast?:string[];answer:string;why:string};view:{
- lessons:string[];current:string;body:string;source:string;terms:string[];requires:string[];
+ experiment?:Experiment;lessons:string[];current:string;body:string;source:string;terms:string[];requires:string[];
  lab?:{sample:string;title:string;hint:string};quiz:{question?:string;key?:string;choices?:string[];phase:string;due?:number};
  advice:{target?:string;reason?:string}}};
 const labels={diagnose:"诊断",foundation:"基础",stretch:"迁移",recall:"隔日复测"};
@@ -33,16 +33,19 @@ const current=computed(()=>frames.value[frame.value]);
 const original=ref(""),consent=ref(false);
 const first=computed(()=>selected.value===study.value?.book?study.value.start:0);
 const end=computed(()=>selected.value===study.value?.book?study.value.end:(file.value?.count??0));
-const thorough=ref(true),reports=ref<Record<number,Review>>({}),scenario=ref(0),revealed=ref(false);
+const experiments=ref<number[]>([]),thorough=ref(false),experimental=ref(false),reports=ref<Record<number,Review>>({}),scenario=ref(0),revealed=ref(false);
+const edited=ref<Record<number,boolean>>({});
+function touched(){uncheck();edited.value[chapter.value]=true}
+function priority(i:number){return stages.filter(s=>reports.value[i]?.checks[s].priority).length}
 const report=computed(()=>reports.value[chapter.value]);
-const experiment=computed(()=>study.value?.feedback?.experiment);
+const experiment=computed(()=>study.value?.feedback?.experiment??view.value?.experiment);
 function uncertain(i:number){return stages.filter(s=>reports.value[i]&&!reports.value[i].checks[s].agree).length}
 async function author(d:Draft,index:number){
- const task={revision:d.revision,index,action:"generate",approved_material:true};
+ const task={revision:d.revision,index,action:"generate",approved_material:true,inspect:portable.value&&thorough.value,preserve:!experimental.value};
  if(thorough.value&&portable.value){
   if(!d.verify)throw Error("资料未获准");
   const result=await api<Review>("verify",task);
-  reports.value[index]=result;
+  edited.value[index]=false;reports.value[index]=result;
   return result.unit;
  }
  delete reports.value[index];
@@ -99,16 +102,16 @@ function build(){return guard(async()=>{
  if(!alive)return;
  notice.value="正在整理章节、实验和习题…";
  draft.value=await api<Draft>("draft",{files,name:name.value,portable:portable.value,split:portable.value&&split.value});
- reports.value={};checked.value=[];chapter.value=0;notice.value="";
+ edited.value={};experiments.value=[];reports.value={};checked.value=[];chapter.value=0;notice.value="";
  if(portable.value&&batchConsent.value){
   if(!draft.value.generate||(thorough.value&&!draft.value.verify))notice.value="当前服务未启用模型或材料未获准发送，未调用模型。";
   else await fillMissing(draft.value);
  }
 })}
-function uncheck(){checked.value=checked.value.filter(i=>i!==chapter.value)}
+function uncheck(){experiments.value=experiments.value.filter(i=>i!==chapter.value);checked.value=checked.value.filter(i=>i!==chapter.value)}
 function approve(){return guard(async()=>{
  const d=draft.value;if(!d)return;
- await api("approve",{revision:d.revision,previous:d.previous,units:d.cards.map(c=>c.unit),checked:checked.value});
+ await api("approve",{revision:d.revision,previous:d.previous,units:d.cards.map(c=>c.unit),checked:checked.value,experiments:experiments.value});
  notice.value="已在本课程开放，学生可以从学习首页进入。";draft.value=undefined;
 })}
 function reset(){stop();scenario.value=0;revealed.value=false;reply.value=undefined;source.value=undefined;original.value="";frames.value=[];search.value=""}
@@ -162,7 +165,8 @@ function play(){
 <p v-if="portable">{{split?"上传一本分页教材，章首页需有独立的 Chapter 1 或第 1 章等连续标题。识别后请核对章节范围。":"每个教材文件作为一讲，按文件名顺序排列。"}}课件与习题按章编号。</p>
 <p>选择文字版 PDF、DOCX、PPTX、Markdown 或 TXT。额外习题按章分文件，例如 02-习题.pdf。默认本机解析，开放后本课学生可阅读所选资料。</p>
 <label v-for="[kind,text] in kinds" :key="kind">{{text}}<input :data-kind="kind" type="file" accept=".pdf,.md,.txt,.pptx,.docx" multiple @change="choose(kind,$event)"></label>
-<label v-if="portable"><input type="checkbox" v-model="thorough" @change="batchConsent=false"> 独立核题 · 打乱选项盲解，有疑点再修订（每讲最多四次请求）</label>
+<label v-if="portable"><input type="checkbox" v-model="thorough" @change="batchConsent=false;experimental=false"> 独立核题 · 保留标准出题，打乱选项盲解并检查解析（每讲三次请求）</label>
+<label v-if="portable&&thorough"><input type="checkbox" v-model="experimental" @change="batchConsent=false"> 试验模式 · 多源出题、修订与对照实验（每讲最多五次请求，需额外审核）</label>
 <label v-if="portable"><input type="checkbox" v-model="batchConsent"> 我有权将{{thorough?"教材、课件、习题摘录和目录":"教材摘录和目录（每讲一次请求）"}}发送至百炼，自动生成全课草稿</label>
 <button class="action" @click="build">生成课程草稿</button>
 </template>
@@ -170,18 +174,21 @@ function play(){
 <h3>{{draft.name}} · 审核 {{checked.length}} / {{draft.cards.length}}</h3>
 <div v-if="draft.generate && portable && draft.cards.some(c=>!c.unit.diagnose[0])">
 <p v-if="failed.length">待处理章节 · {{failed.join("、")}}</p>
-<label><input type="checkbox" v-model="batchConsent"> 确认向百炼发送缺失章节的{{thorough?"教材、课件、习题摘录与目录，每讲至多四次":"教材摘录与目录"}}</label>
+<label><input type="checkbox" v-model="batchConsent"> 确认向百炼发送缺失章节的{{thorough?"教材、课件、习题摘录与目录，每讲至多"+(experimental?"五":"三")+"次":"教材摘录与目录"}}</label>
 <button :disabled="!batchConsent" @click="guard(()=>fillMissing(draft!))">仅生成缺失章节</button></div>
 <p>{{draft.files.length}} 份资料 · {{draft.cards.length}} 讲<span v-if="total"> · {{total}} 道已定位习题</span>。请核对原文和题目后逐节确认。</p>
 <details v-if="split&&portable"><summary>查看分章范围</summary><p v-for="c in draft.cards" :key="c.unit.title">{{c.unit.title}} · {{c.unit.source}}</p></details>
 <select v-model="chapter" aria-label="审核章节" @change="consent=false"><option v-for="(c,i) in draft.cards" :value="i" :key="i">{{checked.includes(i)?"✓ ":uncertain(i)?"待查 "+uncertain(i)+" 题 · ":""}}{{c.unit.title}}</option></select>
-<template v-if="draft.generate"><label><input type="checkbox" v-model="consent"> 确认有权将本节{{portable&&thorough?"教材、课件、习题摘录及目录（至多四次）":"教材摘录和目录"}}发送给百炼，生成后会替换本节草稿</label><button :disabled="!consent" @click="generate">AI 生成本节</button></template>
+<template v-if="draft.generate"><label><input type="checkbox" v-model="consent"> 确认有权将本节{{portable&&thorough?"教材、课件、习题摘录及目录（至多"+(experimental?"五":"三")+"次）":"教材摘录和目录"}}发送给百炼，生成后会替换本节草稿</label><button :disabled="!consent" @click="generate">AI 生成本节</button></template>
 <article v-if="report" class="audit" :class="{warn:uncertain(chapter)}">
+<p v-if="edited[chapter]">内容已修改，下方仅保留修改前的核查意见，请按新稿复核。</p>
 <strong>{{uncertain(chapter)?"重点核对 "+uncertain(chapter)+" 题":"四题盲解一致"}}</strong>
+<p v-if="report.objections?.correction" class="audit warn">讲解待核 · {{report.objections.correction}}</p>
+<p v-if="report.objections?.contrast" class="audit warn">实验待核 · {{report.objections.contrast}}</p>
 <p>{{report.adopted?"已修订并重验。":""}}盲解只核对选择和出处。请另核对讲解、先修与对照实验。</p>
-<div class="bar"><button v-for="(c,i) in draft.cards" v-show="uncertain(i)&&!checked.includes(i)" :key="c.unit.title" @click="chapter=i;consent=false">第 {{i+1}} 讲 · {{uncertain(i)}} 题</button></div>
+<div class="bar"><button v-for="(c,i) in draft.cards" v-show="priority(i)&&!checked.includes(i)" :key="c.unit.title" @click="chapter=i;consent=false">优先 · 第 {{i+1}} 讲 {{priority(i)}} 题</button></div>
 </article>
-<div :key="chapter" @input="uncheck();delete reports[chapter]" @change="uncheck();delete reports[chapter]">
+<div :key="chapter" @input="touched" @change="touched">
 <p>{{unit.source}}</p><blockquote>{{unit.quote}}</blockquote><details><summary>核对本节原文</summary><pre>{{unit.body}}</pre></details>
 <p v-for="f in draft.files.filter(f=>draft!.cards[chapter].slides.includes(f.sha)||draft!.cards[chapter].supplements?.[f.sha])" :key="f.sha">随本节开放 · {{f.name}}（{{f.count}} 页）</p>
 <label>常见误区<textarea v-model="unit.misconception" /></label>
@@ -194,12 +201,13 @@ function play(){
 </details>
 <label v-if="!portable">实验<select v-model="unit.lab"><option value="none">无</option><option v-for="key in draft.labs" :key="key">{{key}}</option></select></label>
 <div class="cards"><div v-for="stage in stages" :key="stage"><strong>{{labels[stage]}}</strong>
-<details v-if="report" class="audit" :class="{warn:!report.checks[stage].agree}" :open="!report.checks[stage].agree">
-<summary>{{report.checks[stage].agree?"盲解一致 · 查看依据":"请核对答案与条件"}}</summary>
+<details v-if="report" class="audit" :class="{warn:!report.checks[stage].agree}" :open="report.checks[stage].priority??!report.checks[stage].agree">
+<summary>{{report.checks[stage].agree?"盲解一致 · 查看依据":report.checks[stage].priority?"优先核查 · 两项检查均有疑点":"待核查 · 展开意见"}}</summary>
 <p>{{report.checks[stage].note}}</p><pre v-if="report.checks[stage].proof">{{report.checks[stage].proof?.kind}} · 第 {{report.checks[stage].proof?.page}} 页
 {{report.checks[stage].proof?.text}}</pre></details>
 <label v-for="(l,i) in ['题干','正确项','干扰项','解释']" :key="i">{{l}}<textarea v-model="unit[stage][i]" /></label></div></div>
 </div>
+<label v-if="unit.contrast"><input type="checkbox" v-model="experiments" :value="chapter" @change="checked=checked.filter(i=>i!==chapter)"> 已单独核对两个条件与预测，同意开放本节对照实验（默认不开放）</label>
 <div class="bar"><label><input type="checkbox" v-model="checked" :value="chapter"> 本节已核对</label>
 <button @click="chapter++;consent=false" :disabled="chapter+1>=draft.cards.length">下一节</button>
 <button class="action" :disabled="checked.length!==draft.cards.length" @click="approve">确认并向本课学生开放</button></div>
@@ -207,13 +215,13 @@ function play(){
 <template v-else>
 <div class="bar"><select v-if="courses.length" v-model="revision" aria-label="拓展课程" @change="study=undefined;go(0)"><option v-for="c in courses" :key="c.rev" :value="c.rev">{{c.name}}</option></select><button @click="refresh">重新加载</button></div>
 <template v-if="study && view">
-<select aria-label="学习章节" :value="chapter" @change="go(Number(($event.target as HTMLSelectElement).value))"><option v-for="(title,i) in view.lessons" :key="title" :value="i">{{title}}</option></select>
+<select aria-label="学习章节" :value="chapter" @change="go(Number(($event.target as HTMLSelectElement).value))"><option v-for="(title,i) in view.lessons" :key="title" :value="i">{{title.split(" / ").at(-1)}}</option></select>
 <div class="cards"><div>
 <h3>独立练习</h3>
 <p v-if="view.advice.reason">{{view.advice.reason}}</p>
 <button v-if="view.advice.target && view.advice.target!==view.current" @click="go(view.lessons.indexOf(view.advice.target))">{{view.advice.target}} →</button>
 <blockquote v-if="study.feedback">{{study.feedback.answer}} · {{study.feedback.why}}</blockquote>
-<article v-if="experiment" class="audit">
+<article v-if="experiment" class="audit" :key="view.current">
 <strong>换个条件试试 · {{experiment.concept}}</strong>
 <p>先预测结果，再揭晓。切换条件，观察结论什么时候改变。</p>
 <div class="bar"><button v-for="(pair,i) in experiment.cases" :key="i" :aria-pressed="scenario===i" :class="{action:scenario===i}" @click="scenario=i;revealed=false">{{pair[0]}}</button></div>

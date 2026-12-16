@@ -190,7 +190,11 @@ class Classroom:
         records = self.records(learner)
         now = int(time.time())
         lab = LABS.get(u.lab)
+        state = records.get(key, {})
+        history = state.get("outcomes", [])
+        practice = bool(history and history[-1] is not True and state.get("phase") == "transfer")
         return dict(
+            experiment=u.contrast.model_dump() if u.contrast and practice else None,
             lessons=list(self.units),
             current=key,
             body=u.body,

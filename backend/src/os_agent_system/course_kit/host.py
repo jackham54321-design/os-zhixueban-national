@@ -60,6 +60,7 @@ class Form(BaseModel):
     previous: str = Field(default="", max_length=64)
     units: list[Unit] = Field(default_factory=list, max_length=120)
     checked: list[int] = Field(default_factory=list, max_length=120)
+    experiments: list[int] = Field(default_factory=list, max_length=120)
 
 
 class Task(BaseModel):
@@ -73,6 +74,8 @@ class Task(BaseModel):
     ticket: str = Field(default="", max_length=64)
     choice: int | None = Field(default=None, ge=0, le=1)
     approved_material: bool = False
+    inspect: bool = False
+    preserve: bool = False
 
 
 def permitted(request: Request, sha: str) -> bool:
@@ -217,7 +220,7 @@ def verify_draft(scope: str, request: Request, owner: Owner, task: Task) -> dict
             permitted(request, f["sha"]) for f in data["files"]
         ):
             raise HTTPException(403)
-        return verified(data, task.index, model)
+        return verified(data, task.index, model, inspect=task.inspect, preserve=task.preserve)
     except (ValueError, RuntimeError, TimeoutError, IndexError, KeyError) as e:
         raise invalid() from e
 
@@ -228,7 +231,14 @@ def approve(scope: str, request: Request, owner: Owner, form: Form) -> dict[str,
     if not form.units or sorted(form.checked) != list(range(len(form.units))):
         raise invalid()
     try:
-        data = reviewed(lib.get(scope, form.revision, owner), form.units)
+        approved = set(form.experiments)
+        if any(i < 0 or i >= len(form.units) or not form.units[i].contrast for i in approved):
+            raise invalid()
+        units = [
+            u if i in approved else u.model_copy(update={"contrast": None})
+            for i, u in enumerate(form.units)
+        ]
+        data = reviewed(lib.get(scope, form.revision, owner), units)
         rev = lib.store(scope, owner, data)
         lib.release(scope, owner, rev, form.previous)
         return dict(revision=rev)
