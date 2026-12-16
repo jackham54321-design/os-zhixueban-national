@@ -797,6 +797,10 @@ def _create_app(
         application.include_router(pilot_router, prefix="/api/v1")
         application.include_router(qa_router, prefix="/api/v1")
         application.include_router(course_agent_router, prefix="/api/v1")
+        if (resolved_settings.course_library_dir is not None
+                and resolved_settings.environment in ("development", "test")):
+            from os_agent_system.course_kit.host import install
+            install(application, resolved_settings.course_library_dir)
     return application
 
 

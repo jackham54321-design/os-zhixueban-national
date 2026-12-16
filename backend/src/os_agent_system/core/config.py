@@ -118,6 +118,7 @@ class Settings(BaseSettings):
     )
 
     environment: str = "development"
+    course_library_dir: Path | None = None
     database_url: str = "postgresql+psycopg:///os_agent_dev"
     identity_database_url: str | None = None
     release_database_url: str | None = None
