@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>智学伴 · 我的课堂</title><link rel="stylesheet" href="/classroom.css"><script defer src="/classroom.js"></script></head>
+<body>
+<header><div class="brand"><b>CS</b> 智学伴</div><a href="#mentor">问教师 ↓</a><label><input id="cross" type="checkbox"> 跨课建议</label></header>
+<div id="status" role="status"></div>
+<main hidden>
+<aside><h2>课程目录</h2><nav id="menu"></nav><select aria-label="选择课程与小节" id="select"></select>
+<small>进度跟随本浏览器。开启跨课建议后，可参考其他课程的自测结果。</small></aside>
+<div id="center">
+<div class="intro"><small id="course"></small><h1 id="title"></h1><div id="terms"></div></div>
+<article id="advice"><strong>下一步</strong><p id="reason"></p><div id="path"></div><button id="target"></button></article>
+<article id="practice">
+<small id="phase"></small><div id="feedback" role="status"></div><h2 id="question"></h2><div id="choices"></div>
+<small>只记录判断结果和复习时间，不计成绩。</small></article>
+<article id="lab"><small>交互实验</small><h2 id="labname"></h2>
+<form id="experiment"><label id="hint" for="parameters"></label><div class="row"><input id="parameters" required maxlength="160"><button class="primary">推演</button></div></form>
+<div id="steps" hidden><div id="items"></div><p id="note"></p><small id="extra"></small>
+<div class="controls"><button id="prev">上一步</button><button id="play">播放</button><button id="next">下一步</button><span id="count"></span></div></div></article>
+<article><details id="reading"><summary>查阅本节原文</summary><p id="body"></p><small id="source"></small></details></article>
+</div>
+<section><article id="mentor">
+<div class="face"><b>✦</b><h2>问私人教师</h2></div>
+<p class="soft">可以问一个卡住的条件。想试自己的输入，把实验参数放在【】里。</p>
+<div id="chat" aria-live="polite"></div>
+<form id="ask"><textarea id="input" maxlength="550" rows="3" placeholder="我想弄明白…" required aria-label="向教师提问"></textarea>
+<div class="row"><button type="button" id="demo">演示本节</button><button class="primary" id="send">发送 ↑</button></div>
+<label id="online"><input type="checkbox" id="live"> 使用在线 AI</label><small id="policy"></small></form>
+</article><article id="prior"><small>本节先修</small><div id="prereqs"></div></article></section>
+</main></body></html>
