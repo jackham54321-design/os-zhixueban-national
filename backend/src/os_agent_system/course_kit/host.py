@@ -154,6 +154,8 @@ def draft(scope: str, request: Request, owner: Owner, form: Form) -> dict[str, A
         previous = next((s["rev"] for s in lib.list(scope) if s["name"] == form.name), "")
         return dict(
             **manifest(data),
+            verify=bool(form.portable and getattr(request.app.state, "library_author", None))
+            and all(permitted(request, f["sha"]) for f in data["files"]),
             revision=rev,
             previous=previous,
             labs=list(LABS),
@@ -193,6 +195,24 @@ def generate(scope: str, request: Request, owner: Owner, task: Task) -> Unit:
             }
         )
     except (IndexError, ValueError, RuntimeError, TimeoutError) as e:
+        raise invalid() from e
+
+
+@router.post("/verify")
+def verify_draft(scope: str, request: Request, owner: Owner, task: Task) -> dict[str, Any]:
+    from .verification import verified
+
+    model = getattr(request.app.state, "library_author", None)
+    if not model or task.action != "generate" or not task.approved_material:
+        raise HTTPException(403)
+    try:
+        data = library(request).get(scope, task.revision, owner)
+        if not data["cards"][task.index].get("portable") or not all(
+            permitted(request, f["sha"]) for f in data["files"]
+        ):
+            raise HTTPException(403)
+        return verified(data, task.index, model)
+    except (ValueError, RuntimeError, TimeoutError, IndexError, KeyError) as e:
         raise invalid() from e
 
 

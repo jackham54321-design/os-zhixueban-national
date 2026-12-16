@@ -105,6 +105,7 @@ class Classroom:
                 answer=card.answer,
                 why=card.reason,
                 contrast=[] if ok else [u.misconception, u.correction],
+                experiment=u.contrast.model_dump() if u.contrast and ok is not True else None,
             )
 
     def advise(self, key: str, records: dict[str, State], cross: bool, now: int) -> State:

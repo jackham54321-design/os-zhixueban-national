@@ -360,7 +360,7 @@ def reviewed(data: Data, updated: list[Unit]) -> Data:
     for card, unit in zip(data["cards"], updated, strict=True):
         if any(card["unit"][k] != getattr(unit, k) for k in ("source", "body", "course")):
             raise ValueError("来源发生变化")
-        card["unit"] = unit.model_dump()
+        card["unit"] = unit.model_dump(exclude_none=True)
     validate(updated)
     return data
 

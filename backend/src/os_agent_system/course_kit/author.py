@@ -22,6 +22,22 @@ Card = tuple[Text, Text, Text, Text]
 STAGES = ("diagnose", "foundation", "stretch", "recall")
 
 
+class Contrast(BaseModel):
+    """Two predictions for a single changed condition. Never executable model output."""
+
+    model_config = ConfigDict(extra="forbid")
+    concept: Text
+    rule: Text
+    cases: tuple[tuple[Text, Text], tuple[Text, Text]]
+
+    @model_validator(mode="after")
+    def distinct(self) -> Contrast:
+        a, b = self.cases
+        if a[0] == b[0] or a[1] == b[1]:
+            raise ValueError("对照需要两个不同的条件和结果")
+        return self
+
+
 class Unit(BaseModel):
     model_config = ConfigDict(extra="forbid")
     course: Text
@@ -38,6 +54,7 @@ class Unit(BaseModel):
     foundation: Card
     stretch: Card
     recall: Card
+    contrast: Contrast | None = None
 
     @property
     def key(self) -> str:
@@ -202,7 +219,7 @@ def extract(row: dict[str, str], titles: list[str], generate: Generate) -> Unit:
 
 def digest(units: list[Unit]) -> str:
     return hashlib.sha256(
-        json.dumps([u.model_dump() for u in units], sort_keys=True).encode()
+        json.dumps([u.model_dump(exclude_none=True) for u in units], sort_keys=True).encode()
     ).hexdigest()
 
 
