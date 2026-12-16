@@ -17,7 +17,8 @@ type Study=Omit<Card,"unit">&{files:Material[];ai:boolean;feedback?:{answer:stri
  lab?:{sample:string;title:string;hint:string};quiz:{question?:string;key?:string;choices?:string[];phase:string;due?:number};
  advice:{target?:string;reason?:string}}};
 const labels={diagnose:"诊断",foundation:"基础",stretch:"迁移",recall:"隔日复测"};
-const opened=ref(false),busy=ref(false),notice=ref(""),name=ref("数据结构");
+const opened=ref(false),busy=ref(false),notice=ref(""),name=ref("");
+const portable=ref(true),batchConsent=ref(false),failed=ref<number[]>([]);
 const kinds=[["book","教材"],["slides","课件"],["exercises","习题"]] as const;
 const inputs:Record<string,File[]>={book:[],slides:[],exercises:[]};
 const draft=ref<Draft>(),checked=ref<number[]>([]),chapter=ref(0),unit=computed(()=>draft.value?.cards[chapter.value]?.unit);
@@ -45,9 +46,31 @@ async function guard(fn:()=>Promise<void>){
  try{await fn()}catch{notice.value="操作未完成。请检查资料、审核内容和课程权限。若版本有变，请重新加载。"}
  finally{busy.value=false}
 }
-function choose(kind:string,e:Event){inputs[kind]=Array.from((e.target as HTMLInputElement).files??[])}
+function choose(kind:string,e:Event){
+ inputs[kind]=Array.from((e.target as HTMLInputElement).files??[]).sort((a,b)=>a.name.localeCompare(b.name,"zh",{numeric:true}));
+ batchConsent.value=false;
+}
+async function fillMissing(d:Draft){
+ if(!batchConsent.value||!d.generate)return;
+ failed.value=[];
+ for(const [i,c] of d.cards.entries()){
+  if(!alive)return;
+  if(c.unit.diagnose[0]||checked.value.includes(i))continue;
+  notice.value="正在生成第 "+(i+1)+" / "+d.cards.length+" 节，已完成的内容会保留。";
+  try{
+   const result=await api<Unit>("generate",{revision:d.revision,index:i,action:"generate",approved_material:true});
+   c.unit=result;
+  }catch(e){
+   failed.value.push(i+1);
+   if(!e||typeof e!=="object"||!("status" in e)||e.status!==422)break;
+  }
+ }
+ batchConsent.value=false;
+ notice.value=failed.value.length?"未完成的章节请检查后单独生成。":"草稿已生成，逐节核对后即可开放。";
+}
 function build(){return guard(async()=>{
  if(!inputs.book.length){notice.value="请先选择教材。";return}
+ if(!name.value){notice.value="请填写课程名。";return}
  const files=[];
  for(const [kind] of kinds)for(const f of inputs[kind]){
   if(!alive)return;
@@ -56,8 +79,12 @@ function build(){return guard(async()=>{
  }
  if(!alive)return;
  notice.value="正在整理章节、实验和习题…";
- draft.value=await api<Draft>("draft",{files,name:name.value});
+ draft.value=await api<Draft>("draft",{files,name:name.value,portable:portable.value});
  checked.value=[];chapter.value=0;notice.value="";
+ if(portable.value&&batchConsent.value){
+  if(!draft.value.generate)notice.value="当前服务未启用模型或材料未获准发送，未调用模型。";
+  else await fillMissing(draft.value);
+ }
 })}
 function uncheck(){checked.value=checked.value.filter(i=>i!==chapter.value)}
 function approve(){return guard(async()=>{
@@ -111,12 +138,18 @@ function play(){
 <template v-if="teacher">
 <template v-if="!draft">
 <label>课程名 <input v-model.trim="name" maxlength="60"></label>
+<label><input type="checkbox" v-model="portable"> 通用建课 · 每个教材文件作为一讲，按文件名顺序排列，不使用预制模板</label>
 <p>选择文字版 PDF、DOCX、PPTX、Markdown 或 TXT。额外习题按章分文件，例如 02-习题.pdf。默认本机解析，开放后本课学生可阅读所选资料。</p>
 <label v-for="[kind,text] in kinds" :key="kind">{{text}}<input :data-kind="kind" type="file" accept=".pdf,.md,.txt,.pptx,.docx" multiple @change="choose(kind,$event)"></label>
+<label v-if="portable"><input type="checkbox" v-model="batchConsent"> 我有权将各讲教材摘录及目录发送至百炼，自动生成全课草稿（每讲一次请求）</label>
 <button class="action" @click="build">生成课程草稿</button>
 </template>
 <template v-if="draft && unit">
 <h3>{{draft.name}} · 审核 {{checked.length}} / {{draft.cards.length}}</h3>
+<div v-if="draft.generate && portable && draft.cards.some(c=>!c.unit.diagnose[0])">
+<p v-if="failed.length">待处理章节 · {{failed.join("、")}}</p>
+<label><input type="checkbox" v-model="batchConsent"> 确认向百炼发送缺失章节的摘录与目录</label>
+<button :disabled="!batchConsent" @click="guard(()=>fillMissing(draft!))">仅生成缺失章节</button></div>
 <p>{{draft.files.length}} 份资料 · {{total}} 道已定位习题。请核对原文和题目后逐节确认。</p>
 <select v-model="chapter" aria-label="审核章节" @change="consent=false"><option v-for="(c,i) in draft.cards" :value="i" :key="i">{{checked.includes(i)?"✓ ":""}}{{c.unit.title}}</option></select>
 <template v-if="draft.generate"><label><input type="checkbox" v-model="consent"> 确认有权将本节原文和目录发送给百炼，生成后会替换本节草稿</label><button :disabled="!consent" @click="generate">AI 生成本节</button></template>
@@ -126,7 +159,7 @@ function play(){
 <label>常见误区<textarea v-model="unit.misconception" /></label>
 <label>讲解<textarea v-model="unit.correction" /></label>
 <label>先修关系（多选）<select multiple v-model="unit.requires"><option v-for="c in draft.cards" :key="c.unit.title" :disabled="c.unit.title===unit.title" :value="c.unit.course+' / '+c.unit.title">{{c.unit.title}}</option></select></label>
-<label>实验<select v-model="unit.lab"><option value="none">无</option><option v-for="key in draft.labs" :key="key">{{key}}</option></select></label>
+<label v-if="!portable">实验<select v-model="unit.lab"><option value="none">无</option><option v-for="key in draft.labs" :key="key">{{key}}</option></select></label>
 <div class="cards"><div v-for="stage in stages" :key="stage"><strong>{{labels[stage]}}</strong>
 <label v-for="(l,i) in ['题干','正确项','干扰项','解释']" :key="i">{{l}}<textarea v-model="unit[stage][i]" /></label></div></div>
 </div>

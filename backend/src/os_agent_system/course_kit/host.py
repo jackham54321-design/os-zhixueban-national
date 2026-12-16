@@ -53,7 +53,8 @@ class Ref(BaseModel):
 class Form(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(default="", max_length=60)
-    files: list[Ref] = Field(default_factory=list, max_length=32)
+    files: list[Ref] = Field(default_factory=list, max_length=120)
+    portable: bool = False
     revision: str = Field(default="", max_length=64)
     previous: str = Field(default="", max_length=64)
     units: list[Unit] = Field(default_factory=list, max_length=120)
@@ -146,7 +147,9 @@ def draft(scope: str, request: Request, owner: Owner, form: Form) -> dict[str, A
     if len({f.sha for f in form.files}) != len(form.files):
         raise invalid()
     try:
-        data = lib.draft(scope, owner, form.name, [r.model_dump() for r in form.files])
+        data = lib.draft(
+            scope, owner, form.name, [r.model_dump() for r in form.files], form.portable
+        )
         rev = lib.store(scope, owner, data)
         previous = next((s["rev"] for s in lib.list(scope) if s["name"] == form.name), "")
         return dict(
@@ -170,6 +173,10 @@ def generate(scope: str, request: Request, owner: Owner, task: Task) -> Unit:
         items = library(request).get(scope, task.revision, owner)["cards"]
         if not all(permitted(request, c["book"]) for c in items):
             raise HTTPException(403)
+        if items[task.index].get("portable"):
+            from .portable import compose
+
+            return compose(items, task.index, model)
         u = items[task.index]["unit"]
         titles = [f"课程 / {c['unit']['title']}" for c in items]
         row = extract(
