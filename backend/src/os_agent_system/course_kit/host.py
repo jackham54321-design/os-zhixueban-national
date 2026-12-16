@@ -76,6 +76,7 @@ class Task(BaseModel):
     approved_material: bool = False
     inspect: bool = False
     preserve: bool = False
+    planned: bool = False
 
 
 def permitted(request: Request, sha: str) -> bool:
@@ -220,6 +221,10 @@ def verify_draft(scope: str, request: Request, owner: Owner, task: Task) -> dict
             permitted(request, f["sha"]) for f in data["files"]
         ):
             raise HTTPException(403)
+        if task.planned:
+            from .blueprint import planned
+
+            return planned(data, task.index, model)
         return verified(data, task.index, model, inspect=task.inspect, preserve=task.preserve)
     except (ValueError, RuntimeError, TimeoutError, IndexError, KeyError) as e:
         raise invalid() from e
