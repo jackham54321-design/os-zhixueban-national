@@ -1,11 +1,27 @@
 <script setup lang="ts">
-import {computed,onBeforeUnmount,ref} from "vue";
+import {computed,nextTick,onBeforeUnmount,ref} from "vue";
 import type {AgentPage} from "../courseAgentContext";
 import {checkWorksheet,type Worksheet,type WorkReport} from "../courseAgentApi";
 import {studyToolNames} from "../studyTools";
 import StudyToolTrace from "./StudyToolTrace.vue";
+import WorkReplay from "./WorkReplay.vue";
+import WorkTransfer from "./WorkTransfer.vue";
+import {followUp,skillFor} from "../workLesson";
 
-const props=defineProps<{token:string;page:AgentPage;sheet:Worksheet;preview?:string}>();
+const props=defineProps<{token:string;page:AgentPage;sheet:Worksheet;preview?:string;owner:string;manual?:boolean;canAsk?:boolean}>();
+const emit=defineEmits<{ask:[text:string]}>();
+const independent=ref(false),root=ref<HTMLElement>();
+async function move(transfer:boolean){
+  independent.value=transfer;
+  await nextTick();
+  root.value?.focus({preventScroll:true});
+  root.value?.scrollIntoView({block:"start"});
+}
+async function revise(){
+  reset();
+  await nextTick();
+  root.value?.querySelector<HTMLTextAreaElement>("textarea[data-work]")?.focus();
+}
 const fields=ref({...props.sheet.fields});
 const names={
   paging:[["address","逻辑地址（字节）"],["size","页大小"],["unit","页大小单位（B 或 KB）"],["table","页号:页框号（分号分行）"],["work","我的步骤 · 页号 偏移 页框号 物理地址"]],
@@ -48,15 +64,19 @@ async function verify(){
     report.value=await checkWorksheet(props.token,props.page,{kind:props.sheet.kind,fields:fields.value},signal.signal);
   }catch{
     error.value="还不能核对。请检查数字、单位和各行列数，确认当前不在测评中。";
-  }finally{working.value=false;requestAnimationFrame(()=>panel.value?.scrollIntoView({block:"nearest"}))}
+  }finally{working.value=false;requestAnimationFrame(()=>panel.value?.scrollIntoView({block:"start"}))}
 }
 </script>
 <template>
-  <section class="work-review" aria-label="手写步骤核对">
-    <span>手写作业 · {{studyToolNames[sheet.kind]}}</span>
-    <h3>先核对我读到的内容</h3>
+  <section ref="root" tabindex="-1" class="work-review" aria-label="手写步骤核对">
+    <WorkTransfer v-if="independent&&report" :token="token" :page="page" :owner="owner" :skill="skillFor(report.trace.input)" @back="move(false)"/>
+    <template v-else>
+    <span>{{manual?'逐步核对':'手写作业'}} · {{studyToolNames[sheet.kind]}}</span>
+    <template v-if="!report">
+    <h3>{{manual?'改成你的数据，或试试这份错解':'先核对我读到的内容'}}</h3>
     <img v-if="preview" :src="preview" alt="刚才发送的题图">
-    <p>请对照原图改正识别偏差，保留你原来写的步骤。离开对话后不保留这张表。</p>
+    <p v-if="!manual">请对照原图改正识别偏差，保留你原来写的步骤。离开对话后不保留这张表。</p>
+    <p>{{sheet.kind==='replacement'?'页框初始为空，装入空框也算缺页。':sheet.kind==='banker'?'只核对安全序列，不含额外资源申请。':'按字节编址，1 KB = 1024 B。'}}</p>
     <form @submit.prevent="verify">
       <template v-for="[key,label] in titles" :key="key">
         <table v-if="key===matrixKey && editable" class="read-table">
@@ -70,7 +90,7 @@ async function verify(){
         </table>
         <label v-else>
           {{label}}
-          <textarea v-model="fields[key]" :aria-label="label" :disabled="working" maxlength="768"
+          <textarea v-model="fields[key]" :data-work="key==='work'?'':undefined" :aria-label="label" :disabled="working" maxlength="768"
             :rows="key==='matrix'?3:['table','refs','work'].includes(key)?2:1" @input="reset"/>
         </label>
         <button v-if="key===matrixKey && (editable || parseGrid().length)" type="button"
@@ -80,18 +100,23 @@ async function verify(){
       <button type="submit" :disabled="working||incomplete">{{working?'正在按规则核对…':'确认数据，逐步核对'}}</button>
       <small>由程序核算，不发给大模型，不计成绩</small>
     </form>
+    </template>
     <div ref="panel" aria-live="polite">
       <p v-if="error">{{error}}</p>
       <template v-if="report">
         <div v-if="report.mismatch" class="hint">
-          <strong>从第 {{report.mismatch.step}} 步再看一次</strong>
-          <p>{{report.mismatch.label}} · 你写的是 {{report.mismatch.seen}}</p>
-          {{report.mismatch.hint}}
+          <strong>第 {{report.mismatch.step}} 步 · {{report.mismatch.label}}</strong>
+          <p>你写的是 {{report.mismatch.seen}}。{{report.comparison||report.blocked?'':report.mismatch.hint}}</p>
         </div>
         <div v-else class="hint good"><strong>填入的步骤都通过了</strong><p>{{report.transfer}}</p></div>
-        <details><summary>展开程序推演</summary><StudyToolTrace :result="report.trace"/></details>
+        <WorkReplay v-if="report.mismatch" :report="report"/>
+        <button type="button" class="continue" @click="move(true)">合上提示，换一道题自己算 →</button>
+        <button type="button" class="revise" @click="revise">回到原表，自己改一次</button>
+        <button v-if="canAsk" type="button" class="revise" @click="emit('ask',followUp(report))">请助教换个例子 · 先看提问草稿</button>
+        <details data-ui-transient><summary>展开程序推演</summary><StudyToolTrace :result="report.trace"/></details>
       </template>
     </div>
+    </template>
   </section>
 </template>
 <style scoped>
@@ -104,6 +129,9 @@ async function verify(){
 .work-review textarea{font:16px/1.45 var(--ui-font);color:#1c2342;display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:9px 11px;border-radius:9px;border:1px solid #bac6e2;resize:vertical;background:white}
 .work-review button{width:100%;border:0;border-radius:12px;padding:12px 8px;background:#344bcd;color:white;font:650 15px/1.5 var(--ui-font)}
 .work-review button:disabled{opacity:.55}
+.work-review button.revise{background:white;color:#3549bc;border:1px solid #d8def1}
+.work-review button.continue,.work-review button.revise{margin-top:8px;cursor:pointer}
+.work-review:focus{outline:none}
 .read-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px}
 .read-table caption{text-align:left;color:#38425e;padding:6px 0}
 .read-table th{color:#263668;text-align:center;padding:6px 2px}

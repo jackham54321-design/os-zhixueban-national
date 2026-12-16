@@ -13,6 +13,7 @@ import {
   agentCourses, agentEditMemory, agentForgetConversation, agentForgetMemory, agentMemories, agentPolicy, agentRequestStatus,
   type AgentAskPayload, type AgentConversation, type AgentMemory, type AgentPolicy, type AgentReply, type AgentTurn
 } from "../courseAgentApi";
+import {reviews,scopeFor,saveReview} from "../workLesson";
 import {isProblem, type Problem} from "../coach";
 import type { AgentPage, AgentPageContribution } from "../courseAgentContext";
 import { readAgentDraft, writeAgentDraft, type AgentDraft } from "../courseAgentDraft";
@@ -40,11 +41,12 @@ const nextConversations = ref<number | null>(null), nextMemories = ref<number | 
 const CoachLab = defineAsyncComponent(()=>import("./CoachLab.vue"));
 const TutorPractice=defineAsyncComponent(()=>import("./TutorPractice.vue"));
 const LessonCheck=defineAsyncComponent(()=>import("./LessonCheck.vue"));
+const WorkDesk=defineAsyncComponent(()=>import("./WorkDesk.vue"));
 const WorkReview=defineAsyncComponent(()=>import("./WorkReview.vue"));
 const photo=ref<{id:string;preview:string}>();
 const scanOnEntry=ref(false);
 const PictureQuestion=defineAsyncComponent(()=>import("./PictureQuestion.vue"));
-const view = ref<"chat" | "picture" | "coach" | "tools" | "history" | "memory" | "readback">("chat"), memoryEditId = ref<string | null>(null), memoryEditText = ref("");
+const view = ref<"chat" | "work" | "picture" | "coach" | "tools" | "history" | "memory" | "readback">("chat"), memoryEditId = ref<string | null>(null), memoryEditText = ref("");
 const motionMode = useMotionMode();
 const sendingId = ref("");
 const answering = computed(() => busy.value && !!sendingId.value && pending.value?.id===sendingId.value
@@ -260,7 +262,7 @@ function clearVisibleHistory(): void {
 async function recheckVisibleState(): Promise<void> {
   if (visibilityController || !open.value || document.visibilityState === "hidden" || props.suspended
       || !page.value || !policy.value || assessmentRequestPending.value
-      || !(policy.value.daily_plan || policy.value.practice || policy.value.revisit || policy.value.tutoring || waitingForReceipt.value || turns.value.length || conversationList.value.length || memories.value.length || answerHistory.value.length || busy.value || view.value === 'picture' || view.value === 'tools' || view.value === 'coach')) return;
+      || !(policy.value.daily_plan || policy.value.practice || policy.value.revisit || policy.value.tutoring || waitingForReceipt.value || turns.value.length || conversationList.value.length || memories.value.length || answerHistory.value.length || busy.value || view.value === 'picture' || view.value === 'tools' || view.value === 'work' || view.value === 'coach')) return;
   const current = generation, currentSignature = signature.value, currentUser = props.userId, currentToken = props.accessToken;
   const previous = policy.value.visibility_revision;
   const previousPractice = policy.value.practice;
@@ -284,6 +286,7 @@ async function recheckVisibleState(): Promise<void> {
     }
     if (latest.visibility_revision !== previous || !latest.enabled || latest.consented !== policy.value?.consented
       || (view.value === "picture" && (!latest.vision_available || !latest.tools_available))
+      || (view.value === "work" && !latest.tools_available)
       || (view.value === "coach" && !latest.coach_available)
       || latest.binding_id !== policy.value?.binding_id || latest.content_version_id !== policy.value?.content_version_id) {
       clearVisibleHistory(); view.value = "chat";
@@ -383,7 +386,7 @@ function onVisibilityChange(): void {
     if(policy.value){policy.value.revisit=null;policy.value.practice=null;policy.value.daily_plan=null;}
   } else if (refreshStoredAssessments(true)) {
     return;
-  } else if (open.value && (view.value==="coach" || view.value==="picture") && policy.value) {
+  } else if (open.value && (view.value==="work" || view.value==="coach" || view.value==="picture") && policy.value) {
     void recheckVisibleState();
   } else if (!assessmentRequestPending.value && open.value) {
     void initialize();
@@ -391,7 +394,7 @@ function onVisibilityChange(): void {
 }
 function onWindowFocus(): void {
   if (refreshStoredAssessments(true)) return;
-  if (open.value && (view.value==="coach" || view.value==="picture")) { void recheckVisibleState(); return; }
+  if (open.value && (view.value==="work" || view.value==="coach" || view.value==="picture")) { void recheckVisibleState(); return; }
   if (!assessmentRequestPending.value && open.value) invalidateVisibleHistory();
 }
 function onAssessmentIntentChange(): void {
@@ -532,6 +535,10 @@ async function consent(granted: boolean): Promise<void> {
   try {
     await agentConsent(props.accessToken, page.value, policy.value.notice_sha256, granted);
     if (current !== generation) return;
+    if(!granted&&page.value){
+      const scope=scopeFor(props.userId,effectivePage());
+      for(const item of reviews(scope,Date.now()))saveReview(scope,item.skill,0);
+    }
     // Consent changes the server's visibility revision. Rebind before accepting a new send.
     clearVisibleHistory();
     view.value="chat";
@@ -546,11 +553,26 @@ watch([open,view,signature,()=>props.accessToken,conversationId],()=>{
   if(!open.value || view.value!=="chat" || !turns.value.some(t=>t.id===photo.value?.id))photo.value=undefined;
 });
 watch(pictureReady, ready=>{if(!ready && view.value==="picture")view.value="chat"});
+const workReady=computed(()=>!!(policy.value?.enabled&&policy.value.consented&&policy.value.tools_available&&
+  page.value&&!page.value.formal_assessment&&
+  !props.suspended&&!assessmentRequestPending.value&&!loading.value));
+const reviewTime=ref(Date.now());
+const askFromWork=computed(()=>workReady.value&&!busy.value&&!draft.value&&!pending.value&&!receipt.value&&!toolProblem.value&&!useMyAnswer.value);
+function prepareLesson(text:string){
+  if(!askFromWork.value)return;
+  photo.value=undefined;
+  view.value="chat";
+  suggest(text);
+  void nextTick(()=>input.value?.focus());
+}
+const workItems=computed(()=>workReady.value?reviews(scopeFor(props.userId,effectivePage()),reviewTime.value):[]);
+const dueWork=computed(()=>!paused.value&&workItems.value.some(item=>item.due<=reviewTime.value));
+watch(workReady,ready=>{if(!ready&&view.value==="work")view.value="chat"});
 // Deep links only open a surface. They never supply an image, issue consent, or send a question.
 let entryHandled=false;
 watch(()=>route.fullPath,()=>{entryHandled=false});
 watch([()=>route.query.tutor,()=>props.context?.page.course_id,loading,available,()=>policy.value?.consented],async([entry,course])=>{
-  if(entryHandled || (entry!=="scan" && entry!=="ask") || !course || course!==courseId.value ||
+  if(entryHandled || (entry!=="scan" && entry!=="ask" && entry!=="work") || !course || course!==courseId.value ||
      loading.value || !available.value || !policy.value?.enabled || props.suspended || busy.value ||
      page.value?.formal_assessment || assessmentRequestPending.value)return;
   if(!open.value){
@@ -559,6 +581,7 @@ watch([()=>route.query.tutor,()=>props.context?.page.course_id,loading,available
     view.value="chat";
     if(entry==="ask" && policy.value.consented && conversationId.value)await restoreConversation(conversationId.value);
   }
+  if(entry==="work"&&workReady.value){entryHandled=true;view.value="work"}
   if(entry==="scan" && pictureReady.value){
     entryHandled=true;
     scanOnEntry.value=true;
@@ -702,6 +725,7 @@ const moveLabel={
 const paused=ref(false);
 const pauseKey=()=>"tutor-pause:"+courseId.value;
 function syncPause(){
+  reviewTime.value=Date.now();
   paused.value=[pauseKey(),"coach-dismiss:"+courseId.value].some(k=>{
     const until=readUiPreference(props.userId,k);return typeof until==="number"&&until>Date.now();
   });
@@ -855,9 +879,9 @@ onBeforeUnmount(() => {
           <AssistantChip v-if="studioEnabled" small :working="answering" />
           <svg v-else viewBox="0 0 20 20" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65">
             <path d="M17.5 9.4a7.4 7.4 0 0 1-9.8 7L2 18l1.3-5a7.5 7.5 0 1 1 14.2-3.6Z" stroke-linejoin="round" />
-          </svg>{{ open ? "收起助教" : revisit || today?.tasks.some(t=>t.due) ? "有复习" : "问助教" }}
+          </svg>{{ open ? "收起助教" : revisit || dueWork || today?.tasks.some(t=>t.due) ? "有复习" : "问助教" }}
         </template>
-        <template v-else><CourseCharacter mini />{{revisit?"有复习":"课程助教"}} <span aria-hidden="true">↗</span></template>
+        <template v-else><CourseCharacter mini />{{revisit||dueWork?"有复习":"课程助教"}} <span aria-hidden="true">↗</span></template>
       </button>
     </Teleport>
     <dialog v-if="open" ref="panel" class="agent-panel" :class="{ 'agent-expanded': modal, 'cpu-agent':cpuLesson || freshLayout, 'short-panel':shortPanel }" :style="panelStyle" aria-labelledby="agent-title" @cancel="cancelPanel" @keydown.esc="!modal && closePanel()">
@@ -865,17 +889,20 @@ onBeforeUnmount(() => {
         <AssistantChip v-if="studioEnabled" :working="answering" />
         <CourseCharacter v-else mini />
         <h2 id="agent-title">课程助教</h2></div><div><button v-if="!compact" type="button" @click="expanded = !expanded">{{ expanded ? '收起' : '展开' }}</button><button type="button" aria-label="关闭课程助教" @click="closePanel">关闭</button></div></header>
-      <div class="agent-context"><strong>{{ pageLabel }}</strong><span v-if="view==='picture'">单次读图 · 不带入历史对话和个人记忆</span><template v-else><span>当前课程资料{{ policy?.consented ? ' · 默认结合相关学习摘要' : '' }}</span><span>{{ useMyAnswer ? '本次已启用作答参考' : '作答正文未共享' }}</span></template></div>
+      <div class="agent-context"><strong>{{ pageLabel }}</strong><span v-if="view==='picture'">单次读图 · 不带入历史对话和个人记忆</span><span v-else-if="view==='work'||(view==='chat'&&photo)">逐步核算 · 表格不进入个人记忆，不计成绩</span><template v-else><span>当前课程资料{{ policy?.consented ? ' · 默认结合相关学习摘要' : '' }}</span><span>{{ useMyAnswer ? '本次已启用作答参考' : '作答正文未共享' }}</span></template></div>
       <div v-if="courses.length > 1 && !context && !route.query.courseId" class="agent-course"><label>课程 <select v-model="chosenCourse"><option value="" disabled>请选择当前课程</option><option v-for="course in courses" :key="course.id" :value="course.id">{{ course.title }}</option></select></label></div>
       <p v-if="suspended" class="agent-notice" role="status">请先恢复登录状态，提问草稿仍保留。</p>
       <div v-if="error && (view !== 'tools' || !policy?.consented || assessmentRequestPending || suspended)" class="agent-notice" role="alert"><p>{{ error }}</p><button v-if="storedAssessments.length && !busy" type="button" :disabled="suspended" @click="resumeAssessment">{{ recoveryCopy.resume_label }}</button><button v-else-if="pending && !busy && policy?.consented && !assessmentRequestPending" type="button" :disabled="suspended" @click="send(true)">重试刚才的问题</button><button v-else-if="!busy" type="button" :disabled="suspended" @click="confirmStatus">重新确认状态</button></div>
       <p v-if="waitingForReceipt && view==='chat'" class="agent-status" role="status">回答仍在生成，完成后会自动显示。</p>
       <button v-else-if="receipt && !busy && policy?.consented && view === 'chat'" type="button" :disabled="suspended" @click="recoverRequest()">读取上次提问进度</button>
       <p v-if="loading" class="agent-status" role="status">正在确认课程与助教状态…</p>
-      <nav v-if="policy && !loading" class="agent-tabs" aria-label="助教功能"><button type="button" :aria-current="view === 'chat' ? 'page' : undefined" @click="view = 'chat'">对话</button><button v-if="coachReady" :aria-current="view==='coach'?'page':undefined" :disabled="busy" type="button" @click="startCoaching()">陪练</button><button v-if="!page?.formal_assessment && policy.tools_available !== false" type="button" :disabled="busy || assessmentRequestPending || suspended" :aria-current="view === 'tools' ? 'page' : undefined" @click="openTools">一起推演</button><button type="button" :disabled="busy" :aria-current="view === 'history' ? 'page' : undefined" @click="showView('history')">历史对话</button><button type="button" :disabled="busy" :aria-current="view === 'memory' ? 'page' : undefined" @click="showView('memory')">我的记忆</button><button v-if="policy.consented" type="button" :disabled="busy || assessmentRequestPending" @click="newConversation">新对话</button></nav>
+      <nav v-if="policy && !loading" class="agent-tabs" aria-label="助教功能"><button type="button" :aria-current="view === 'chat' ? 'page' : undefined" @click="view = 'chat'">对话</button><button v-if="workReady" :aria-current="view==='work'?'page':undefined" :disabled="busy" @click="view='work'">{{dueWork?'作业复练':'核对作业'}}</button><button v-if="coachReady" :aria-current="view==='coach'?'page':undefined" :disabled="busy" type="button" @click="startCoaching()">陪练</button><button v-if="!page?.formal_assessment && policy.tools_available !== false" type="button" :disabled="busy || assessmentRequestPending || suspended" :aria-current="view === 'tools' ? 'page' : undefined" @click="openTools">一起推演</button><button type="button" :disabled="busy" :aria-current="view === 'history' ? 'page' : undefined" @click="showView('history')">历史对话</button><button type="button" :disabled="busy" :aria-current="view === 'memory' ? 'page' : undefined" @click="showView('memory')">我的记忆</button><button v-if="policy.consented" type="button" :disabled="busy || assessmentRequestPending" @click="newConversation">新对话</button></nav>
       <section v-if="!loading && policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><p>{{ policy.recipient_summary || (policy.tools_available === false ? studentCopy.chat_intro : studentCopy.assistant_intro) }}</p><details class="agent-full-notice"><summary>{{ studentCopy.full_notice_label }}</summary><QaAnswerText :text="policy.notice"/></details><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">{{ studentCopy.enable_label }}</button><button type="button" @click="closePanel">暂不开启</button><div v-if="toolProblem && draft"><strong>你的问题</strong><p>{{ draft }}</p></div></section>
       <template v-else-if="!loading && policy && (policy.consented || view !== 'chat')">
         <PictureQuestion v-if="view==='picture' && pictureReady" :initial-text="draft" :initial-scan="scanOnEntry" :busy="busy" @cancel="view='chat'" @send="sendPicture" />
+        <WorkDesk v-else-if="view==='work' && workReady" :key="signature+policy.visibility_revision" :token="accessToken"
+          :owner="userId" :page="effectivePage()" :items="workItems" :now="reviewTime" :scan="!!pictureReady" :can-ask="askFromWork" @ask="prepareLesson"
+          @photo="scanOnEntry=true;view='picture'"/>
         <CoachLab v-else-if="view==='coach' && coachReady && page" :key="signature+policy.visibility_revision"
           :token="accessToken" :page="effectivePage()" :owner="userId" :seed="coachSeed"
           :ask-enabled="!!policy.consented && policy.tools_available===true && !busy && !draft && !pending && !receipt && !toolProblem"
@@ -883,6 +910,7 @@ onBeforeUnmount(() => {
         <section v-else-if="view === 'history'" class="agent-history"><p v-if="!conversationList.length">还没有保存的对话。</p><article v-for="item in conversationList" :key="item.id"><button type="button" :disabled="busy || suspended" @click="restoreConversation(item.id)">{{ item.title }}</button><button type="button" class="agent-subtle" :disabled="busy || suspended" @click="forgetConversation(item)">删除</button></article></section>
         <section v-else-if="view === 'memory'" class="agent-memory"><p>记忆帮助衔接疑问和调整讲法，不代表正式掌握度。</p><p v-if="!memories.length">目前没有可用记忆。助教会从你明确表达的偏好、目标和疑问中逐步整理。</p><article v-for="item in memories" :key="item.id"><span class="agent-tag">{{ memoryLabels[item.kind] ?? '讨论记录' }}{{ item.due ? ' · '+new Date(item.due*1000).toLocaleDateString('zh-CN')+' 复习' : item.manual ? ' · 你已纠正' : '' }}</span><template v-if="memoryEditId === item.id"><label :for="`memory-${item.id}`">修改记忆</label><textarea :id="`memory-${item.id}`" v-model="memoryEditText" maxlength="240"/><button type="button" :disabled="busy || suspended || !memoryEditText.trim()" @click="changeMemory(item)">保存修改</button><button type="button" @click="memoryEditId = null">取消</button></template><template v-else><p>{{ item.text }}</p><button v-if="!item.due && item.kind!=='tutor_practice'" type="button" :disabled="busy || suspended" @click="memoryEditId = item.id; memoryEditText = item.text">纠正</button><button type="button" :disabled="busy || suspended" @click="changeMemory(item, true)">{{item.due?"取消提醒并遗忘":"遗忘"}}</button></template></article><details><summary>关闭助教</summary><p>停止使用个人答疑上下文。对话与记忆可单独删除，课程作答保持原样。</p><button type="button" :disabled="busy || suspended" @click="consent(false)">关闭课程助教</button></details></section>
         <section v-else-if="view !== 'tools'" ref="threadBody" class="agent-thread" aria-label="答疑对话" aria-live="polite">
+          <button v-if="dueWork && view==='chat' && !busy && !draft && !receipt && !pending" type="button" class="agent-primary" @click="view='work'">已到时间的作业复练 · 换题再试 →</button>
           <aside v-if="today && view==='chat' && !revisit && !turns.length && !draft && !busy && !receipt && !pending && !toolProblem && !useMyAnswer" class="today" aria-label="今日安排">
             <header><strong>今天这样学</strong><span>已练 {{today.completed}} 项</span></header>
             <p v-if="!today.tasks.length">今天先到这里。{{today.next_due?"下次回想时间到了，我会在这里提醒你。":""}}</p>
@@ -947,8 +975,9 @@ onBeforeUnmount(() => {
                 <button type="button" :disabled="!!draft || !!pending || !!receipt || busy || !!toolProblem"
                   @click="suggest(turn.response.contrast.test+' 我的判断是')">{{turn.response.contrast.test}} →</button>
               </details>
-              <WorkReview v-if="turn.response.worksheet && policy.vision_available && view==='chat' && page && !page.formal_assessment && !suspended && !assessmentRequestPending && turn.response.binding_id===policy.binding_id && turn.response.content_version_id===policy.content_version_id"
-                :token="accessToken" :page="effectivePage()" :sheet="turn.response.worksheet" :preview="photo?.id===turn.id ? photo.preview : undefined" />
+              <WorkReview :owner="userId" v-if="workReady && turn.response.worksheet && policy.vision_available && view==='chat' && page && !page.formal_assessment && !suspended && !assessmentRequestPending && turn.response.binding_id===policy.binding_id && turn.response.content_version_id===policy.content_version_id"
+                :token="accessToken" :page="effectivePage()" :sheet="turn.response.worksheet" :preview="photo?.id===turn.id ? photo.preview : undefined"
+                :can-ask="askFromWork" @ask="prepareLesson" />
               <section v-if="turn.response.problem_suggestion" class="agent-prepared-problem"><h4>{{ studyToolNames[turn.response.problem_suggestion.kind] }} · {{ studyCopy.prepared_title }}</h4><p>{{ studyCopy.prepared_help }}</p><button data-action="check-study-problem" type="button" :disabled="busy || suspended || assessmentRequestPending || policy.tools_available === false" @click="checkSuggestedProblem(turn.response!.problem_suggestion!)">{{ studyCopy.prepared_title }} →</button>
                 <button v-if="coachReady && turn.response.problem_suggestion.kind==='replacement'" type="button"
                   :disabled="busy" @click="startCoaching(turn.response.problem_suggestion)">带着这道题先预测 →</button>
@@ -1153,6 +1182,7 @@ onBeforeUnmount(() => {
 @media (max-width: 440px) {
   .cpu-agent .agent-context { padding: 6px 12px; line-height: 1.55; }
   .cpu-agent .agent-tabs { padding: 4px 6px; gap: 0; justify-content: space-between; }
+  @media(max-width:370px){.cpu-agent .agent-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}}
   .cpu-agent .agent-tabs button { padding: 5px 4px; font-size: 12px; }
   .cpu-agent .agent-thread { padding: 12px; }
   .cpu-agent .agent-composer { padding: 8px 12px max(6px,env(safe-area-inset-bottom)); }

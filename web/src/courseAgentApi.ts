@@ -40,6 +40,8 @@ export interface Worksheet {
   fields:Record<string,string>;
 }
 export interface WorkReport {
+  comparison?: {algorithm:"FIFO"|"LRU";start:number;rows:import("./coach").Row[];prefix_only:boolean};
+  blocked?: {available:number[];need:number[];prefix:string[];eligible:string[]};
   mismatch:{step:number;label:string;seen:string;hint:string}|null;
   trace:StudyToolResult;
   transfer:string;
