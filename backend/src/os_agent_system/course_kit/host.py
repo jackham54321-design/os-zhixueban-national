@@ -6,6 +6,7 @@ import secrets
 import subprocess
 import time
 from pathlib import Path
+from threading import Lock
 from typing import Annotated, Any, Literal
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
@@ -42,6 +43,8 @@ def install(app: FastAPI, folder: Path) -> None:
         raise RuntimeError("Requires local classroom environment")
     app.state.course_library = Library(folder)
     app.state.library_salt = secrets.token_hex(32)
+    app.state.review_queue = {}
+    app.state.review_lock = Lock()
     app.include_router(router, prefix="/api/v1")
 
 
@@ -77,6 +80,7 @@ class Task(BaseModel):
     inspect: bool = False
     preserve: bool = False
     planned: bool = False
+    cross_check: bool = False
 
 
 def permitted(request: Request, sha: str) -> bool:
@@ -164,6 +168,7 @@ def draft(scope: str, request: Request, owner: Owner, form: Form) -> dict[str, A
         previous = next((s["rev"] for s in lib.list(scope) if s["name"] == form.name), "")
         return dict(
             **manifest(data),
+            guarded=bool(getattr(request.app.state, "library_critic", None)),
             verify=bool(form.portable and getattr(request.app.state, "library_author", None))
             and all(permitted(request, f["sha"]) for f in data["files"]),
             revision=rev,
@@ -206,6 +211,63 @@ def generate(scope: str, request: Request, owner: Owner, task: Task) -> Unit:
         )
     except (IndexError, ValueError, RuntimeError, TimeoutError) as e:
         raise invalid() from e
+
+
+@router.post("/standard-draft")
+def standard_draft(scope: str, request: Request, owner: Owner, task: Task) -> dict[str, Any]:
+    """Return the baseline before the optional, slower check. Do not accept user text for egress."""
+    from .portable import compose
+
+    model = getattr(request.app.state, "library_author", None)
+    if not model or not task.approved_material or task.action != "generate":
+        raise HTTPException(403)
+    try:
+        data = library(request).get(scope, task.revision, owner)
+        if not data["cards"][task.index].get("portable") or not all(
+            permitted(request, f["sha"]) for f in data["files"]
+        ):
+            raise HTTPException(403)
+        unit = compose(data["cards"], task.index, model)
+        ticket = secrets.token_hex(24)
+        state = request.app.state
+        with state.review_lock:
+            pending = state.review_queue
+            now = time.monotonic()
+            while pending and (len(pending) >= 128 or next(iter(pending.values()))[0] <= now):
+                pending.pop(next(iter(pending)))
+            pending[(scope, owner, task.revision, task.index, ticket, task.cross_check)] = (
+                now + 600,
+                unit,
+            )
+        return dict(unit=unit, ticket=ticket)
+    except (ValueError, RuntimeError, TimeoutError, OSError, IndexError, KeyError, TypeError) as e:
+        raise invalid() from e
+
+
+@router.post("/check-standard")
+def check_standard(scope: str, request: Request, owner: Owner, task: Task) -> dict[str, Any]:
+    from .guarded import enhance
+
+    state = request.app.state
+    model = getattr(state, "library_author", None)
+    critic = getattr(state, "library_critic", None)
+    if not model or not critic or not task.approved_material or task.action != "generate":
+        raise HTTPException(403)
+    with state.review_lock:
+        value = state.review_queue.pop(
+            (scope, owner, task.revision, task.index, task.ticket, task.cross_check), None
+        )
+    if not value or value[0] <= time.monotonic():
+        raise HTTPException(409)
+    data = library(request).get(scope, task.revision, owner)
+    if not all(permitted(request, f["sha"]) for f in data["files"]):
+        raise HTTPException(403)
+    report = enhance(data, task.index, value[1], critic, model)
+    if task.cross_check:
+        from .screening import cross_check
+
+        return cross_check(report, model)
+    return report
 
 
 @router.post("/verify")
