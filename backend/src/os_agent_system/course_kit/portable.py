@@ -41,7 +41,7 @@ def excerpts(pages: list[str]) -> list[str]:
 
 
 def skeleton(name: str, files: list[Data]) -> list[Data]:
-    cards = []
+    cards: list[Data] = []
     for f in files:
         if f["kind"] != "book":
             continue
@@ -142,7 +142,7 @@ def compose(items: list[Data], index: int, model: Generate) -> Unit:
     if not isinstance(raw["terms"], list):
         raise ValueError("terms")
     # Bilingual glossaries may arrive as strings, pairs or named translations.
-    words = []
+    words: list[str] = []
     for entry in raw["terms"]:
         pair = (
             entry.values()
