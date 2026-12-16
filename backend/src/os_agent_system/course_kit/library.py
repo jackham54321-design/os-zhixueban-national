@@ -132,7 +132,7 @@ def chapter_cards(book: Data, slides: list[Data], course: str) -> list[Data]:
     return cards
 
 
-def assemble(name: str, files: list[Data], portable: bool = False) -> Data:
+def assemble(name: str, files: list[Data], portable: bool = False, *, split: bool = False) -> Data:
     if not name.strip() or len(name) > 60 or " / " in name:
         raise ValueError("请填写课程名称")
     books = [f for f in files if f["kind"] == "book"]
@@ -143,7 +143,7 @@ def assemble(name: str, files: list[Data], portable: bool = False) -> Data:
     if portable:
         from .portable import skeleton
 
-        cards = skeleton(name, files)
+        cards = skeleton(name, files, split=split)
     elif len(books) == 1 and books[0]["sha"] == BOOK_HASH:
         cards = chapter_cards(books[0], slides, name)
     else:
@@ -281,7 +281,14 @@ class Library:
         return base64.b64encode(result.stdout).decode()
 
     def draft(
-        self, scope: str, owner: str, name: str, refs: list[Data], portable: bool = False
+        self,
+        scope: str,
+        owner: str,
+        name: str,
+        refs: list[Data],
+        portable: bool = False,
+        *,
+        split: bool = False,
     ) -> Data:
         files = []
         with closing(sqlite3.connect(self.db)) as conn:
@@ -295,7 +302,7 @@ class Library:
                 files.append(dict(json.loads(zlib.decompress(row[0])), kind=ref["kind"]))
                 if sum(len(p) for f in files for p in f["pages"]) > 12_000_000:
                     raise ValueError("请拆分教材")
-        return assemble(name, files, portable)
+        return assemble(name, files, portable, split=split)
 
     def store(self, scope: str, owner: str, data: Data) -> str:
         rev = revision(data)

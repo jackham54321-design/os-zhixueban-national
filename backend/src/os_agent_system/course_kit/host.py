@@ -55,6 +55,7 @@ class Form(BaseModel):
     name: str = Field(default="", max_length=60)
     files: list[Ref] = Field(default_factory=list, max_length=120)
     portable: bool = False
+    split: bool = False
     revision: str = Field(default="", max_length=64)
     previous: str = Field(default="", max_length=64)
     units: list[Unit] = Field(default_factory=list, max_length=120)
@@ -148,7 +149,12 @@ def draft(scope: str, request: Request, owner: Owner, form: Form) -> dict[str, A
         raise invalid()
     try:
         data = lib.draft(
-            scope, owner, form.name, [r.model_dump() for r in form.files], form.portable
+            scope,
+            owner,
+            form.name,
+            [r.model_dump() for r in form.files],
+            form.portable,
+            split=form.split,
         )
         rev = lib.store(scope, owner, data)
         previous = next((s["rev"] for s in lib.list(scope) if s["name"] == form.name), "")

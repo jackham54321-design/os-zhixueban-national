@@ -8,6 +8,8 @@ import json
 import random
 from typing import Any
 
+from pydantic import ValidationError
+
 from os_agent_system.modules.qa.course_agent_retrieval import BM25Index, RetrievalDocument
 
 from .author import STAGES, Unit
@@ -33,7 +35,7 @@ def collect(data: Data, index: int) -> dict[str, Data]:
     card = data["cards"][index]
     pool: dict[str, Data] = {}
     for f in data["files"]:
-        if not admitted(card, f, 0):
+        if not admitted(card, f, card["start"] if f["kind"] == "book" else 0):
             continue
         kind = f["kind"]
         for p, page in enumerate(f["pages"], 1):
@@ -74,32 +76,50 @@ def write_unit(
     cards = data["cards"]
     base = cards[index]["unit"]
     prior = {str(i + 1): c["unit"]["title"] for i, c in enumerate(cards[:index])}
+    schema: Data = dict(
+        quote_id=1,
+        prior=[],
+        terms=["原文术语", "中文译名"],
+        misconception="具体错误说法",
+        correction="举例纠正",
+        contrast=dict(
+            concept="概念",
+            rule="适用条件和规律",
+            cases=[["条件甲", "结果甲"], ["条件乙", "结果乙"]],
+        ),
+        **{
+            s: dict(
+                question="独立完整题干", correct="唯一正确项", wrong="合理干扰项", why="简短推导"
+            )
+            for s in STAGES
+        },
+    )
     payload = dict(
+        schema=schema,
         earlier=prior,
         book=dict(enumerate(base["body"].split("\n\n"), 1)),
-        context=select(pool),
+        context=list(select(pool).values()),
         revision=fix,
     )
     raw = ask(
         model,
         "编写大学课程中文教学单元。以教材 book 为依据，综合 context "
         "课件及练习，勿把习题假设当事实。"
-        "选出三个可从原文明确推导的重要知识点，围绕其联系教学。仅返回以下键："
-        "quote_id 为 book 中最相关段落的编号；terms 为原文术语及中文译名的字符串数组；"
+        "选出三个可从原文明确推导的重要知识点，围绕其联系教学。严格照 schema 填写，勿嵌套外层键。"
+        "quote_id 必须是 book 的一个键（整数），不可填页码、数组或其他编号。"
+        "terms 为原文术语及中文译名的字符串数组；"
         "prior 是必需的 earlier 章节编号数组，最多两项，禁止仅按顺序连线；"
         "misconception 为具体易错判断，correction 用简明中文举例纠正；"
-        'contrast 为 {"concept":"概念","rule":"适用条件及规律","cases":'
-        '[["条件甲","预测结果甲"],["条件乙","预测结果乙"]]}，'
-        "设计只改变一个关键条件、结果不同的两个小实验。"
-        "diagnose、foundation、stretch、recall 四个字段各为四个字符串组成的数组 "
-        "[完整题干,唯一正确项,合理干扰项,由条件到结论的简短推导]。"
+        "contrast 只改变一个关键条件，预测两个不同结果。cases 必须恰是两组各两个字符串。"
+        "diagnose、foundation、stretch、recall 各为 question、correct、wrong、why 四键对象。"
         "依次诊断误区、简化情境、换一个陌生场景应用原理、隔日换例复测。四题合计覆盖三个重点。"
         "各题自足，补齐必要假设，不能靠选项长短或绝对词猜，避免双重否定、图片引用、段号、答案标签和相互泄题。"
         "若 revision 非空，根据质疑重做有问题的部分，保留原本正确的内容。材料不足则返回空对象。",
         payload,
     )
     book = base["body"].split("\n\n")
-    key = str(raw.get("quote_id"))
+    ref = raw.get("quote_id")
+    key = str(ref[0] if isinstance(ref, list) and len(ref) == 1 else ref)
     if key not in {str(i + 1) for i in range(len(book))}:
         raise ValueError("invalid reference")
     quote = book[int(key) - 1]
@@ -111,6 +131,10 @@ def write_unit(
         words.insert(0, quote[:32])
     needs = [base["course"] + " / " + prior[str(k)] for k in raw["prior"] if str(k) in prior]
     fields = {k: raw.get(k) for k in (*STAGES, "misconception", "correction", "contrast")}
+    for s in STAGES:
+        probe = fields[s]
+        if isinstance(probe, dict) and set(probe) == set(schema[s]):
+            fields[s] = [probe[k] for k in ("question", "correct", "wrong", "why")]
     if not fields["contrast"]:
         raise ValueError("missing contrast")
     return Unit.model_validate(
@@ -160,7 +184,19 @@ def verify(unit: Unit, pool: dict[str, Data], model: Generate) -> Data:
 
 def verified(data: Data, index: int, model: Generate) -> dict[str, Any]:
     pool = collect(data, index)
-    unit = write_unit(data, index, pool, model)
+    corrected_shape = False
+    try:
+        unit = write_unit(data, index, pool, model)
+    except ValueError as error:
+        if isinstance(error, ValidationError):
+            issue = [list(e["loc"]) for e in error.errors(include_input=False)][:10]
+        elif str(error) in {"invalid reference", "invalid outline", "missing contrast"}:
+            issue = [[str(error)]]
+        else:
+            raise
+        # No provider retries. One corrective request for invalid structured fields only.
+        corrected_shape = True
+        unit = write_unit(data, index, pool, model, {"invalid_fields": issue})
     report = verify(unit, pool, model)
 
     def flags(checks: Data) -> list[str]:
@@ -169,7 +205,7 @@ def verified(data: Data, index: int, model: Generate) -> dict[str, Any]:
     first = flags(report)
     fingerprint = hashlib.sha256(unit.model_dump_json().encode()).hexdigest()
     adopted = False
-    if first:
+    if first and not corrected_shape:
         fix = dict(
             original=unit.model_dump(exclude={"course", "source", "body", "title", "requires"}),
             disputed={s: report[s]["note"] for s in first},
@@ -188,6 +224,7 @@ def verified(data: Data, index: int, model: Generate) -> dict[str, Any]:
         first=first,
         initial_sha=fingerprint,
         adopted=adopted,
+        corrected_shape=corrected_shape,
         sources={
             k: sum(1 for v in pool.values() if v["kind"] == k)
             for k in ("book", "slides", "exercises")

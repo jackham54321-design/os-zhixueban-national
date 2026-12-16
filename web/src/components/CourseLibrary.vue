@@ -21,7 +21,7 @@ type Study=Omit<Card,"unit">&{files:Material[];ai:boolean;feedback?:{experiment?
  advice:{target?:string;reason?:string}}};
 const labels={diagnose:"诊断",foundation:"基础",stretch:"迁移",recall:"隔日复测"};
 const opened=ref(false),busy=ref(false),notice=ref(""),name=ref("");
-const portable=ref(true),batchConsent=ref(false),failed=ref<number[]>([]);
+const split=ref(false),portable=ref(true),batchConsent=ref(false),failed=ref<number[]>([]);
 const kinds=[["book","教材"],["slides","课件"],["exercises","习题"]] as const;
 const inputs:Record<string,File[]>={book:[],slides:[],exercises:[]};
 const draft=ref<Draft>(),checked=ref<number[]>([]),chapter=ref(0),unit=computed(()=>draft.value?.cards[chapter.value]?.unit);
@@ -87,6 +87,7 @@ async function fillMissing(d:Draft){
  notice.value=failed.value.length?"未完成的章节请检查后单独生成。":"草稿已生成，逐节核对后即可开放。";
 }
 function build(){return guard(async()=>{
+ if(portable.value&&split.value&&inputs.book.length!==1){notice.value="自动分章请选择一本有连续章节标题的分页教材。";return}
  if(!inputs.book.length){notice.value="请先选择教材。";return}
  if(!name.value){notice.value="请填写课程名。";return}
  const files=[];
@@ -97,7 +98,7 @@ function build(){return guard(async()=>{
  }
  if(!alive)return;
  notice.value="正在整理章节、实验和习题…";
- draft.value=await api<Draft>("draft",{files,name:name.value,portable:portable.value});
+ draft.value=await api<Draft>("draft",{files,name:name.value,portable:portable.value,split:portable.value&&split.value});
  reports.value={};checked.value=[];chapter.value=0;notice.value="";
  if(portable.value&&batchConsent.value){
   if(!draft.value.generate||(thorough.value&&!draft.value.verify))notice.value="当前服务未启用模型或材料未获准发送，未调用模型。";
@@ -156,7 +157,9 @@ function play(){
 <template v-if="teacher">
 <template v-if="!draft">
 <label>课程名 <input v-model.trim="name" maxlength="60"></label>
-<label><input type="checkbox" v-model="portable"> 通用建课 · 每个教材文件作为一讲，按文件名顺序排列，不使用预制模板</label>
+<label><input type="checkbox" v-model="portable" @change="batchConsent=false"> 通用建课 · 无需预制模板</label>
+<label v-if="portable"><input type="checkbox" v-model="split" @change="batchConsent=false"> 整本教材自动分章</label>
+<p v-if="portable">{{split?"上传一本分页教材，章首页需有独立的 Chapter 1 或第 1 章等连续标题。识别后请核对章节范围。":"每个教材文件作为一讲，按文件名顺序排列。"}}课件与习题按章编号。</p>
 <p>选择文字版 PDF、DOCX、PPTX、Markdown 或 TXT。额外习题按章分文件，例如 02-习题.pdf。默认本机解析，开放后本课学生可阅读所选资料。</p>
 <label v-for="[kind,text] in kinds" :key="kind">{{text}}<input :data-kind="kind" type="file" accept=".pdf,.md,.txt,.pptx,.docx" multiple @change="choose(kind,$event)"></label>
 <label v-if="portable"><input type="checkbox" v-model="thorough" @change="batchConsent=false"> 独立核题 · 打乱选项盲解，有疑点再修订（每讲最多四次请求）</label>
@@ -169,7 +172,8 @@ function play(){
 <p v-if="failed.length">待处理章节 · {{failed.join("、")}}</p>
 <label><input type="checkbox" v-model="batchConsent"> 确认向百炼发送缺失章节的{{thorough?"教材、课件、习题摘录与目录，每讲至多四次":"教材摘录与目录"}}</label>
 <button :disabled="!batchConsent" @click="guard(()=>fillMissing(draft!))">仅生成缺失章节</button></div>
-<p>{{draft.files.length}} 份资料 · {{total}} 道已定位习题。请核对原文和题目后逐节确认。</p>
+<p>{{draft.files.length}} 份资料 · {{draft.cards.length}} 讲<span v-if="total"> · {{total}} 道已定位习题</span>。请核对原文和题目后逐节确认。</p>
+<details v-if="split&&portable"><summary>查看分章范围</summary><p v-for="c in draft.cards" :key="c.unit.title">{{c.unit.title}} · {{c.unit.source}}</p></details>
 <select v-model="chapter" aria-label="审核章节" @change="consent=false"><option v-for="(c,i) in draft.cards" :value="i" :key="i">{{checked.includes(i)?"✓ ":uncertain(i)?"待查 "+uncertain(i)+" 题 · ":""}}{{c.unit.title}}</option></select>
 <template v-if="draft.generate"><label><input type="checkbox" v-model="consent"> 确认有权将本节{{portable&&thorough?"教材、课件、习题摘录及目录（至多四次）":"教材摘录和目录"}}发送给百炼，生成后会替换本节草稿</label><button :disabled="!consent" @click="generate">AI 生成本节</button></template>
 <article v-if="report" class="audit" :class="{warn:uncertain(chapter)}">
@@ -177,7 +181,7 @@ function play(){
 <p>{{report.adopted?"已修订并重验。":""}}盲解只核对选择和出处。请另核对讲解、先修与对照实验。</p>
 <div class="bar"><button v-for="(c,i) in draft.cards" v-show="uncertain(i)&&!checked.includes(i)" :key="c.unit.title" @click="chapter=i;consent=false">第 {{i+1}} 讲 · {{uncertain(i)}} 题</button></div>
 </article>
-<div :key="chapter" @input="uncheck();delete reports[chapter]" @change="uncheck">
+<div :key="chapter" @input="uncheck();delete reports[chapter]" @change="uncheck();delete reports[chapter]">
 <p>{{unit.source}}</p><blockquote>{{unit.quote}}</blockquote><details><summary>核对本节原文</summary><pre>{{unit.body}}</pre></details>
 <p v-for="f in draft.files.filter(f=>draft!.cards[chapter].slides.includes(f.sha)||draft!.cards[chapter].supplements?.[f.sha])" :key="f.sha">随本节开放 · {{f.name}}（{{f.count}} 页）</p>
 <label>常见误区<textarea v-model="unit.misconception" /></label>

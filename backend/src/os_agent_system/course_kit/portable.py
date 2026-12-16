@@ -40,11 +40,18 @@ def excerpts(pages: list[str]) -> list[str]:
     raise ValueError("no usable evidence")
 
 
-def skeleton(name: str, files: list[Data]) -> list[Data]:
+def skeleton(name: str, files: list[Data], *, split: bool = False) -> list[Data]:
+    from .chapters import sections
+
     cards: list[Data] = []
-    for f in files:
-        if f["kind"] != "book":
-            continue
+    books = [f for f in files if f["kind"] == "book"]
+    if split and len(books) != 1:
+        raise ValueError("自动识别需要单册分页教材")
+    ranges = sections(books[0]["pages"]) if split else []
+    lectures = (
+        [dict(books[0], pages=books[0]["pages"][lo:hi]) for lo, hi, _ in ranges] if split else books
+    )
+    for f in lectures:
         parts = excerpts(f["pages"])
         first = next(
             (
@@ -56,6 +63,12 @@ def skeleton(name: str, files: list[Data]) -> list[Data]:
             parts[0][:70],
         )
         pos = len(cards) + 1
+        start, end, title = ranges[pos - 1] if split else (0, len(f["pages"]), first)
+        source = (
+            f"{f['name']} · 第 {start + 1} 至 {end} 页"
+            if split
+            else f"{f['name']} · {len(f['pages'])} 页"
+        )
         slides = [
             s["sha"]
             for s in files
@@ -64,16 +77,16 @@ def skeleton(name: str, files: list[Data]) -> list[Data]:
         cards.append(
             dict(
                 book=f["sha"],
-                start=0,
-                end=len(f["pages"]),
+                start=start,
+                end=end,
                 slides=slides,
                 portable=True,
                 exercises={},
                 unit=dict(
                     course=name,
-                    title=f"{pos:02d} {first[:70]}",
+                    title=f"{pos:02d} {title[:70]}",
                     body="\n\n".join(parts),
-                    source=f"{f['name']} · {len(f['pages'])} 页",
+                    source=source,
                     quote=parts[0],
                     terms=[parts[0][:12]],
                     misconception="",
