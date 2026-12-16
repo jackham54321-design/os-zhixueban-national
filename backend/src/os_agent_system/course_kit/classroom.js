@@ -90,6 +90,19 @@ function drawGraph(frame){
   const angle=2*Math.PI*i/nodes.length-Math.PI/2;
   return [n,[170+130*Math.cos(angle),122+94*Math.sin(angle)]];
  }));
+ // Prefer layers for DAGs so converging paths meet without a false intersection.
+ const layers=[],remaining=new Set(nodes);
+ while(remaining.size){
+  const layer=[...remaining].filter(n=>!frame.edges.some(([a,b])=>b===n&&remaining.has(a)));
+  if(!layer.length)break;
+  layers.push(layer);
+  layer.forEach(n=>remaining.delete(n));
+ }
+ if(!remaining.size&&layers.length<=5&&layers.every(row=>row.length<=6)){
+  layers.forEach((row,j)=>row.forEach((n,i)=>{
+   xy.set(n,[340*(i+1)/(row.length+1),26+192*j/Math.max(1,layers.length-1)]);
+  }));
+ }
  for(const edge of new Set(frame.edges)){
   const [a,b]=edge,[x,y]=xy.get(a),[u,v]=xy.get(b);
   if(a===b){
