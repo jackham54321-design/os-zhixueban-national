@@ -11,6 +11,8 @@ const mode = useMotionMode();
 const ChipPal = defineAsyncComponent(() => import("./ChipPal.vue"));
 import CourseAtlas, { atlasChapters } from "./CourseAtlas.vue";
 import DailyCoach from "./DailyCoach.vue";
+const libraryEnabled=import.meta.env.VITE_COURSE_LIBRARY==="true";
+const CourseLibrary=defineAsyncComponent(()=>import("./CourseLibrary.vue"));
 import { useCourseAgentContext } from "../courseAgentContext";
 import { useFreshLayout } from "../uiPreferences";
 import { usePageHelp } from "../pageHelp";
@@ -209,6 +211,7 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
       </button>
     </header>
 
+    <CourseLibrary v-if="libraryEnabled && primaryCourse && !error" :key="primaryCourse.course_id" :scope="primaryCourse.course_id" :token="props.accessToken" />
     <div v-if="error" class="learning-state learning-state-error" role="alert">
       <p>{{ error }}</p>
       <button

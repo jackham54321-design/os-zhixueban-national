@@ -1200,6 +1200,18 @@ function fetchApi(
   }).catch(interruptedRequest);
 }
 
+export async function libraryRequest<T>(token:string,scope:string,action:string,body?:unknown):Promise<T>{
+  const root="/api/v1/course-library/"+encodeURIComponent(scope)+"/";
+  if(body instanceof File){
+    const response=await fetchApi(apiPrefix+root+"file?name="+encodeURIComponent(body.name),{
+      method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/octet-stream"},body
+    });
+    if(!response.ok)throw new Error("文件读取失败");
+    return response.json();
+  }
+  return requestJson<T>(root+action,body===undefined?{}:{method:"POST",body:JSON.stringify(body)},token);
+}
+
 async function requestJson<T>(
   path: string,
   options: RequestInit = {},

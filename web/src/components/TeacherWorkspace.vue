@@ -4,6 +4,9 @@ import { useFreshLayout } from "../uiPreferences";
 import { onMounted, ref } from "vue";
 import { topicLabel } from "../learningLabels";
 import TeacherContentFeedback from "./TeacherContentFeedback.vue";
+import {defineAsyncComponent} from "vue";
+const libraryEnabled=import.meta.env.VITE_COURSE_LIBRARY==="true";
+const CourseLibrary=defineAsyncComponent(()=>import("./CourseLibrary.vue"));
 import TeacherPracticeMetrics from "./TeacherPracticeMetrics.vue";
 import TeacherFinalProgress from "./TeacherFinalProgress.vue";
 import {
@@ -536,6 +539,7 @@ onMounted(refresh);
 
 <template>
   <section class="workspace teacher-workspace" :data-course-id="selectedCourseId">
+    <CourseLibrary v-if="libraryEnabled && selectedCourseId" :key="selectedCourseId" :scope="selectedCourseId" :token="props.accessToken" teacher />
     <nav class="fusion-operation-nav" aria-label="教师工作区导航" @click="openNavigationSection">
       <a v-if="finalProgressEnabled && selectedCourseId" href="#teacher-final-progress">学生进度</a>
       <a v-if="inbox.length" href="#teacher-inbox-title">跨课程待办</a>

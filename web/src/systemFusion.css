@@ -60,6 +60,7 @@ html:has(#course-agent-nav:not(:empty)) { scroll-padding-top: 64px; }
 .fusion-motto, .fusion-service-label { margin: 0; color: var(--muted); font-size: 12px; }
 .fusion-skip-link { position: fixed; z-index: 20; top: -100px; left: 20px; padding: 12px; background: var(--panel); color: var(--ink); }
 .fusion-skip-link:focus { top: 12px; }
+.fusion-skip-link:not(:focus) { clip-path: inset(50%); pointer-events: none; }
 .system-fusion :where(button, a, input, textarea, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .system-fusion :where(button, input, textarea, select) { border-radius: 8px; }
 /* Component surfaces override this fallback without splitting text/background states. */

@@ -1,0 +1,188 @@
+<script setup lang="ts">
+import {computed,onBeforeUnmount,ref} from "vue";
+import {libraryRequest} from "../api";
+import CourseGraph from "./CourseGraph.vue";
+const props=defineProps<{scope:string;token:string;teacher?:boolean}>();
+const stages=["diagnose","foundation","stretch","recall"] as const;
+type Stage=typeof stages[number];
+type Unit={title:string;course:string;body:string;source:string;quote:string;terms:string[];misconception:string;correction:string;requires:string[];lab:string}&Record<Stage,string[]>;
+type Material={sha:string;name:string;kind:string;count:number};
+type Card={unit:Unit;book:string;start:number;end:number;slides:string[];exercises:Record<string,number>;supplements?:Record<string,number>};
+type Draft={name:string;generate:boolean;revision:string;previous:string;cards:Card[];files:Material[];labs:string[]};
+type Frame={items:string[];active:number;note:string;extra:string;edges?:string[];visited?:string[]};
+type Page={source:string;text:string;page:number;kind:string};
+type Answer={mode:string;hits:Page[];text:string;quote?:string;follow?:string};
+type Study=Omit<Card,"unit">&{files:Material[];ai:boolean;feedback?:{answer:string;why:string};view:{
+ lessons:string[];current:string;body:string;source:string;terms:string[];requires:string[];
+ lab?:{sample:string;title:string;hint:string};quiz:{question?:string;key?:string;choices?:string[];phase:string;due?:number};
+ advice:{target?:string;reason?:string}}};
+const labels={diagnose:"诊断",foundation:"基础",stretch:"迁移",recall:"隔日复测"};
+const opened=ref(false),busy=ref(false),notice=ref(""),name=ref("数据结构");
+const kinds=[["book","教材"],["slides","课件"],["exercises","习题"]] as const;
+const inputs:Record<string,File[]>={book:[],slides:[],exercises:[]};
+const draft=ref<Draft>(),checked=ref<number[]>([]),chapter=ref(0),unit=computed(()=>draft.value?.cards[chapter.value]?.unit);
+const courses=ref<{name:string;rev:string}[]>([]),revision=ref(""),study=ref<Study>(),view=computed(()=>study.value?.view);
+const search=ref(""),reply=ref<Answer>(),source=ref<Page>(),params=ref(""),frames=ref<Frame[]>([]),frame=ref(0),live=ref(false);
+const selected=ref(""),page=ref(0),file=computed(()=>study.value?.files.find(f=>f.sha===selected.value));
+const total=computed(()=>draft.value?.cards.reduce((n,c)=>n+Object.keys(c.exercises).length,0));
+const current=computed(()=>frames.value[frame.value]);
+const original=ref(""),consent=ref(false);
+const first=computed(()=>selected.value===study.value?.book?study.value.start:0);
+const end=computed(()=>selected.value===study.value?.book?study.value.end:(file.value?.count??0));
+function generate(){return guard(async()=>{
+ const d=draft.value;if(!d||!consent.value)return;
+ notice.value="正在核对本节资料与模型草稿…";
+ const result=await api<Unit>("generate",{revision:d.revision,index:chapter.value,action:"generate",approved_material:true});
+ d.cards[chapter.value].unit=result;uncheck();consent.value=false;notice.value="已生成候选内容，需重新核对。";
+})}
+let timer:ReturnType<typeof setInterval>|undefined,alive=true;
+function stop(){clearInterval(timer);timer=undefined}
+onBeforeUnmount(()=>{stop();alive=false});
+const api=<T,>(action:string,body?:unknown)=>libraryRequest<T>(props.token,props.scope,action,body);
+async function guard(fn:()=>Promise<void>){
+ if(busy.value)return;
+ busy.value=true;notice.value="";
+ try{await fn()}catch{notice.value="操作未完成。请检查资料、审核内容和课程权限。若版本有变，请重新加载。"}
+ finally{busy.value=false}
+}
+function choose(kind:string,e:Event){inputs[kind]=Array.from((e.target as HTMLInputElement).files??[])}
+function build(){return guard(async()=>{
+ if(!inputs.book.length){notice.value="请先选择教材。";return}
+ const files=[];
+ for(const [kind] of kinds)for(const f of inputs[kind]){
+  if(!alive)return;
+  notice.value="正在提取 · "+f.name;
+  const a=await api<{sha:string}>("file",f); files.push({kind,sha:a.sha})
+ }
+ if(!alive)return;
+ notice.value="正在整理章节、实验和习题…";
+ draft.value=await api<Draft>("draft",{files,name:name.value});
+ checked.value=[];chapter.value=0;notice.value="";
+})}
+function uncheck(){checked.value=checked.value.filter(i=>i!==chapter.value)}
+function approve(){return guard(async()=>{
+ const d=draft.value;if(!d)return;
+ await api("approve",{revision:d.revision,previous:d.previous,units:d.cards.map(c=>c.unit),checked:checked.value});
+ notice.value="已在本课程开放，学生可以从学习首页进入。";draft.value=undefined;
+})}
+function reset(){stop();reply.value=undefined;source.value=undefined;original.value="";frames.value=[];search.value=""}
+async function load(index:number,action="open",choice?:number|null){
+ const s=await api<Study>("lesson",{revision:revision.value,index,action,choice,ticket:study.value?.view.quiz.key??""});
+ reset();chapter.value=index;study.value=s;params.value=s.view.lab?.sample??"";
+ selected.value=s.book;page.value=s.start;
+}
+function refresh(){return guard(async()=>{
+ reset();study.value=undefined;courses.value=await api("courses");revision.value=courses.value[0]?.rev??"";
+ if(revision.value)await load(0);else notice.value="暂无已开放的课程。"
+})}
+function toggle(){opened.value=!opened.value;if(!opened.value)stop();else if(!props.teacher)void refresh()}
+function go(i:number){return guard(()=>load(i))}
+function ask(){return guard(async()=>{
+ if(!search.value.trim())return;
+ notice.value=live.value?"正在检索和核对引文…":"查找中…";
+ reply.value=undefined;
+ reply.value=await api<Answer>("lesson",{action:live.value?"ask":"search",index:chapter.value,revision:revision.value,value:search.value});
+ notice.value=reply.value.hits.length?"":"本章暂无匹配依据，请补充英文术语或换个关键词。"
+})}
+function read(id:string,p:number){return guard(async()=>{
+ original.value="";
+ const f=study.value!.files.find(t=>t.sha===id)!;
+ const r=await api<{text:string}>("lesson",{action:"read",index:chapter.value,revision:revision.value,file:id,page:p});
+ selected.value=id;page.value=p;source.value={source:f.name,kind:f.kind,page:p+1,text:r.text}
+})}
+function imagePage(){return guard(async()=>{
+ const r=await api<{image:string}>("lesson",{action:"image",index:chapter.value,revision:revision.value,file:selected.value,page:page.value});
+ original.value="data:image/png;base64,"+r.image;
+})}
+function lab(){return guard(async()=>{
+ stop();frames.value=[];frame.value=0;
+ frames.value=(await api<{frames:Frame[]}>("lesson",{action:"run",revision:revision.value,index:chapter.value,value:params.value})).frames;
+})}
+function play(){
+ stop();frame.value=0;
+ timer=setInterval(()=>{if(frame.value<frames.value.length-1)frame.value++;else stop()},1000)
+}
+</script>
+<template>
+<section class="library">
+<button class="open" type="button" :aria-expanded="opened" @click="toggle"><b>{{teacher?"导入与审核课程":"我的拓展课程"}}</b><span>{{opened?"收起":"打开 →"}}</span></button>
+<fieldset v-if="opened" :disabled="busy">
+<p role="status" v-if="notice">{{notice}}</p>
+<template v-if="teacher">
+<template v-if="!draft">
+<label>课程名 <input v-model.trim="name" maxlength="60"></label>
+<p>选择文字版 PDF、DOCX、PPTX、Markdown 或 TXT。额外习题按章分文件，例如 02-习题.pdf。默认本机解析，开放后本课学生可阅读所选资料。</p>
+<label v-for="[kind,text] in kinds" :key="kind">{{text}}<input :data-kind="kind" type="file" accept=".pdf,.md,.txt,.pptx,.docx" multiple @change="choose(kind,$event)"></label>
+<button class="action" @click="build">生成课程草稿</button>
+</template>
+<template v-if="draft && unit">
+<h3>{{draft.name}} · 审核 {{checked.length}} / {{draft.cards.length}}</h3>
+<p>{{draft.files.length}} 份资料 · {{total}} 道已定位习题。请核对原文和题目后逐节确认。</p>
+<select v-model="chapter" aria-label="审核章节" @change="consent=false"><option v-for="(c,i) in draft.cards" :value="i" :key="i">{{checked.includes(i)?"✓ ":""}}{{c.unit.title}}</option></select>
+<template v-if="draft.generate"><label><input type="checkbox" v-model="consent"> 确认有权将本节原文和目录发送给百炼，生成后会替换本节草稿</label><button :disabled="!consent" @click="generate">AI 生成本节</button></template>
+<div :key="chapter" @input="uncheck" @change="uncheck">
+<p>{{unit.source}}</p><blockquote>{{unit.quote}}</blockquote><details><summary>核对本节原文</summary><pre>{{unit.body}}</pre></details>
+<p v-for="f in draft.files.filter(f=>draft!.cards[chapter].slides.includes(f.sha)||draft!.cards[chapter].supplements?.[f.sha])" :key="f.sha">随本节开放 · {{f.name}}（{{f.count}} 页）</p>
+<label>常见误区<textarea v-model="unit.misconception" /></label>
+<label>讲解<textarea v-model="unit.correction" /></label>
+<label>先修关系（多选）<select multiple v-model="unit.requires"><option v-for="c in draft.cards" :key="c.unit.title" :disabled="c.unit.title===unit.title" :value="c.unit.course+' / '+c.unit.title">{{c.unit.title}}</option></select></label>
+<label>实验<select v-model="unit.lab"><option value="none">无</option><option v-for="key in draft.labs" :key="key">{{key}}</option></select></label>
+<div class="cards"><div v-for="stage in stages" :key="stage"><strong>{{labels[stage]}}</strong>
+<label v-for="(l,i) in ['题干','正确项','干扰项','解释']" :key="i">{{l}}<textarea v-model="unit[stage][i]" /></label></div></div>
+</div>
+<div class="bar"><label><input type="checkbox" v-model="checked" :value="chapter"> 本节已核对</label>
+<button @click="chapter++;consent=false" :disabled="chapter+1>=draft.cards.length">下一节</button>
+<button class="action" :disabled="checked.length!==draft.cards.length" @click="approve">确认并向本课学生开放</button></div>
+</template></template>
+<template v-else>
+<div class="bar"><select v-if="courses.length" v-model="revision" aria-label="拓展课程" @change="study=undefined;go(0)"><option v-for="c in courses" :key="c.rev" :value="c.rev">{{c.name}}</option></select><button @click="refresh">重新加载</button></div>
+<template v-if="study && view">
+<select aria-label="学习章节" :value="chapter" @change="go(Number(($event.target as HTMLSelectElement).value))"><option v-for="(title,i) in view.lessons" :key="title" :value="i">{{title}}</option></select>
+<div class="cards"><div>
+<h3>独立练习</h3>
+<p v-if="view.advice.reason">{{view.advice.reason}}</p>
+<button v-if="view.advice.target && view.advice.target!==view.current" @click="go(view.lessons.indexOf(view.advice.target))">{{view.advice.target}} →</button>
+<blockquote v-if="study.feedback">{{study.feedback.answer}} · {{study.feedback.why}}</blockquote>
+<p class="prompt">{{view.quiz.question??(view.quiz.due?"复习时间 · "+new Date(view.quiz.due*1000).toLocaleString():"本轮已结束，可继续学习其他章节。")}}</p>
+<div class="bar" v-if="view.quiz.choices"><button v-for="(v,j) in [...view.quiz.choices,'没把握']" :key="j" @click="guard(()=>load(chapter,'answer',j===2?null:j))">{{v}}</button></div>
+<p>仅保存本人的自测进度，不计入原课成绩。</p>
+<template v-if="view.lab"><h3>{{view.lab.title}}</h3><label>{{view.lab.hint}}<input v-model="params"></label><button @click="lab">推演</button>
+<template v-if="current"><CourseGraph v-if="current.edges && current.visited" :edges="current.edges" :visited="current.visited" :items="current.items" />
+<div class="bar"><b v-for="(v,i) in current.items" :key="i" :class="{active:i===current.active}">{{v}}</b></div><p>{{current.note}} {{current.extra}}</p>
+<div class="bar"><button @click="stop();frame--" :disabled="!frame">上一步</button><button @click="play">播放</button><button @click="stop();frame++" :disabled="frame+1>=frames.length">下一步</button></div></template></template>
+</div><div>
+<h3>问本章</h3><p>{{view.terms.join(" · ")}}</p>
+<textarea v-model="search" aria-label="本章问题" placeholder="输入问题或原文关键词"></textarea>
+<label v-if="study.ai"><input type="checkbox" v-model="live"> 在线讲解 · 向百炼发送问题及本章教材片段</label>
+<button class="action" @click="ask">{{live?"提问并核对":"检索资料"}}</button>
+<template v-if="reply"><p>{{reply.mode}}</p><p>{{reply.text}}</p><blockquote v-if="reply.quote">{{reply.quote}}</blockquote><p>{{reply.follow}}</p>
+<details v-for="hit in reply.hits" :key="hit.source+hit.page"><summary>{{hit.source}} · 第 {{hit.page}} 页</summary><pre>{{hit.text}}</pre></details></template>
+</div></div>
+<h3>教材与课件</h3>
+<div class="bar"><select v-model="selected" aria-label="资料文件" @change="page=first;source=undefined;original=''"><option v-for="f in study.files" :key="f.sha" :value="f.sha">{{f.name}} · {{f.count}} 页</option></select>
+<button @click="read(selected,page)">查看第 {{page+1}} 页</button>
+<button @click="read(selected,page-1)" :disabled="page<=first">上一页</button><button @click="read(selected,page+1)" :disabled="page+1>=end">下一页</button></div>
+<div class="bar"><button v-for="f in study.files.filter(t=>study!.slides.includes(t.sha))" :key="f.sha" @click="read(f.sha,0)">{{f.name}}</button></div>
+<h3 v-if="Object.keys(study.exercises).length">章末习题 · 按题号查原文</h3>
+<div class="bar"><button v-for="(p,id) in study.exercises" :key="id" @click="read(study!.book,p)">{{id}}</button></div>
+<article v-if="source"><strong>{{source.source}} · 第 {{source.page}} 页</strong>
+<button v-if="source.source.toLowerCase().endsWith('.pdf')" @click="original?original='':imagePage()">{{original?'返回文字':'查看原页图表'}}</button>
+<img v-if="original" :src="original" alt="原始资料页面" style="width:100%"><pre v-else>{{source.text||"此页没有可选文字"}}</pre></article>
+</template></template>
+</fieldset></section></template>
+<style scoped>
+.library{background:#fff;border:1px solid #dfdfd8;border-radius:16px;margin:15px 0;color:#252538;font-size:16px;line-height:1.6;overflow-wrap:anywhere}
+.open,.bar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.library .open{justify-content:space-between;width:100%;border:0;padding:15px 18px;background:#fff;border-radius:16px}
+.open b{font-size:18px}.open span{color:#364ecb}fieldset{min-width:0;border:0;padding:4px 18px 18px;margin:0}
+button,select,textarea,input:not([type=checkbox]){font:inherit;min-height:44px;border-radius:11px;border:1px solid #d8d9e4;background:white;color:#242437;padding:9px 12px;max-width:100%;min-width:0}
+input:not([type=checkbox]),textarea,select{display:block;width:100%}.bar select{flex:1;min-width:150px}.bar{margin:12px 0}
+textarea{resize:vertical}label{display:block;margin:10px 0}button,summary{cursor:pointer}button:hover{background:#f3f1ff}button:disabled{opacity:.5}
+.action{background:#354cc9;color:white}.action:hover{background:#203799}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:14px;margin:16px 0}
+@media(min-width:1050px){.cards:has(>div:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cards>div,article{min-width:0;background:#faf9f4;padding:16px;border-radius:14px}
+blockquote{margin:12px 0;background:#f0f9ce;padding:12px;border-radius:10px}pre{white-space:pre-wrap;max-height:360px;overflow:auto;font:inherit;overflow-wrap:anywhere}
+h3,.prompt{font-size:19px;font-weight:650}.bar b{background:#d8ccff;padding:10px;border-radius:8px}.bar .active{background:#d8f669}
+@media(max-width:560px){fieldset{padding:6px 12px 14px}.cards>div{padding:12px}}
+</style>
