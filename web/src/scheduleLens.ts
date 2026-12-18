@@ -3,7 +3,7 @@ import type { Job, Segment } from "./learningDemos";
 // Interpret the runner chosen by schedule(). The view never chooses a job itself.
 export type CpuMode = "SJF" | "SRTF";
 export function isCpuLesson(id: unknown): boolean {
-  return id === "KP-03-007" || id === "OS408-SC-KP-02";
+  return id === "KP-03-001";
 }
 export interface TaskSnapshot extends Job {
   left: number;

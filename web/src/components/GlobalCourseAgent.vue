@@ -54,6 +54,7 @@ const WorkReview=defineAsyncComponent(()=>import("./WorkReview.vue"));
 const photo=ref<{id:string;preview:string}>();
 const scanOnEntry=ref(false);
 const PictureQuestion=defineAsyncComponent(()=>import("./PictureQuestion.vue"));
+const localCourse = import.meta.env.VITE_LOCAL_COURSE === "true";
 const view = ref<"chat" | "work" | "picture" | "coach" | "tools" | "history" | "memory" | "readback">("chat"), memoryEditId = ref<string | null>(null), memoryEditText = ref("");
 const motionMode = useMotionMode();
 const sendingId = ref("");
@@ -558,7 +559,7 @@ async function consent(granted: boolean): Promise<void> {
   } catch (failure) { if (current === generation) error.value = message(failure); }
   finally { if (current === generation) busy.value = false; }
 }
-const pictureReady=computed(()=>open.value && policy.value?.vision_available===true && policy.value.tools_available===true
+const pictureReady=computed(()=>!localCourse&&open.value && policy.value?.vision_available===true && policy.value.tools_available===true
   && policy.value.consented && page.value && !page.value.formal_assessment && !props.suspended && !assessmentRequestPending.value
   && !pending.value && !receipt.value && !toolProblem.value && !useMyAnswer.value);
 watch([open,view,signature,()=>props.accessToken,conversationId],()=>{
@@ -569,7 +570,7 @@ const workReady=computed(()=>!!(policy.value?.enabled&&policy.value.consented&&p
   page.value&&!page.value.formal_assessment&&
   !props.suspended&&!assessmentRequestPending.value&&!loading.value));
 const reviewTime=ref(Date.now());
-const askFromWork=computed(()=>workReady.value&&!busy.value&&!draft.value&&!pending.value&&!receipt.value&&!toolProblem.value&&!useMyAnswer.value);
+const askFromWork=computed(()=>!localCourse&&workReady.value&&!busy.value&&!draft.value&&!pending.value&&!receipt.value&&!toolProblem.value&&!useMyAnswer.value);
 function prepareLesson(text:string){
   if(!askFromWork.value)return;
   photo.value=undefined;
@@ -939,8 +940,21 @@ onBeforeUnmount(() => {
       <p v-if="waitingForReceipt && view==='chat'" class="agent-status" role="status">回答仍在生成，完成后会自动显示。</p>
       <button v-else-if="receipt && !busy && policy?.consented && view === 'chat'" type="button" :disabled="suspended" @click="recoverRequest()">读取上次提问进度</button>
       <p v-if="loading" class="agent-status" role="status">正在确认课程与助教状态…</p>
-      <nav v-if="policy && !loading" class="agent-tabs" aria-label="助教功能"><button type="button" :aria-current="view === 'chat' ? 'page' : undefined" @click="view = 'chat'">对话</button><button v-if="workReady" :aria-current="view==='work'?'page':undefined" :disabled="busy" @click="view='work'">{{dueWork?'作业复练':'核对作业'}}</button><button v-if="coachReady" :aria-current="view==='coach'?'page':undefined" :disabled="busy" type="button" @click="startCoaching()">陪练</button><button v-if="!page?.formal_assessment && policy.tools_available !== false" type="button" :disabled="busy || assessmentRequestPending || suspended" :aria-current="view === 'tools' ? 'page' : undefined" @click="openTools">一起推演</button><button type="button" :disabled="busy" :aria-current="view === 'history' ? 'page' : undefined" @click="showView('history')">历史对话</button><button type="button" :disabled="busy" :aria-current="view === 'memory' ? 'page' : undefined" @click="showView('memory')">我的记忆</button><button v-if="policy.consented" type="button" :disabled="busy || assessmentRequestPending" @click="newConversation">新对话</button></nav>
-      <section v-if="!loading && policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><p>{{ policy.recipient_summary || (policy.tools_available === false ? studentCopy.chat_intro : studentCopy.assistant_intro) }}</p><details class="agent-full-notice"><summary>{{ studentCopy.full_notice_label }}</summary><QaAnswerText :text="policy.notice"/></details><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">{{ studentCopy.enable_label }}</button><button type="button" @click="closePanel">暂不开启</button><div v-if="toolProblem && draft"><strong>你的问题</strong><p>{{ draft }}</p></div></section>
+      <nav v-if="localCourse && policy && !loading" class="agent-tabs" aria-label="助教功能">
+        <button type="button" :aria-current="view==='chat'?'page':undefined" @click="view='chat'">使用说明</button>
+        <button v-if="workReady" type="button" :aria-current="view==='work'?'page':undefined" @click="view='work'">核对作业</button>
+        <button v-if="!page?.formal_assessment && policy.tools_available" type="button" :aria-current="view==='tools'?'page':undefined" @click="openTools">一起推演</button>
+      </nav>
+      <nav v-else-if="policy && !loading" class="agent-tabs" aria-label="助教功能"><button type="button" :aria-current="view === 'chat' ? 'page' : undefined" @click="view = 'chat'">对话</button><button v-if="workReady" :aria-current="view==='work'?'page':undefined" :disabled="busy" @click="view='work'">{{dueWork?'作业复练':'核对作业'}}</button><button v-if="coachReady" :aria-current="view==='coach'?'page':undefined" :disabled="busy" type="button" @click="startCoaching()">陪练</button><button v-if="!page?.formal_assessment && policy.tools_available !== false" type="button" :disabled="busy || assessmentRequestPending || suspended" :aria-current="view === 'tools' ? 'page' : undefined" @click="openTools">一起推演</button><button type="button" :disabled="busy" :aria-current="view === 'history' ? 'page' : undefined" @click="showView('history')">历史对话</button><button type="button" :disabled="busy" :aria-current="view === 'memory' ? 'page' : undefined" @click="showView('memory')">我的记忆</button><button v-if="policy.consented" type="button" :disabled="busy || assessmentRequestPending" @click="newConversation">新对话</button></nav>
+      <section v-if="localCourse && !loading && policy && view === 'chat'" class="agent-consent">
+        <h3>看看哪一步改变了结果</h3>
+        <p>手填作业后，程序会逐步复算。你可以切换算法、订正，再独立做一道新题。</p>
+        <p>当前只在本机处理示例，不发送给模型，不启用拍照、在线答疑或跨设备同步。重启服务会创建新的练习环境。</p>
+        <button v-if="!policy.consented" class="agent-primary" type="button" :disabled="busy || suspended || page?.formal_assessment" @click="consent(true)">启用本机核对</button>
+        <button v-else-if="workReady" class="agent-primary" type="button" @click="view='work'">试试页面置换</button>
+        <button v-if="policy.consented" type="button" :disabled="busy || suspended" @click="consent(false)">关闭本机核对</button>
+      </section>
+      <section v-else-if="!loading && policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><p>{{ policy.recipient_summary || (policy.tools_available === false ? studentCopy.chat_intro : studentCopy.assistant_intro) }}</p><details class="agent-full-notice"><summary>{{ studentCopy.full_notice_label }}</summary><QaAnswerText :text="policy.notice"/></details><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">{{ studentCopy.enable_label }}</button><button type="button" @click="closePanel">暂不开启</button><div v-if="toolProblem && draft"><strong>你的问题</strong><p>{{ draft }}</p></div></section>
       <template v-else-if="!loading && policy && (policy.consented || view !== 'chat')">
         <PictureQuestion v-if="view==='picture' && pictureReady" :initial-text="draft" :initial-scan="scanOnEntry" :busy="busy" @cancel="view='chat'" @send="sendPicture" />
         <WorkDesk v-else-if="view==='work' && workReady" :key="signature+policy.visibility_revision" :token="accessToken"

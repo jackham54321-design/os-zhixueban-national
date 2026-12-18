@@ -9,3 +9,9 @@ web/dist/
 web/dist-contest/
 competition-demo/runtime/
 competition-demo/verify-runtime/
+
+web/dist-national-candidate/
+.pytest_cache/
+.ruff_cache/
+.env.*
+!.env.example

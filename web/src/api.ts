@@ -1439,6 +1439,12 @@ export async function loadAccountSession(
   );
 }
 
+export function enterSampleCourse(): Promise<LoginResult> {
+  return requestJson<LoginResult>("/api/local/guest", {
+    method: "POST", headers: { "X-Local-Course": "start" }
+  });
+}
+
 export async function loginAccount(
   payload: LoginPayload
 ): Promise<LoginResult> {

@@ -157,11 +157,11 @@ async function refreshOverview(): Promise<void> {
       if (route.name === "learning-home" && route.fullPath === initialPath) {
         const selectedCourse = typeof route.query.courseId === "string" && route.query.courseId;
         const demo = learningDemos.find(item => item.slug === route.query.demo);
-        const demoCourses = demo ? overview.value.filter(item =>
+        const demoCourses = demo?.stage ? overview.value.filter(item =>
           (!selectedCourse || item.course_id === selectedCourse) &&
           item.stages.some(stage => stage.source_id === demo.stage)) : [];
         const course = demoCourses.length === 1 ? demoCourses[0] : undefined;
-        if (demo && course) {
+        if (demo?.point && course) {
           await router.replace({ path: `/learn/points/${demo.point}`, query: { courseId: course.course_id, stageId: demo.stage } });
         } else if (!selectedCourse && overview.value.length === 1) {
           await router.replace({ path: route.path, query: { ...route.query, courseId: overview.value[0].course_id }, hash: route.hash });
@@ -407,32 +407,6 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
               <p v-if="freshLayout">按章建立知识框架，先看懂机制，再动手推演。</p>
               <progress v-if="freshLayout && course.stages.length && learningWritesAllowed(course)" aria-label="已通过的初学阶段" :max="course.stages.length" :value="course.stages.filter(stage => stage.latest_passed === true).length"></progress>
               <p>{{ course.stages.length && learningWritesAllowed(course) ? beginnerProgress(course) : "按章建立知识框架。" }}</p>
-            </div>
-            <span aria-hidden="true" class="route-card-arrow">→</span>
-          </RouterLink>
-          <RouterLink
-            v-if="course.available_paths.includes('final_review')"
-            data-path-entry="final_review"
-            class="route-card route-card-link"
-            :to="`/learn/final?courseId=${encodeURIComponent(course.course_id)}`"
-          >
-            <span class="route-index">{{ freshLayout ? '期末复习' : '02' }}</span>
-            <div>
-              <h3>{{ freshLayout ? '考前查漏补缺' : '期末复习路径' }}</h3>
-              <p>诊断薄弱点，按章练习。</p>
-            </div>
-            <span aria-hidden="true" class="route-card-arrow">→</span>
-          </RouterLink>
-          <RouterLink
-            v-if="course.available_paths.includes('exam_408')"
-            data-path-entry="exam_408"
-            class="route-card route-card-link"
-            :to="`/learn/408?courseId=${encodeURIComponent(course.course_id)}`"
-          >
-            <span class="route-index">{{ freshLayout ? '408 考研' : '03' }}</span>
-            <div>
-              <h3>{{ freshLayout ? '按考点系统备考' : '408 考研路径' }}</h3>
-              <p>学习操作系统考点，按年或专题练真题。</p>
             </div>
             <span aria-hidden="true" class="route-card-arrow">→</span>
           </RouterLink>

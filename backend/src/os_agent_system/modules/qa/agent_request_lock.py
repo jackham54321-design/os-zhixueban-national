@@ -6,7 +6,6 @@ and the short dispatch gate). Names contain only a hash of an opaque owner tag.
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import os
 import re
@@ -19,6 +18,9 @@ from typing import Literal
 
 from sqlalchemy import event
 from sqlalchemy.orm import Session, SessionTransaction
+
+if os.name == "posix":
+    import fcntl
 
 
 class AgentWorkBusy(RuntimeError):
@@ -53,6 +55,8 @@ class AgentRequestLocks:
         self, owner_tag: str, purpose: Literal["answer", "memory", "dispatch"], *,
         create: bool = True,
     ) -> int:
+        if os.name != "posix":
+            raise AgentWorkUnavailable("agent_work_lock_unavailable")
         if (
             not self.root.is_absolute()
             or not re.fullmatch(r"[0-9a-f]{64}", owner_tag)

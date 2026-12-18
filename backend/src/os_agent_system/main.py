@@ -275,7 +275,11 @@ def _create_app(
                 ),
             )
     application.state.content_asset_registry = ContentAssetRootRegistry()
-    application.state.runtime_package_identity = runtime_package_identity()
+    # Windows synthesizes POSIX permission bits. A local test app cannot attest a release.
+    application.state.runtime_package_identity = (
+        {} if os.name == "nt" and resolved_settings.environment == "test"
+        else runtime_package_identity()
+    )
 
     @application.middleware("http")
     async def add_request_id(

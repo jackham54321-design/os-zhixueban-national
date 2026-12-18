@@ -3,15 +3,15 @@ export const learningDemos = [
   { slug: "process-states", title: "等CPU，还是等I/O？", topic: "进程状态", minutes: 6,
     lead: "游戏还没轮到运行，和游戏正在等硬盘读完，是同一种“等”吗？",
     takeaway: "能区分就绪与阻塞，并根据事件判断下一状态。",
-    point: "KP-02-041", stage: "STG-02-1", source: "cpu-intro" },
+    point: null, stage: null, source: "cpu-intro" },
   { slug: "cpu-scheduling", title: "短作业来了，要不要换人？", topic: "CPU调度", minutes: 8,
     lead: "长任务已经开始，短任务刚到。先做完，还是立刻切换？",
     takeaway: "能区分非抢占与抢占，亲手排出一条调度时间线。",
-    point: "KP-03-007", stage: "STG-03-2", source: "cpu-sched" },
+    point: "KP-03-001", stage: "STG-03-1", source: "cpu-sched" },
   { slug: "paging-address", title: "程序地址怎样找到内存？", topic: "分页地址转换", minutes: 8,
     lead: "地址2500并不一定就在物理内存的2500处。它怎样找到自己的位置？",
     takeaway: "能拆出页号与偏移，查页表，独立算出物理地址。",
-    point: "KP-04-021", stage: "STG-04-2", source: "vm-paging" },
+    point: "KP-01-001", stage: "STG-01-1", source: "vm-paging" },
 ] as const;
 export type DemoSlug = typeof learningDemos[number]["slug"];
 export type ProcessState = "running" | "ready" | "blocked";

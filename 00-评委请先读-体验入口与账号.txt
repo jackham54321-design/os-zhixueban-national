@@ -1,0 +1,24 @@
+OS 智学伴  |  操作系统作业核对与独立复练
+智学内核 · 上海海洋大学
+
+01  先试一道题  |  不用注册，不用安装
+https://jackham54321-design.github.io/os-zhixueban-national/
+也可以解压源码，双击 docs 文件夹中的 index.html。Windows、macOS、Linux 均可用现代浏览器打开。
+
+保留示例，点「逐步核对」。第 2 步，短任务到达时该不该抢占？
+点「查看推演依据」，对照 A、B 的剩余时间。再点「合上提示，换一道题」，自己写一次。
+可切换到进程同步和磁盘调度。此页仅运行计算规则，不发送作答，不调用云端模型。
+
+02  再看交互课程  |  免登录
+https://os.uplinkwolf.cn/welcome/
+https://os.uplinkwolf.cn/try/cpu-scheduling/
+
+03  本机体验账号  |  点击「进入示例课」自动登录
+按 README.md 安装依赖。在解压后的项目根目录打开终端。
+Windows 运行 py -3.14 start.py
+macOS / Linux 运行 python3 start.py
+浏览器打开 http://127.0.0.1:4401/learn ，点击「进入示例课」。
+系统创建隔离的体验学生，无需填写用户名和密码。仅当前本机服务可用。
+打开「问助教」→「启用本机核对」→「核对作业」，试试页面置换。
+本机版提供原创三课、练习与作业核算，不连接正式教学账号或外部大模型。
+请使用示例数据。结束后在终端按 Ctrl+C。

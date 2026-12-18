@@ -24,11 +24,10 @@ import SchedulingTrace from "./SchedulingTrace.vue";
 import LessonContentFeedback from "./LessonContentFeedback.vue";
 import { usePageHelp } from "../pageHelp";
 import { studioEnabled } from "../motionStudio";
-import finalReviewSources from "../data/finalReviewSources.json";
-import { correctedFinalSource } from "../finalReviewScope";
 import "../exam408Learning.css";
 import "./cpu/cpuReader.css";
 
+const localCourse = import.meta.env.VITE_LOCAL_COURSE === "true";
 const props = defineProps<{ accessToken: string; refreshKey: number }>();
 const emit = defineEmits<{ readerContext: [context: { courseId: string; version: string; binding: string | null }] }>();
 const route = useRoute();
@@ -120,16 +119,6 @@ const activePathType = computed<"beginner" | "final_review" | "exam_408">(() => 
   if (route.query.pathType === "final_review") return "final_review";
   if (route.query.pathType === "exam_408") return "exam_408";
   return "beginner";
-});
-const displayedTeachingBlocks = computed(() => {
-  const current = point.value;
-  if (!current) return [];
-  if (!import.meta.env.DEV || activePathType.value !== "final_review"
-    || current.content_version_id !== finalReviewSources.content_version_id) return current.teaching_blocks;
-  const entry = finalReviewSources.entries[current.source_id as keyof typeof finalReviewSources.entries];
-  if (!entry) return current.teaching_blocks;
-  const reference = [entry.topic_reference, ...entry.school_references.map(correctedFinalSource)].join("\n");
-  return current.teaching_blocks.map(block => ({ ...block, source_reference: reference }));
 });
 const sourceLabel = computed(() => {
   if (!point.value) return "";
@@ -489,7 +478,7 @@ watch(() => route.hash, async hash => {
         v-if="!hasReadingLayers && (activePathType === 'exam_408' || point.teaching_blocks.length)"
         :pilot="cpuReader"
         :has-questions="point.past_exam_questions.length > 0 && (!cpuReader || !teacherReviewOnline)"
-        :has-qa="!teacherReviewOnline"
+        :has-qa="!localCourse && !teacherReviewOnline"
         :has-worked="hasWorkedExample"
         :has-checkpoints="hasCheckpoint"
         @change="(size, focused) => { readingFont = size; focusedReading = focused; }"
@@ -599,9 +588,7 @@ watch(() => route.hash, async hash => {
         id="fusion-lesson-body"
         tabindex="-1"
         :access-token="props.accessToken"
-        :blocks="displayedTeachingBlocks"
-        :dispatch-lab="cpuReader && point.source_id === 'KP-03-007' && activePathType==='beginner' && !teacherReviewOnline"
-        @inspect-dispatch="exampleQuestion=$event"
+        :blocks="point.teaching_blocks"
         :path-type="activePathType"
         :interactive-examples="true"
         :fusion-sections="true"
@@ -615,11 +602,11 @@ watch(() => route.hash, async hash => {
         } : undefined"
       >
         <template v-if="hasReadingLayers" #reading-tools>
-          <Exam408ReadingTools compact :has-questions="point.past_exam_questions.length > 0" :has-qa="!teacherReviewOnline" @change="(size, focused) => { readingFont = size; focusedReading = focused; }" />
+          <Exam408ReadingTools compact :has-questions="point.past_exam_questions.length > 0" :has-qa="!localCourse && !teacherReviewOnline" @change="(size, focused) => { readingFont = size; focusedReading = focused; }" />
         </template>
       </TeachingBlockRenderer>
 
-      <LessonContentFeedback v-if="!teacherReviewOnline && point.course_path_binding_id && stageId"
+      <LessonContentFeedback v-if="!localCourse && !teacherReviewOnline && point.course_path_binding_id && stageId"
         :access-token="accessToken" :context="{
           course_id: point.course_id, content_version_id: point.content_version_id,
           course_path_binding_id: point.course_path_binding_id, path_type: activePathType,
@@ -801,7 +788,7 @@ watch(() => route.hash, async hash => {
 
       <h3 v-if="activePathType === 'exam_408' && !teacherReviewOnline" id="exam408-qa-anchor" tabindex="-1" class="exam408-qa-anchor">课程答疑</h3>
       <KnowledgePointQaCard
-        v-if="!teacherReviewOnline"
+        v-if="!localCourse && !teacherReviewOnline"
         :id="activePathType === 'exam_408' ? undefined : 'exam408-qa-anchor'"
         tabindex="-1"
         :access-token="props.accessToken"
