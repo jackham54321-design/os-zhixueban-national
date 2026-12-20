@@ -36,7 +36,7 @@ async function cancel(item:Review,upgrade=false){
 </script>
 <template>
 <section class="desk" aria-label="作业诊断">
-  <TraceLesson v-if="active&&Object.hasOwn(traceTopics,active.skill)" :review="active" :page="page" :owner="owner" @back="active=undefined"/>
+  <TraceLesson v-if="active&&Object.hasOwn(traceTopics,active.skill)" :review="active" :page="page" :owner="owner" :can-ask="canAsk" @ask="$emit('ask',$event)" @back="active=undefined"/>
   <WorkTransfer v-else-if="active" :token="token" :page="page" :owner="owner" :skill="active.skill as ClassicSkill" :review="active" @back="active=undefined"/>
   <template v-else>
     <div v-for="item in items" class="return" :key="item.skill">

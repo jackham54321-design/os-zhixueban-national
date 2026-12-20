@@ -5,33 +5,56 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-HASH'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>从哪一步开始不同？ · OS 智学伴</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f2;color:#182f31;font:16px/1.65 system-ui,"PingFang SC","Microsoft Yahei",sans-serif}
-main{max-width:1040px;margin:auto;padding:30px clamp(16px,4vw,42px)}
-header,nav,.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-header{justify-content:space-between;padding-bottom:22px;border-bottom:1px solid #c8d6cc}
-strong{letter-spacing:.04em}small,footer{color:#49675f;font-size:14px}h1{font-size:clamp(26px,4vw,40px);letter-spacing:-.035em;line-height:1.2;margin:34px 0 12px}
-h2{font-size:21px;line-height:1.4;margin:0 0 12px}p{margin:8px 0 18px;overflow-wrap:anywhere}
-nav{margin:24px 0 16px}button,input{font:inherit;color:inherit;border:1px solid #b8ccc4;padding:10px 14px;border-radius:10px;background:white;min-height:44px}
-button{cursor:pointer;font-weight:600;line-height:1.4}button:hover{border-color:#02765d;background:#effaf4}
-button[aria-pressed=true],.primary{background:#096653;color:white;border-color:transparent}.primary:hover,button[aria-pressed=true]:hover{background:#044f42}
-:focus-visible{outline:3px solid #b77011;outline-offset:3px}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-form,section{padding:clamp(18px,3vw,28px);border-radius:18px;background:#fff;border:1px solid #dae4de}
-section{background:#e6f1eb;border-color:#c9ded2;align-self:start;outline:none;overflow-wrap:anywhere}
-label{display:block;font-size:14px;font-weight:600;margin:14px 0}input{width:100%;display:block;margin-top:6px;font:16px/1.5 ui-monospace,monospace;min-width:0}
-input[readonly]{background:#f1f5f2}#error{color:#9b330a;font-weight:600}#error:empty{display:none}footer{margin-top:22px}
-.track{display:flex;gap:5px;flex-wrap:wrap;margin:18px 0 12px}.track span,.track button{display:grid;place-items:center;min-width:44px;min-height:44px;background:white;border-radius:8px;padding:6px 9px;font:600 17px/1.4 ui-monospace,monospace}
-.track .different{background:#ffdfa9;color:#753400;border:2px solid #9a5800}.track [aria-current=step]{background:#096653;color:#fff}
-.hint{border-top:1px solid #b3cfc0;padding-top:14px;margin-top:18px}#board button+button{margin-left:0}
-@media(max-width:700px){.grid{grid-template-columns:1fr}main{padding-top:20px}nav button{flex:1;padding:8px 4px;font-size:14px}h1{margin-top:24px}}
+:root{color-scheme:light;--blue:#304fcc;--ink:#1f2638;--muted:#586175;--line:#dedfd8}
+*{box-sizing:border-box}body{margin:0;background:#faf9f3;color:var(--ink);font:16px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1190px;margin:auto;padding:0 clamp(16px,4vw,48px) 26px}
+header,nav,.row,.date-card,.job,.tokens{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+header{min-height:74px;border-bottom:1px solid var(--line);gap:12px}
+header b{font-size:18px}header small{margin-left:auto}
+.logo{display:grid;place-items:center;width:38px;height:38px;transform:rotate(-6deg);background:#ddf76a;border:2px solid;border-radius:11px;box-shadow:2px 2px;font:bold 17px system-ui}
+h1{font-size:clamp(25px,3vw,38px);letter-spacing:-.035em;line-height:1.24;margin:36px 0 12px}
+h2{font-size:22px;line-height:1.4;margin:0 0 13px}
+p{margin:8px 0 16px;overflow-wrap:anywhere}small,footer{color:var(--muted);font-size:14px;line-height:1.6}small{display:block}
+#rail{list-style:none;display:flex;margin:0;padding:0;gap:0}
+#rail li{flex:1;border-top:4px solid #e1e2db;color:#667084;padding:9px 3px 0;font-size:14px;font-weight:550}
+#rail li+li{margin-left:6px}#rail [aria-current=step]{color:var(--blue);border-color:var(--blue)}#rail li.past{border-color:#7eccae;color:#22634e}
+nav{margin:24px 0 14px}
+button,input{font:inherit;color:inherit;border:1px solid #d6d9e1;padding:10px 15px;border-radius:11px;background:white;min-height:44px;min-width:0}
+button{cursor:pointer;font-weight:600;line-height:1.4}button:hover{border-color:var(--blue);background:#f3f5ff}
+button[aria-pressed=true],.primary{background:var(--blue);color:white;border-color:transparent}.primary:hover,button[aria-pressed=true]:hover{background:#213eb8}
+button.link{border:none;background:none;color:var(--blue);padding:8px 0}
+:focus-visible{outline:3px solid #c2570a;outline-offset:3px}
+.grid{display:grid;grid-template-columns:minmax(0,41fr) minmax(0,59fr);gap:20px;align-items:start}
+form,section{padding:clamp(16px,2.5vw,30px);border-radius:20px;background:#fff;border:1px solid var(--line);box-shadow:0 5px 10px #24263904;scroll-margin-top:14px;outline:none;overflow-wrap:anywhere;min-width:0}
+section{border-top:4px solid #b8b0fc}
+label{display:block;font-size:14px;font-weight:600;margin:15px 0}
+input,.given{width:100%;display:block;margin-top:6px;font:16px/1.5 ui-monospace,monospace;min-width:0}
+input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-radius:10px;white-space:pre-wrap}
+#error{color:#9b330a;font-weight:600}#error:empty,.tokens:empty{display:none}footer{margin-top:20px}
+.track,.arrival{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 16px}
+.track span,.track button,.job b{display:grid;place-items:center;min-width:42px;min-height:42px;background:#f4f5fa;border-radius:10px;padding:5px 9px;font:600 17px/1.4 ui-monospace,monospace}
+.track button{min-width:44px;min-height:44px}.track .different{background:#ffe4bd;color:#7b3a00;border:2px solid #d17c20}.track [aria-current=step]{background:var(--blue);color:#fff}
+.arrival{display:grid;padding:16px;background:#f7f8fc;border-radius:14px;gap:9px}
+.job{font-size:15px;font-variant-numeric:tabular-nums}.job strong{margin-left:auto}
+.job b{min-width:32px;min-height:32px;color:#1f2638}
+.hint,.follow{border-top:1px solid var(--line);padding-top:13px;margin-top:16px;font-size:15px}
+.eyebrow{font-weight:650;color:var(--blue);margin-bottom:5px}.probe,.feedback,.follow{background:#f0f4ff;padding:16px;border-radius:13px;margin:14px 0}
+.feedback,.follow{background:#ecf9ef;border:none}.follow small{margin-top:8px}.probe .row,.tokens{margin:10px 0 12px}
+.probe .primary{min-width:60px}.guess{flex:1;min-width:72px;margin-top:0}
+.date-card{margin-top:14px;padding:12px 16px;background:#eef9e5;border:1px solid #d1e6ca;border-radius:15px}.date-card>div{margin-right:auto}
+@media(max-width:730px){.grid{grid-template-columns:1fr;gap:14px}header{min-height:61px}nav{gap:6px;margin:16px 0 12px}nav button{flex:1;padding:9px 2px;font-size:14px}h1{margin-top:22px}h2{font-size:20px}#rail li{font-size:13px}body{font-size:15px}form label{margin:10px 0}.row button{font-size:14px;padding:10px 12px}.row .primary{flex-grow:1}.arrival{padding:11px}.job{font-size:14px}.job b{min-width:29px;min-height:29px}.track span,.track button{font-size:15px}.tokens{gap:5px}.tokens button{padding:8px 11px;min-width:44px}}
+@media(prefers-reduced-motion:no-preference){button{transition:transform .17s ease}button:active{transform:translateY(1px)}}
+/*RACE*/
 </style>
 <main>
-<header><strong>OS 智学伴</strong><small>操作系统 · 作业核对</small></header>
+<header><span class="logo" aria-hidden="true">OS</span><b>智学伴</b><small>操作系统 · 作业核对</small></header>
+<div id="plans" aria-live="polite"></div>
 <h1>从哪一步开始不同？</h1>
-<p>试试这份错解，或填入自己的步骤。先找分歧，再换一道题独立算。</p>
+<p>先点「逐步核对」试试这份错解，也可以换成自己的题。</p>
+<ol id="rail" aria-label="学习步骤"><li>核对作答</li><li>找出原因</li><li>独立做题</li><li>安排复练</li></ol>
 <nav aria-label="题型"></nav>
 <div class="grid">
-<form autocomplete="off">
+<form autocomplete="off" tabindex="-1">
 <h2 id="name">按规则推演</h2>
 <div id="fields"></div>
 <p role="alert" id="error"></p>
@@ -39,7 +62,7 @@ input[readonly]{background:#f1f5f2}#error{color:#9b330a;font-weight:600}#error:e
 </form>
 <section id="board" aria-live="polite" tabindex="-1"><noscript>请使用支持 JavaScript 的现代浏览器打开本页。</noscript></section>
 </div>
-<footer>本页使用课程中的计算规则，在浏览器内完成推演。无需登录，不上传作答，不调用在线模型。</footer>
+<footer>本页用课程规则在浏览器内推演，不上传作答，不调用在线模型。只有确认复练才会在本机保存安排。</footer>
 </main>
 <script>/*CODE*/</script>
 </html>

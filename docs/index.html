@@ -2,36 +2,84 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-C8St7s2Ggl7fJetPKv3yzfXhw4+BLejUc4gW5tkwJoc='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fL+nUcsIsxteuaRp5s/nUhvlwJ96+XYnRpZm6wc8hc4='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>从哪一步开始不同？ · OS 智学伴</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f2;color:#182f31;font:16px/1.65 system-ui,"PingFang SC","Microsoft Yahei",sans-serif}
-main{max-width:1040px;margin:auto;padding:30px clamp(16px,4vw,42px)}
-header,nav,.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-header{justify-content:space-between;padding-bottom:22px;border-bottom:1px solid #c8d6cc}
-strong{letter-spacing:.04em}small,footer{color:#49675f;font-size:14px}h1{font-size:clamp(26px,4vw,40px);letter-spacing:-.035em;line-height:1.2;margin:34px 0 12px}
-h2{font-size:21px;line-height:1.4;margin:0 0 12px}p{margin:8px 0 18px;overflow-wrap:anywhere}
-nav{margin:24px 0 16px}button,input{font:inherit;color:inherit;border:1px solid #b8ccc4;padding:10px 14px;border-radius:10px;background:white;min-height:44px}
-button{cursor:pointer;font-weight:600;line-height:1.4}button:hover{border-color:#02765d;background:#effaf4}
-button[aria-pressed=true],.primary{background:#096653;color:white;border-color:transparent}.primary:hover,button[aria-pressed=true]:hover{background:#044f42}
-:focus-visible{outline:3px solid #b77011;outline-offset:3px}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
-form,section{padding:clamp(18px,3vw,28px);border-radius:18px;background:#fff;border:1px solid #dae4de}
-section{background:#e6f1eb;border-color:#c9ded2;align-self:start;outline:none;overflow-wrap:anywhere}
-label{display:block;font-size:14px;font-weight:600;margin:14px 0}input{width:100%;display:block;margin-top:6px;font:16px/1.5 ui-monospace,monospace;min-width:0}
-input[readonly]{background:#f1f5f2}#error{color:#9b330a;font-weight:600}#error:empty{display:none}footer{margin-top:22px}
-.track{display:flex;gap:5px;flex-wrap:wrap;margin:18px 0 12px}.track span,.track button{display:grid;place-items:center;min-width:44px;min-height:44px;background:white;border-radius:8px;padding:6px 9px;font:600 17px/1.4 ui-monospace,monospace}
-.track .different{background:#ffdfa9;color:#753400;border:2px solid #9a5800}.track [aria-current=step]{background:#096653;color:#fff}
-.hint{border-top:1px solid #b3cfc0;padding-top:14px;margin-top:18px}#board button+button{margin-left:0}
-@media(max-width:700px){.grid{grid-template-columns:1fr}main{padding-top:20px}nav button{flex:1;padding:8px 4px;font-size:14px}h1{margin-top:24px}}
+:root{color-scheme:light;--blue:#304fcc;--ink:#1f2638;--muted:#586175;--line:#dedfd8}
+*{box-sizing:border-box}body{margin:0;background:#faf9f3;color:var(--ink);font:16px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1190px;margin:auto;padding:0 clamp(16px,4vw,48px) 26px}
+header,nav,.row,.date-card,.job,.tokens{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+header{min-height:74px;border-bottom:1px solid var(--line);gap:12px}
+header b{font-size:18px}header small{margin-left:auto}
+.logo{display:grid;place-items:center;width:38px;height:38px;transform:rotate(-6deg);background:#ddf76a;border:2px solid;border-radius:11px;box-shadow:2px 2px;font:bold 17px system-ui}
+h1{font-size:clamp(25px,3vw,38px);letter-spacing:-.035em;line-height:1.24;margin:36px 0 12px}
+h2{font-size:22px;line-height:1.4;margin:0 0 13px}
+p{margin:8px 0 16px;overflow-wrap:anywhere}small,footer{color:var(--muted);font-size:14px;line-height:1.6}small{display:block}
+#rail{list-style:none;display:flex;margin:0;padding:0;gap:0}
+#rail li{flex:1;border-top:4px solid #e1e2db;color:#667084;padding:9px 3px 0;font-size:14px;font-weight:550}
+#rail li+li{margin-left:6px}#rail [aria-current=step]{color:var(--blue);border-color:var(--blue)}#rail li.past{border-color:#7eccae;color:#22634e}
+nav{margin:24px 0 14px}
+button,input{font:inherit;color:inherit;border:1px solid #d6d9e1;padding:10px 15px;border-radius:11px;background:white;min-height:44px;min-width:0}
+button{cursor:pointer;font-weight:600;line-height:1.4}button:hover{border-color:var(--blue);background:#f3f5ff}
+button[aria-pressed=true],.primary{background:var(--blue);color:white;border-color:transparent}.primary:hover,button[aria-pressed=true]:hover{background:#213eb8}
+button.link{border:none;background:none;color:var(--blue);padding:8px 0}
+:focus-visible{outline:3px solid #c2570a;outline-offset:3px}
+.grid{display:grid;grid-template-columns:minmax(0,41fr) minmax(0,59fr);gap:20px;align-items:start}
+form,section{padding:clamp(16px,2.5vw,30px);border-radius:20px;background:#fff;border:1px solid var(--line);box-shadow:0 5px 10px #24263904;scroll-margin-top:14px;outline:none;overflow-wrap:anywhere;min-width:0}
+section{border-top:4px solid #b8b0fc}
+label{display:block;font-size:14px;font-weight:600;margin:15px 0}
+input,.given{width:100%;display:block;margin-top:6px;font:16px/1.5 ui-monospace,monospace;min-width:0}
+input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-radius:10px;white-space:pre-wrap}
+#error{color:#9b330a;font-weight:600}#error:empty,.tokens:empty{display:none}footer{margin-top:20px}
+.track,.arrival{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 16px}
+.track span,.track button,.job b{display:grid;place-items:center;min-width:42px;min-height:42px;background:#f4f5fa;border-radius:10px;padding:5px 9px;font:600 17px/1.4 ui-monospace,monospace}
+.track button{min-width:44px;min-height:44px}.track .different{background:#ffe4bd;color:#7b3a00;border:2px solid #d17c20}.track [aria-current=step]{background:var(--blue);color:#fff}
+.arrival{display:grid;padding:16px;background:#f7f8fc;border-radius:14px;gap:9px}
+.job{font-size:15px;font-variant-numeric:tabular-nums}.job strong{margin-left:auto}
+.job b{min-width:32px;min-height:32px;color:#1f2638}
+.hint,.follow{border-top:1px solid var(--line);padding-top:13px;margin-top:16px;font-size:15px}
+.eyebrow{font-weight:650;color:var(--blue);margin-bottom:5px}.probe,.feedback,.follow{background:#f0f4ff;padding:16px;border-radius:13px;margin:14px 0}
+.feedback,.follow{background:#ecf9ef;border:none}.follow small{margin-top:8px}.probe .row,.tokens{margin:10px 0 12px}
+.probe .primary{min-width:60px}.guess{flex:1;min-width:72px;margin-top:0}
+.date-card{margin-top:14px;padding:12px 16px;background:#eef9e5;border:1px solid #d1e6ca;border-radius:15px}.date-card>div{margin-right:auto}
+@media(max-width:730px){.grid{grid-template-columns:1fr;gap:14px}header{min-height:61px}nav{gap:6px;margin:16px 0 12px}nav button{flex:1;padding:9px 2px;font-size:14px}h1{margin-top:22px}h2{font-size:20px}#rail li{font-size:13px}body{font-size:15px}form label{margin:10px 0}.row button{font-size:14px;padding:10px 12px}.row .primary{flex-grow:1}.arrival{padding:11px}.job{font-size:14px}.job b{min-width:29px;min-height:29px}.track span,.track button{font-size:15px}.tokens{gap:5px}.tokens button{padding:8px 11px;min-width:44px}}
+@media(prefers-reduced-motion:no-preference){button{transition:transform .17s ease}button:active{transform:translateY(1px)}}
+.race,.race-bars{font:500 15px/1.55 system-ui,"PingFang SC",sans-serif;letter-spacing:normal;color:#202b3c;font-variant-numeric:tabular-nums;min-width:0}
+.race{margin:16px 0;padding:14px clamp(8px,3vw,18px);border-radius:16px;background:#f6f8fc;border:1px solid #dce3ed}
+.race-heading{font-weight:700}
+.race-bars{display:grid;gap:7px;margin:12px 0}
+.race-meter{display:grid;grid-template-columns:minmax(1.4em,max-content) 1fr auto;align-items:center;gap:9px}
+.race-scale{height:17px;border-radius:4px;background:#e6eaf2;overflow:hidden}
+.race-scale>div{height:100%;background-image:linear-gradient(to left,#fff 1.7px,transparent 1.7px);background-size:var(--unit,100%) 100%;border-radius:3px}
+:is(.race,.race-bars,.arrival) .ink-0{background-color:#a7c7ef}:is(.race,.race-bars,.arrival) .ink-1{background-color:#ffa6a3}:is(.race,.race-bars,.arrival) .ink-2{background-color:#91dcc1}:is(.race,.race-bars,.arrival) .ink-3{background-color:#ffda84}:is(.race,.race-bars,.arrival) .ink-4{background-color:#c5b7f6}:is(.race,.race-bars,.arrival) .ink-5{background-color:#ffbc8e}:is(.race,.race-bars,.arrival) .ink-6{background-color:#cce87a}:is(.race,.race-bars,.arrival) .ink-7{background-color:#e9afd3}
+.race-plot{position:relative;margin:18px 0 0 47px;display:grid;gap:8px}
+.race-key{position:absolute;left:-48px;top:4px;font-size:13px}
+.race-key:nth-of-type(2){top:42px}
+.race-line{height:30px;position:relative;border-radius:5px;overflow:hidden;background:repeating-linear-gradient(125deg,#edf0f4 0 4px,#fff 4px 6px)}
+.race-line>span{container-type:inline-size;position:absolute;text-align:center;font-size:13px;height:100%;line-height:30px;overflow:hidden;box-shadow:inset -1px 0 white}
+.race-cursor{position:absolute;top:-5px;bottom:21px;pointer-events:none;z-index:1;border-left:2px solid #344f78;transform:translateX(-1px)}
+.race-line>span>b{position:relative;z-index:2;border-radius:3px;background-color:inherit;padding:0 1px}
+.race-cursor:before{content:"";position:absolute;left:-5px;top:-1px;border:4px solid transparent;border-top:6px solid #344f78}
+.race-axis{line-height:17px;font-size:12px;display:flex;justify-content:space-between;color:#495878}
+.race-axis>b{position:absolute;transform:translateX(-50%)}
+.race-controls{display:flex;gap:6px;flex-wrap:wrap}
+.race .race-controls button{flex:1;min-width:52px;min-height:44px;width:auto;padding:6px 3px;margin:10px 0 0;font:600 14px/1.35 system-ui;border-radius:10px;border:1px solid #b9c9dc;background:white;color:#223764;cursor:pointer}
+.race .race-controls button[aria-pressed=true]{background:#304fcc;color:white;border-color:#344f78}
+.race p.race-summary{font-size:14px;margin:10px 0 0}
+@media(prefers-reduced-motion:no-preference){.race-output .race-scale>div{animation:raceMeasure .24s ease-out;transform-origin:left}@keyframes raceMeasure{from{opacity:.5}}}
+
+@container (max-width: 11px){.race-line>span>b{visibility:hidden}}
+
 </style>
 <main>
-<header><strong>OS 智学伴</strong><small>操作系统 · 作业核对</small></header>
+<header><span class="logo" aria-hidden="true">OS</span><b>智学伴</b><small>操作系统 · 作业核对</small></header>
+<div id="plans" aria-live="polite"></div>
 <h1>从哪一步开始不同？</h1>
-<p>试试这份错解，或填入自己的步骤。先找分歧，再换一道题独立算。</p>
+<p>先点「逐步核对」试试这份错解，也可以换成自己的题。</p>
+<ol id="rail" aria-label="学习步骤"><li>核对作答</li><li>找出原因</li><li>独立做题</li><li>安排复练</li></ol>
 <nav aria-label="题型"></nav>
 <div class="grid">
-<form autocomplete="off">
+<form autocomplete="off" tabindex="-1">
 <h2 id="name">按规则推演</h2>
 <div id="fields"></div>
 <p role="alert" id="error"></p>
@@ -39,23 +87,23 @@ input[readonly]{background:#f1f5f2}#error{color:#9b330a;font-weight:600}#error:e
 </form>
 <section id="board" aria-live="polite" tabindex="-1"><noscript>请使用支持 JavaScript 的现代浏览器打开本页。</noscript></section>
 </div>
-<footer>本页使用课程中的计算规则，在浏览器内完成推演。无需登录，不上传作答，不调用在线模型。</footer>
+<footer>本页用课程规则在浏览器内推演，不上传作答，不调用在线模型。只有确认复练才会在本机保存安排。</footer>
 </main>
 <script>"use strict";
 (() => {
   // src/learningDemos.ts
   function schedule(jobs, preemptive) {
     if (!jobs.length || jobs.some((job) => !Number.isInteger(job.arrival) || job.arrival < 0 || !Number.isInteger(job.duration) || job.duration < 1 || job.duration > 100) || new Set(jobs.map((job) => job.id)).size !== jobs.length) throw new Error("invalid jobs");
-    const remaining = new Map(jobs.map((job) => [job.id, job.duration]));
+    const remaining2 = new Map(jobs.map((job) => [job.id, job.duration]));
     const trace = [];
     let time = 0;
     let active;
-    while ([...remaining.values()].some((value) => value > 0)) {
-      const ready = jobs.filter((job) => job.arrival <= time && remaining.get(job.id) > 0);
-      ready.sort((a, b) => remaining.get(a.id) - remaining.get(b.id) || a.arrival - b.arrival || a.id.localeCompare(b.id));
+    while ([...remaining2.values()].some((value) => value > 0)) {
+      const ready = jobs.filter((job) => job.arrival <= time && remaining2.get(job.id) > 0);
+      ready.sort((a, b) => remaining2.get(a.id) - remaining2.get(b.id) || a.arrival - b.arrival || a.id.localeCompare(b.id));
       if (!active || preemptive) {
         const shortest = ready[0];
-        if (!active || shortest && remaining.get(shortest.id) < remaining.get(active.id)) active = shortest;
+        if (!active || shortest && remaining2.get(shortest.id) < remaining2.get(active.id)) active = shortest;
       }
       if (!active) {
         time = Math.min(...jobs.filter((job) => job.arrival > time).map((job) => job.arrival));
@@ -64,9 +112,9 @@ input[readonly]{background:#f1f5f2}#error{color:#9b330a;font-weight:600}#error:e
       const last = trace.at(-1);
       if (last?.id === active.id && last.end === time) last.end += 1;
       else trace.push({ id: active.id, start: time, end: time + 1 });
-      remaining.set(active.id, remaining.get(active.id) - 1);
+      remaining2.set(active.id, remaining2.get(active.id) - 1);
       time += 1;
-      if (remaining.get(active.id) === 0) active = void 0;
+      if (remaining2.get(active.id) === 0) active = void 0;
     }
     return trace;
   }
@@ -115,6 +163,7 @@ input[readonly]{background:#f1f5f2}#error{color:#9b330a;font-weight:600}#error:e
   }
 
   // src/workTraces.ts
+  var traceTopics = { SJF: "短作业优先", SRTF: "最短剩余时间", PV: "信号量与阻塞", SSTF: "最短寻道优先", LOOK: "LOOK 磁盘调度" };
   var traceTitles = { cpu: "CPU 调度", sync: "进程同步", disk: "磁盘调度" };
   var samples = {
     cpu: { algorithm: "SRTF", jobs: "A:0 7; B:2 4; C:4 1", work: "A C B" },
@@ -222,7 +271,7 @@ input[readonly]{background:#f1f5f2}#error{color:#9b330a;font-weight:600}#error:e
       requireInput(jobs.length >= 2 && jobs.length <= 8 && new Set(jobs.map((j) => j.id)).size === jobs.length, "请填 2 至 8 个不重名的进程。");
       const label = mode === "SJF" ? "SRTF" : "SJF";
       const steps = cpu(jobs, mode);
-      return { skill: mode, steps, metric: "完成时刻 " + steps.at(-1).end, alternate: { label, steps: cpu(jobs, label) } };
+      return { skill: mode, jobs, steps, metric: "完成时刻 " + steps.at(-1).end, alternate: { label, steps: cpu(jobs, label) } };
     }
     if (kind2 === "sync") {
       const events = split(f.events.replaceAll("：", ":"));
@@ -251,12 +300,12 @@ input[readonly]{background:#f1f5f2}#error{color:#9b330a;font-weight:600}#error:e
       return String(Number(v));
     });
   }
-  function compare(run, work) {
+  function compare(run, work2) {
     const expected = run.steps.map((s) => s.answer);
-    const at = expected.findIndex((x, i) => x !== work[i]);
-    const mismatch = at < 0 && work.length > expected.length ? expected.length : at;
+    const at = expected.findIndex((x, i) => x !== work2[i]);
+    const mismatch = at < 0 && work2.length > expected.length ? expected.length : at;
     const alt = run.alternate;
-    const compatible = alt && alt.steps.length === work.length && alt.steps.every((s, i) => s.answer === work[i]);
+    const compatible = alt && alt.steps.length === work2.length && alt.steps.every((s, i) => s.answer === work2[i]);
     return { mismatch, compatible: mismatch >= 0 && compatible ? alt.label : null };
   }
   function challenge(skill, seed2, delayed) {
@@ -283,6 +332,243 @@ input[readonly]{background:#f1f5f2}#error{color:#9b330a;font-weight:600}#error:e
     } };
   }
 
+  // src/traceCoach.ts
+  function focusFor(mismatch, compatible, probe) {
+    if (mismatch < 0 || probe === true) return "apply";
+    return compatible && probe !== false ? "contrast" : "rebuild";
+  }
+  function adaptation(skill, correct) {
+    if (correct) return "这一步改对了。换一组条件，独立排完整道题。";
+    if (skill === "PV") return "下题先缩到四次操作，盯住信号量第一次变负的时刻。";
+    if (skill === "SSTF" || skill === "LOOK") return "下题先减到三条请求，集中判断磁头的第一步。";
+    return "下题只留两个进程，先练新进程到达时要不要换人。";
+  }
+  function evidenceLine(earlier2, correct, review2) {
+    const from = review2 ? "这次到期复练，" : earlier2 ? "上题的顺序符合 " + earlier2 + "。这次" : "这次";
+    return from + "独立排对了顺序，" + (correct ? "条件改变后也判断对了。下次隔一段时间再试。" : "但条件改变后还会出错。下一次先练这个判断。");
+  }
+  function nextMove(skill, focus) {
+    if (focus === "apply") return "换一组条件，不看提示，自己排完所有步骤。";
+    const contrasts = {
+      SRTF: "这两种规则在新任务到达时分开。先判断此刻能不能抢占。",
+      SJF: "短任务到了，先判断正在运行的任务是否必须让位。",
+      PV: "把信号量的变化和等待的人数放在一起看。",
+      LOOK: "先沿当前方向找，比较一下只看距离会怎样走。",
+      SSTF: "不考虑方向，比较每个请求到磁头的距离。"
+    };
+    if (focus === "contrast") return contrasts[skill];
+    if (skill === "PV") return "先不管后面的队列，只算这次 P 或 V 之后的值。";
+    if (skill === "LOOK" || skill === "SSTF") return skill === "LOOK" ? "先排除当前方向够不到的请求。没有候选时才折返。" : "先从当前磁头位置算距离，同距按请求顺序。";
+    return "先排除还没到的任务，再看已到任务还要运行多久。";
+  }
+  function transfer(skill, seed2, focus, delayed = false) {
+    if (skill !== "SRTF" && skill !== "SJF") {
+      const sheet = challenge(skill, seed2, delayed);
+      if (focus === "rebuild" && !delayed) {
+        if (skill === "PV") {
+          sheet.fields.initial = "1";
+          sheet.fields.events = sheet.fields.events.split(" ").slice(0, 4).join(" ");
+        } else sheet.fields.requests = sheet.fields.requests.split(" ").slice(1).join(" ");
+      }
+      return sheet;
+    }
+    const names = ["ABC", "BCA", "CAB", "ACB", "CBA", "BAC"][seed2 % 6];
+    const arrival = 1 + seed2 % 3, left = 4 + Math.floor(seed2 / 3) % 4;
+    const change = focus === "apply" ? seed2 % 3 - 1 : -1;
+    const jobs = [names[0] + ":0 " + (arrival + left), names[1] + ":" + arrival + " " + (left + change)];
+    if (focus !== "rebuild" || delayed) jobs.push(names[2] + ":" + (arrival + 2) + " 1");
+    if (delayed) jobs.push("D:" + (arrival + 4) + " " + (2 + seed2 % 3));
+    return { kind: "cpu", fields: { algorithm: skill, jobs: jobs.join("; "), work: "" } };
+  }
+  function scene(jobs, preemptive, t) {
+    const trace = schedule(jobs, preemptive);
+    const other = schedule(jobs, !preemptive);
+    const tasks = atTick(jobs, trace, t);
+    const active = atTime(trace, t)?.id;
+    const previous = atTime(trace, t - 1)?.id;
+    const choices = tasks.filter((j) => j.left > 0 && j.arrival <= t);
+    return { trace, other, tasks, choices, active, previous };
+  }
+  function decision(run, at) {
+    const t = run.steps[at]?.start;
+    if (!run.jobs || t == null) return;
+    return { ...scene(run.jobs, run.skill === "SRTF", t), t };
+  }
+  function topic(skill) {
+    return skill + " · " + traceTopics[skill];
+  }
+  function verifyTransfer(run) {
+    const jobs = run.jobs;
+    if (jobs && jobs.length >= 2) {
+      const [a, b] = jobs;
+      if (a.arrival >= b.arrival || jobs.slice(2).some((j) => j.arrival <= b.arrival)) return;
+      const left = a.duration - (b.arrival - a.arrival);
+      if (left <= 1) return;
+      const duration = b.duration < left ? left : left - 1;
+      const changed = jobs.map((j) => j === b ? { ...j, duration } : j);
+      const active = scene(changed, run.skill === "SRTF", b.arrival).active;
+      const tie = duration === left;
+      return {
+        question: "只把 " + b.id + " 的运行时长改为 " + duration + "。时刻 " + b.arrival + "，谁运行？",
+        options: [a.id, b.id].sort(),
+        expected: active,
+        reason: a.id + " 还剩 " + left + "，" + b.id + " 需要 " + duration + "。" + (run.skill === "SJF" ? "SJF 不抢占。" : tie ? "同长不抢占，原进程继续。" : "新进程严格更短，应当抢占。")
+      };
+    }
+    if (run.skill === "PV") {
+      const s = run.steps.find((step) => step.queue?.length);
+      if (!s?.queue) return;
+      return {
+        question: "第 " + (run.steps.indexOf(s) + 1) + " 步后，若另一个进程立刻执行 V，队首会怎样？",
+        options: ["直接运行", "回到就绪队列", "仍然阻塞"],
+        expected: "回到就绪队列",
+        reason: "V 唤醒队首 " + s.queue[0] + "，它还要等 CPU 调度才能运行。"
+      };
+    }
+    if (run.skill === "LOOK" || run.skill === "SSTF") {
+      const first = run.steps[0], from = first.from;
+      const destinations = run.steps.map((s) => s.to);
+      const choices = destinations.filter((v) => first.to > from ? v < from : v > from);
+      if (!choices.length) return;
+      const opposite = choices.sort((a, b) => Math.abs(a - from) - Math.abs(b - from))[0];
+      const target = run.skill === "LOOK" ? opposite : first.to;
+      return {
+        question: "从 " + from + " 出发，若磁头先朝" + (first.to > from ? "小" : "大") + "磁道号方向移动，按原算法先选哪道？",
+        options: [opposite, first.to].sort((a, b) => a - b).map(String),
+        expected: String(target),
+        reason: run.skill === "LOOK" ? "LOOK 先在指定方向找最近请求，选 " + target + "。" : "SSTF 只比较距离，初始方向不影响选择。"
+      };
+    }
+  }
+  function traceFeedback(run, at, compatible, answer) {
+    if (!run.jobs || at < 0 || !run.steps[at]) return "";
+    const t = run.steps[at].start;
+    const chosen = run.jobs.find((j) => j.id === answer);
+    const next = run.alternate?.steps[at];
+    if (compatible && next && next.start !== t) {
+      return compatible + " 的第 " + (at + 1) + " 段从时刻 " + next.start + " 开始，" + run.skill + " 却在时刻 " + t + " 就要选。先对齐时间，再比较进程。";
+    }
+    if (chosen && chosen.arrival > t) return chosen.id + " 到时刻 " + chosen.arrival + " 才来，时刻 " + t + " 还不能选。";
+    if (answer && !chosen) return "进程表中没有 " + answer + "，先检查进程名。";
+    return "";
+  }
+
+  // src/cpuRace.ts
+  function node(parent, tag, cls, text = "") {
+    const element = document.createElement(tag);
+    element.className = cls;
+    element.textContent = text;
+    parent.append(element);
+    return element;
+  }
+  function remaining(parent, jobs, t, preemptive) {
+    const frame = scene(jobs, preemptive, t);
+    const rows = node(parent, "div", "race-bars");
+    const peak = Math.max(...frame.choices.map((c) => c.left));
+    for (const task of frame.choices) {
+      const row = node(rows, "div", "race-meter");
+      node(row, "b", "", task.id);
+      const scale = node(row, "div", "race-scale");
+      const fill = node(scale, "div", "ink-" + jobs.findIndex((j) => j.id === task.id));
+      fill.style.width = 100 * task.left / peak + "%";
+      if (peak <= 12) fill.style.setProperty("--unit", 100 / task.left + "%");
+      node(row, "span", "", "剩 " + task.left);
+    }
+  }
+  function paintRace(root, jobs, preemptive, t) {
+    const start = scene(jobs, preemptive, t);
+    const prev = start.choices.find((j) => j.id === start.previous);
+    const incoming = start.choices.find((j) => j.arrival === t);
+    root.replaceChildren();
+    root.classList.add("race");
+    const title = node(root, "div", "race-heading", "时刻 " + t + " · 两种规则怎么选？");
+    const output = node(root, "div", "race-output");
+    const controls2 = node(root, "div", "race-controls");
+    const summary = node(root, "p", "race-summary");
+    summary.setAttribute("role", "status");
+    const canChange = preemptive && prev && incoming && prev.left > 1 && prev.left < 100 && start.choices.length === 2;
+    function draw(duration) {
+      const current = jobs.map((j) => j.id === incoming?.id && duration != null ? { ...j, duration } : j);
+      const data = scene(current, preemptive, t);
+      const end = Math.max(data.trace.at(-1).end, data.other.at(-1).end);
+      output.replaceChildren();
+      remaining(output, current, t, preemptive);
+      const plot = node(output, "div", "race-plot");
+      const pos = (x) => x * 100 / end + "%";
+      const series = (label, trace) => {
+        node(plot, "b", "race-key", label);
+        const line = node(plot, "div", "race-line");
+        for (const s of trace) {
+          const bar = node(line, "span", "ink-" + jobs.findIndex((j) => j.id === s.id));
+          bar.style.left = pos(s.start);
+          bar.style.width = pos(s.end - s.start);
+          const text = s.id + " · " + s.start + " 到 " + s.end;
+          bar.title = text;
+          bar.setAttribute("aria-label", text);
+          const inner = node(bar, "b", "", s.id);
+          if (s.id.length > 2) inner.hidden = true;
+        }
+      };
+      series(preemptive ? "SRTF" : "SJF", data.trace);
+      series(preemptive ? "SJF" : "SRTF", data.other);
+      const marker = node(plot, "div", "race-cursor");
+      marker.style.left = pos(t);
+      const axis = node(plot, "div", "race-axis");
+      node(axis, "span", "", "0");
+      if (t / end > 0.12 && t / end < 0.88) node(axis, "b", "", String(t)).style.left = pos(t);
+      node(axis, "span", "", String(end));
+      const other = data.other.find((s) => s.start <= t && s.end > t)?.id;
+      const equal = canChange && duration === prev.left;
+      title.textContent = (duration === void 0 ? "原题" : "只改 " + incoming?.id + " 的时长") + " · 时刻 " + t;
+      summary.textContent = (equal ? "剩余时间相同，不抢占。" : "") + (data.active === other ? "两条规则此刻都选 " + data.active + "。" : "此刻 SRTF 选 " + (preemptive ? data.active : other) + "，SJF 选 " + (preemptive ? other : data.active) + "。");
+    }
+    draw();
+    if (canChange) {
+      const choices = [
+        ["原题", void 0],
+        ["同样长", prev.left],
+        [incoming.left < prev.left ? "更长" : "更短", prev.left + (incoming.left < prev.left ? 1 : -1)]
+      ];
+      for (const [label, value] of choices) {
+        if (value === incoming.left) continue;
+        const b = node(controls2, "button", "", label);
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(value === void 0));
+        b.onclick = () => {
+          controls2.querySelectorAll("button").forEach((c) => c.setAttribute("aria-pressed", String(c === b)));
+          draw(value);
+        };
+      }
+    }
+  }
+
+  // src/practicePlan.ts
+  var day = 864e5;
+  var storageKey = (skill) => "os-practice:next:" + skill;
+  var skills = Object.keys(traceTopics);
+  function appointment(skill) {
+    const raw = localStorage.getItem(storageKey(skill));
+    if (!raw) return;
+    const a = JSON.parse(raw);
+    if (a?.skill !== skill || !Number.isSafeInteger(a.due) || a.due < 1 || !Number.isInteger(a.level) || a.level < 0 || a.level > 2 || !Number.isSafeInteger(a.seed) || a.seed < 0 || a.seed > 1e9 || !["contrast", "rebuild", "apply"].includes(a.focus)) throw Error("plan");
+    return a;
+  }
+  function planNext(skill, focus, seed2, now, review2) {
+    const level = review2 && review2.skill === skill && review2.due <= now && focus === "apply" ? review2.level + 1 : 0;
+    if (level >= 3) return;
+    return { skill, due: now + day * [1, 3, 7][level], level, focus, seed: seed2 };
+  }
+  function updatePlan(skill, previous, next) {
+    try {
+      if (JSON.stringify(appointment(skill)) !== JSON.stringify(previous) || next && next.skill !== skill) return false;
+      if (next) localStorage.setItem(storageKey(skill), JSON.stringify(next));
+      else localStorage.removeItem(storageKey(skill));
+      return JSON.stringify(appointment(skill)) === JSON.stringify(next);
+    } catch {
+      return false;
+    }
+  }
+
   // src/practice.ts
   var get = (q) => document.querySelector(q);
   var form = get("form");
@@ -290,128 +576,319 @@ input[readonly]{background:#f1f5f2}#error{color:#9b330a;font-weight:600}#error:e
   var error = get("#error");
   var controls = get("#fields");
   var tabs = get("nav");
-  var kind = "cpu";
-  var fresh = false;
-  var seed = 0;
+  var plans = get("#plans");
+  var work = () => get('[name="work"]');
   var values = () => Object.fromEntries(
     Array.from(controls.querySelectorAll("input"), (el) => [el.name, el.value])
   );
-  function put(parent, tag, text = "", cls = "") {
-    const el = document.createElement(tag);
-    el.textContent = text;
-    el.className = cls;
-    parent.append(el);
-    return el;
-  }
-  function action(parent, text, fn, cls = "") {
-    const b = put(parent, "button", text, cls);
+  function action(parent, label, fn, cls = "") {
+    const b = node(parent, "button", cls, label);
     b.type = "button";
     b.onclick = fn;
     return b;
   }
-  var prompts = {
-    cpu: ["短任务来了，要不要换人？", "在时刻 2，A 还要运行 5 个时间单位，B 只要 4 个。先猜谁会接着运行。"],
-    sync: ["等待的人去哪了？", "B 请求资源时没有空位。看看等待队列会怎样改变信号量的值。"],
-    disk: ["离得最近，就该先去吗？", "磁头从 50 向大磁道号移动。42 虽近，却在它身后。"]
+  function visit(el) {
+    el.focus({ preventScroll: true });
+    if (el.getBoundingClientRect().top < 0 || el.getBoundingClientRect().bottom > innerHeight)
+      el.scrollIntoView({ block: "start" });
+  }
+  var kind = "cpu";
+  var fresh = false;
+  var review;
+  var earlier = "";
+  var seed = Math.floor(Math.random() * 3e4);
+  var submitted = false;
+  var showingResult = false;
+  function progress(index) {
+    get("#rail").querySelectorAll("li").forEach((el, i) => {
+      el.classList.toggle("past", i < index);
+      if (i === index) el.setAttribute("aria-current", "step");
+      else el.removeAttribute("aria-current");
+    });
+  }
+  var intros = {
+    cpu: ["短任务来了，要不要换人？", "A 先运行，B 和 C 先后到达。这份作答让 A 一口气跑完。短任务到达时，它真的不用让位吗？"],
+    sync: ["等待的人去哪了？", "依次执行申请与释放。记录每步的信号量，找出第一次有人必须等待的时刻。"],
+    disk: ["离得最近，就该先去吗？", "从起始磁道出发，看看第一次选择是否符合给定的方向。"]
   };
   function guide(example = false) {
+    showingResult = false;
+    progress(fresh ? 2 : 0);
     panel.replaceChildren();
-    put(panel, "h2", fresh ? "这次由你来算" : prompts[kind][0]);
-    put(panel, "p", fresh ? "不预填答案。写完所有步骤再核对。" : example ? prompts[kind][1] : "按题目条件重新推演，填写完整序列后核对。");
-    put(panel, "strong", "本题规则");
-    put(panel, "p", rules[kind]);
-    if (example) {
-      put(panel, "small", "示例作答 · 待核对");
-      const line = put(panel, "div", "", "track");
-      for (const x of samples[kind].work.split(" ")) put(line, "span", x);
+    node(panel, "small", "eyebrow", fresh ? "独立作答" : "想一想");
+    node(panel, "h2", "", fresh ? "这一次，先自己算" : intros[kind][0]);
+    if (fresh) {
+      node(panel, "p", "", kind === "cpu" ? "依次点进程名，每换一次人就记一段。连续运行只记一次。" : "把每一步依次填进作答栏。核对后才展开推演。");
+      return;
     }
+    node(panel, "p", "", example ? intros[kind][1] : "按你填的条件重新推演，写完后点「逐步核对」。");
+    if (example && kind === "cpu") {
+      const jobs = simulate(kind, samples.cpu).jobs;
+      const plot = node(panel, "div", "arrival");
+      node(plot, "small", "", "进程到达时刻与所需时长");
+      for (const [i, j] of jobs.entries()) {
+        const line = node(plot, "div", "job");
+        node(line, "b", "ink-" + i, j.id);
+        node(line, "span", "", "时刻 " + j.arrival + " 到达");
+        node(line, "strong", "", j.duration + " 个单位");
+      }
+    }
+    node(panel, "p", "hint", rules[kind]);
   }
-  function load(sheet, drill = false) {
+  function load(sheet, drill = false, due) {
+    if (!drill || due) earlier = "";
     kind = sheet.kind;
     fresh = drill;
+    review = due;
+    submitted = false;
     for (const b of tabs.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
     controls.replaceChildren();
     error.textContent = "";
-    get("#name").textContent = drill ? "无提示新题" : "可编辑的示例";
+    get("#name").textContent = due ? "到期复练" : drill ? "无提示新题" : "可编辑的示例";
     get("#submit").textContent = drill ? "核对我的答案" : "逐步核对";
     for (const [key, title] of Object.entries(fields[kind])) {
-      const input = put(put(controls, "label", title), "input");
+      const input = node(node(controls, "label", "", title), "input", "");
       input.name = key;
       input.value = sheet.fields[key];
       input.maxLength = 512;
       input.readOnly = drill && key !== "work";
       input.spellcheck = false;
+      if (input.readOnly) {
+        input.hidden = true;
+        node(input.parentElement, "span", "given", input.value);
+      }
+    }
+    if (drill) {
+      const tokens = kind === "cpu" ? sheet.fields.jobs.split(";").map((s) => s.trim().split(":")[0]).sort() : kind === "disk" ? sheet.fields.requests.split(" ") : [];
+      if (tokens.length) {
+        const row = node(controls, "div", "tokens");
+        for (const tok of [...new Set(tokens)]) action(row, tok, () => {
+          work().value = (work().value.trim() + " " + tok).trim();
+          edit();
+        });
+        action(row, "退一步", () => {
+          work().value = work().value.trim().split(/\s+/).slice(0, -1).join(" ");
+          edit();
+        });
+      }
     }
     guide(!drill);
-    if (drill) get('[name="work"]').focus();
+    if (drill) visit(form);
+  }
+  function edit() {
+    error.textContent = "";
+    guide();
   }
   function reset(k) {
     load({ kind: k, fields: samples[k] });
   }
   for (const k of Object.keys(traceTitles)) action(tabs, traceTitles[k], () => reset(k)).dataset.kind = k;
   get("#reset").onclick = () => reset(kind);
-  form.oninput = () => {
-    error.textContent = "";
-    guide();
-  };
-  function render(run, work) {
-    const { mismatch: at, compatible } = compare(run, work);
-    const extra = at === run.steps.length, correct = at < 0;
-    panel.replaceChildren();
-    put(panel, "h2", correct ? "每一步都对上了" : extra ? "末尾多写了步骤" : "第 " + (at + 1) + " 步开始不同");
-    if (compatible) put(panel, "p", "整份作答恰好符合 " + compatible + " 的顺序。先看 " + run.skill + " 在这里怎样判断。");
-    if (!correct) {
-      put(panel, "small", "你的作答 · 标出第一处分歧");
-      const line = put(panel, "div", "", "track");
-      const words = at === work.length ? [...work, "缺"] : work;
-      words.forEach((x, i) => put(line, "span", x, i === at ? "different" : ""));
+  form.oninput = edit;
+  var stamp = (ms) => new Date(ms).toLocaleString("zh-CN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+  function refreshPlans() {
+    plans.replaceChildren();
+    try {
+      const list = skills.map(appointment).filter((r) => !!r).sort((a, b) => a.due - b.due);
+      for (const item of list) {
+        const card = node(plans, "div", "date-card");
+        const label = node(card, "div", "");
+        node(label, "strong", "", topic(item.skill));
+        const due = item.due <= Date.now();
+        node(label, "small", "", (due ? "现在可以复练" : "下次 " + stamp(item.due)) + " · " + (item.focus === "apply" ? "独立换题" : item.focus === "contrast" ? "再辨规则" : "先补关键一步"));
+        if (due) action(card, "开始复练", () => {
+          seed = Math.max(seed, item.seed);
+          load(transfer(item.skill, item.seed, item.focus, true), true, item);
+        }, "primary");
+        action(card, "取消复练", () => {
+          if (updatePlan(item.skill, item)) refreshPlans();
+          else node(card, "small", "", "计划有变，请重新打开。");
+        });
+      }
+    } catch {
+      node(plans, "small", "", "浏览器无法读取复练安排，仍可正常练习。");
     }
-    const details = put(panel, "div"), actions = put(panel, "div", "", "row");
-    const start = correct ? 0 : Math.min(at, run.steps.length - 1);
+  }
+  function offer(parent, run, focus) {
+    const card = node(parent, "div", "follow");
+    node(card, "strong", "", focus === "apply" ? "下次再做一次，看能否记住。" : "先巩固关键一步，再做完整新题。");
+    node(card, "p", "", focus === "apply" ? "第一次隔天练，按时独立通过后，间隔延长到 3 天、7 天。" : nextMove(run.skill, focus));
+    let before;
+    try {
+      before = appointment(run.skill);
+    } catch {
+      node(card, "small", "", "当前无法保存计划。");
+      return;
+    }
+    const current = review;
+    if (before && !current) {
+      node(card, "small", "", "已有这项复练，保留原日期。");
+      return;
+    }
+    if (current && JSON.stringify(current) !== JSON.stringify(before)) {
+      node(card, "small", "", "原计划已更改，请核对页面上方的安排。");
+      return;
+    }
+    const now = Date.now();
+    const next = planNext(run.skill, focus, (seed + 1) % 1e6, now, current);
+    const days = next ? (next.due - now) / 864e5 : 0;
+    const choice = node(card, "div", "row");
+    action(choice, next ? "约 " + days + " 天后复练" : "完成本轮复练", () => {
+      const ok = updatePlan(run.skill, before, next);
+      choice.replaceChildren();
+      node(choice, "strong", "", ok ? next ? "已约好 · " + stamp(next.due) : "本轮已结束，不再提醒。" : "未保存。请检查浏览器存储或其他标签的更改。");
+      if (ok) {
+        progress(3);
+        refreshPlans();
+      }
+    }, "primary");
+    action(choice, "暂不安排", () => {
+      choice.replaceChildren();
+      node(choice, "small", "", "没有更改复练安排。");
+    });
+    node(card, "small", "", "仅本浏览器保存主题、练习类型、题号与时间。到期打开本页即可练习，可取消。");
+  }
+  function verifyReason(host, run, finish) {
+    const q = verifyTransfer(run);
+    if (!q) {
+      finish(false);
+      node(host, "p", "", "未生成条件变化题，本次只核对顺序。");
+      return;
+    }
+    const card = node(host, "div", "probe");
+    node(card, "strong", "", "顺序对了。条件一变呢？");
+    node(card, "p", "", q.question);
+    const buttons = node(card, "div", "row");
+    for (const choice of q.options) action(buttons, choice, () => {
+      const success = choice === q.expected;
+      buttons.replaceChildren();
+      node(buttons, "strong", "", (success ? "两次判断都对了。" : "这次应选 " + q.expected + "。") + q.reason);
+      node(card, "p", "", evidenceLine(earlier, success, !!review));
+      finish(success);
+      const target = node(card, "div", "");
+      offer(target, run, success ? "apply" : "rebuild");
+      target.tabIndex = -1;
+      visit(target);
+    }, "primary");
+  }
+  function render(run, answers) {
+    const { mismatch: at, compatible } = compare(run, answers);
+    const correct = at === -1, extra = at === run.steps.length;
+    const start = correct ? 0 : Math.min(at, run.steps.length - 1), step = run.steps[start];
+    const first = fresh && !submitted;
+    showingResult = true;
+    if (fresh) submitted = true;
+    let focus = focusFor(at, compatible);
+    panel.replaceChildren();
+    progress(fresh ? 2 : 1);
+    node(panel, "small", "eyebrow", fresh ? first ? "新题 · 首次核对" : "新题 · 订正" : "逐步诊断");
+    node(panel, "h2", "", correct ? "每一步都对上了" : extra ? "末尾多写了步骤" : "第 " + (at + 1) + " 步开始不同");
+    if (!correct) {
+      const track = node(panel, "div", "track");
+      (at === answers.length ? [...answers, "缺"] : answers).forEach((x, i) => node(track, "span", i === at ? "different" : "", x));
+      if (compatible) node(panel, "p", "", compatible === "SJF" ? "整份顺序符合 SJF，先让正在运行的进程做完。题目要求 SRTF，新进程一到就要比较剩余时间。" : "整份顺序符合 " + compatible + "，题目要求 " + run.skill + "。");
+      const note = traceFeedback(run, at, compatible, answers[at]);
+      if (note) node(panel, "p", "", note);
+    }
+    const details = node(panel, "div", ""), actions = node(panel, "div", "row");
     function explain(pos) {
       details.replaceChildren();
-      put(details, "small", run.skill + " · 点击任一步看依据");
-      const line = put(details, "div", "", "track");
-      run.steps.forEach((s, i) => {
-        const b = action(line, s.answer, () => {
+      const s = run.steps[pos];
+      node(details, "small", "", run.skill + " · 点击任一步看依据");
+      const line = node(details, "div", "track");
+      run.steps.forEach((x, i) => {
+        const b = action(line, x.answer, () => {
           explain(i);
           details.querySelector("[aria-current]")?.focus({ preventScroll: true });
         });
-        b.setAttribute("aria-label", "第 " + (i + 1) + " 步 " + s.answer);
+        b.setAttribute("aria-label", "第 " + (i + 1) + " 步 " + x.answer);
         if (i === pos) b.setAttribute("aria-current", "step");
       });
-      const step = run.steps[pos];
-      put(details, "strong", "第 " + (pos + 1) + " 步 · " + step.title);
-      put(details, "p", step.before);
-      put(details, "p", step.reason);
-      put(details, "p", step.after + " · 全程结果为" + run.metric, "hint");
+      node(details, "strong", "", "第 " + (pos + 1) + " 步 · " + s.title);
+      node(details, "p", "", s.reason);
+      if (!run.jobs) node(details, "p", "", s.before);
+      if (run.jobs && s.start !== void 0) paintRace(node(details, "div", ""), run.jobs, run.skill === "SRTF", s.start);
+      node(details, "p", "hint", (run.jobs ? "原题 · " : "") + s.after + " · 全程" + run.metric);
     }
-    if (correct || extra) explain(start);
-    else {
-      put(details, "strong", run.steps[start].title);
-      put(details, "p", run.steps[start].before);
-      put(details, "p", kind === "cpu" ? "只比较已经到达、尚未完成的任务。" : kind === "disk" ? run.skill === "SSTF" ? "各请求与当前位置相距多少？" : "当前方向还有待处理的请求吗？" : "先判断本次操作是申请还是释放。");
-      action(details, "查看推演依据", () => {
+    if (first && correct) {
+      verifyReason(panel, run, (ok) => {
+        focus = ok ? "apply" : "rebuild";
         explain(start);
-        details.querySelector("[aria-current]")?.focus({ preventScroll: true });
-      }, "primary");
-      put(details, "p");
+      });
+      panel.append(details, actions);
+    } else if (correct || extra || fresh) explain(start);
+    else {
+      let choose2 = function(pick) {
+        const ok = pick === step.answer;
+        focus = focusFor(at, compatible, ok);
+        const message = node(panel, "p", "feedback", (ok ? "" : "你选了 " + pick + "。") + adaptation(run.skill, ok));
+        panel.insertBefore(message, details);
+        explain(start);
+        visit(panel);
+      };
+      var choose = choose2;
+      node(details, "strong", "", step.title);
+      const frame = decision(run, start);
+      if (frame && run.jobs) remaining(details, run.jobs, frame.t, run.skill === "SRTF");
+      else node(details, "p", "", step.before);
+      node(details, "p", "", nextMove(run.skill, focus));
+      const probe = node(details, "div", "probe");
+      const prompt = kind === "cpu" ? "这一段让谁运行？" : kind === "disk" ? "下一站是哪条磁道？" : "此时信号量是多少？";
+      node(probe, "strong", "", prompt);
+      const buttons = node(probe, "div", "row");
+      if (frame) {
+        for (const task of frame.choices) action(buttons, task.id, () => choose2(task.id), "primary");
+      } else {
+        const input = node(buttons, "input", "guess");
+        input.setAttribute("aria-label", prompt);
+        input.maxLength = 6;
+        const attempt = () => {
+          try {
+            const tokens = parseWork(kind, input.value);
+            if (tokens.length !== 1) throw Error();
+            choose2(tokens[0]);
+          } catch {
+            input.setCustomValidity("请填这一步的整数。");
+            input.reportValidity();
+          }
+        };
+        input.oninput = () => input.setCustomValidity("");
+        input.onkeydown = (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            attempt();
+          }
+        };
+        action(buttons, "再判断一次", attempt, "primary");
+      }
+      action(probe, "查看推演依据", () => {
+        explain(start);
+        visit(panel);
+      }, "link");
     }
-    action(actions, "改一改作答", () => get('[name="work"]').focus());
+    if (first && !correct) {
+      offer(panel, run, focus);
+      panel.append(actions);
+    } else if (fresh && !first) node(panel, "small", "", "订正不算独立通过。换一道新题，再检查一次。");
     action(actions, "合上提示，换一道题", () => {
       const old = values();
       let next;
       do {
-        next = challenge(run.skill, ++seed, false);
+        next = transfer(run.skill, ++seed, focus);
       } while (Object.keys(next.fields).every((k) => k === "work" || next.fields[k] === old[k]));
+      earlier = compatible ?? "";
       load(next, true);
-    });
-    panel.focus({ preventScroll: true });
-    panel.scrollIntoView({ block: "nearest" });
+    }, "primary");
+    action(actions, "改一改作答", () => work().focus());
+    visit(panel);
   }
   form.onsubmit = (e) => {
     e.preventDefault();
     error.textContent = "";
+    if (showingResult) {
+      visit(panel);
+      return;
+    }
     try {
       const data = values();
       render(simulate(kind, data), parseWork(kind, data.work));
@@ -419,6 +896,12 @@ input[readonly]{background:#f1f5f2}#error{color:#9b330a;font-weight:600}#error:e
       error.textContent = err instanceof Error ? err.message : "请核对输入。";
     }
   };
+  window.addEventListener("storage", refreshPlans);
+  window.addEventListener("focus", refreshPlans);
+  window.setInterval(() => {
+    if (!plans.contains(document.activeElement)) refreshPlans();
+  }, 6e4);
+  refreshPlans();
   reset("cpu");
 })();
 </script>

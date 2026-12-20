@@ -12,8 +12,9 @@ if (Object.keys(output.metafile.inputs).some(p => !p.startsWith("src/")))
   throw Error("The single-file lesson must use project code only.");
 const js = output.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
 const hash = createHash("sha256").update(js).digest("base64");
+const race = (await readFile(new URL("./src/cpuRace.css",import.meta.url),"utf8")).replaceAll("\r\n","\n");
 const page = (await readFile(new URL("./practice.html",import.meta.url),"utf8"))
-  .replaceAll("\r\n","\n").replace("HASH",hash).replace("/*CODE*/",()=>js);
+  .replaceAll("\r\n","\n").replace("/*RACE*/",()=>race).replace("HASH",hash).replace("/*CODE*/",()=>js);
 const dest = new URL("../docs/index.html",import.meta.url);
 if (process.argv.includes("--check")) {
   if ((await readFile(dest,"utf8")).replaceAll("\r\n","\n") !== page)

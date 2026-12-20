@@ -26,6 +26,7 @@ export interface Tick {
   start?:number;end?:number;from?:number;to?:number;queue?:string[];value?:number;
 }
 export interface Run {
+  jobs?:Job[];
   skill:TraceSkill; steps:Tick[]; metric:string;
   alternate?: {label:string;steps:Tick[]};
 }
@@ -108,7 +109,7 @@ export function simulate(kind:TraceKind,f:Record<string,string>):Run {
     requireInput(jobs.length>=2&&jobs.length<=8&&new Set(jobs.map(j=>j.id)).size===jobs.length,"请填 2 至 8 个不重名的进程。");
     const label=mode==="SJF"?"SRTF":"SJF";
     const steps=cpu(jobs,mode);
-    return {skill:mode,steps,metric:"完成时刻 "+steps.at(-1)!.end,alternate:{label,steps:cpu(jobs,label)}};
+    return {skill:mode,jobs,steps,metric:"完成时刻 "+steps.at(-1)!.end,alternate:{label,steps:cpu(jobs,label)}};
   }
   if(kind==="sync"){
     const events=split(f.events.replaceAll("：",":"));
