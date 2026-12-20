@@ -151,7 +151,31 @@
   .fresh-layout .motion-studio .access-page .learning-breadcrumb a{padding:0 3px}
   .fresh-layout .motion-studio .access-page .learning-breadcrumb a:first-child {padding-left:0}
   .fresh-layout .motion-studio .access-page .learning-breadcrumb [aria-current]{min-width:0;overflow-wrap:anywhere}
-  .fresh-layout .motion-studio .fusion-brand{min-height:44px}
+  .fresh-layout .motion-studio .fusion-brand{min-height:44px;min-width:44px}
+  .fresh-layout .motion-studio .studio-header:has(.home-tab) .masthead-nav > a,
+  .fresh-layout .motion-studio .story-detail :is(.parts button,.actions a),
+  .fresh-layout .motion-studio .access-page .exam408-catalog :is(.finder-picks button,.exam408-stage .exam408-test-action),
+  .fresh-layout .motion-studio .page-supplement .text-action { min-height:44px; }
+  .fresh-layout .motion-studio .studio-header .masthead-nav > a[aria-current=page] {
+    color:var(--accent); font-weight:700;
+    text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:5px;
+  }
+  .fresh-layout .motion-studio .studio-header .masthead-nav > a:focus-visible {
+    outline:2px solid var(--accent); outline-offset:1px; border-radius:8px;
+  }
+  .fresh-layout .motion-studio .student-card .student-summary {
+    grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.76fr); align-items:start;
+  }
+  .fresh-layout .motion-studio .student-summary small { text-wrap:balance; }
+  @supports (grid-template-rows:subgrid) {
+    .fresh-layout .motion-studio .student-card .student-summary { row-gap:0; }
+    .fresh-layout .motion-studio .student-summary .student-name { margin-bottom:10px; }
+    .fresh-layout .motion-studio .student-summary span:not(.student-name) {
+      display:grid; grid-row:2 / span 3; grid-template-rows:subgrid;
+    }
+    .fresh-layout .motion-studio .student-summary span:not(.student-name) small { min-height:0; }
+  }
+  .fresh-layout .motion-studio .student-card .evidence > span:last-child:nth-child(odd) { grid-column:1/-1; }
   .fresh-layout .motion-studio .fusion-masthead .mode-pick select{min-height:44px;font-size:16px;width:63px;padding-left:6px}
   .fresh-layout .motion-studio .access-page :is(.learning-page-heading,.learning-section-heading) :is(h1,h2,h3) {text-wrap:pretty;overflow-wrap:anywhere}
   .fresh-layout .motion-studio .access-page :is(.learning-page-heading,.learning-section-heading,.question-card,.exam-training-picker,.learning-state) p {text-wrap:pretty}

@@ -32,6 +32,13 @@ CPU 调度（无切换开销）：{"kind":"cpu","fields":{"algorithm":"<SJF 或 
 表格必须逐项列出全部列或全部进程。手写答案不一定正确，忠实抄录。看不清的字段只能写 ?。不属于以上类型，返回 {"kind":"unknown"}。"""
 
 
+TRACE_FIELDS = {
+    "cpu": {"algorithm", "jobs", "work"},
+    "disk": {"algorithm", "start", "direction", "requests", "work"},
+    "sync": {"initial", "events", "work"},
+}
+
+
 class TraceSheet(ToolInput):
     """Transcription only. The browser runs the same simulation as manual input."""
 
@@ -40,12 +47,7 @@ class TraceSheet(ToolInput):
 
     @model_validator(mode="after")
     def validate_shape(self) -> TraceSheet:
-        expected = {
-            "cpu": {"algorithm", "jobs", "work"},
-            "disk": {"algorithm", "start", "direction", "requests", "work"},
-            "sync": {"initial", "events", "work"},
-        }
-        if self.fields.keys() != expected[self.kind] or any(
+        if self.fields.keys() != TRACE_FIELDS[self.kind] or any(
             not re.fullmatch(r"[a-zA-Z0-9_ \n,:;/，；：?？→、\t-]{1,512}", text)
             for text in self.fields.values()
         ):
@@ -81,7 +83,17 @@ def unpack_scan(text: str) -> tuple[str, Worksheet | TraceSheet | None]:
         return dict(pairs)
 
     try:
-        raw = json.loads(text, object_pairs_hook=unique)
+        # Accept a single fenced payload only. Never extract a substring from prose.
+        fence = re.fullmatch(r"\s*```(?:json)?\s*(\{.*\})\s*```\s*", text, re.S | re.I)
+        raw = json.loads(fence[1] if fence else text, object_pairs_hook=unique)
+        if isinstance(raw, dict) and isinstance(raw.get("kind"), str):
+            required = (FIELDS | TRACE_FIELDS).get(raw["kind"])
+            values = raw.get("fields")
+            if required and isinstance(values, dict) and values.keys() <= required:
+                # One lost field may be recovered only as an explicit, blocking gap.
+                gaps = [k for k in required if values.get(k) in (None, "")]
+                if len(gaps) == 1:
+                    values[gaps[0]] = "?"
         draft: Worksheet | TraceSheet | None
         if isinstance(raw, dict) and raw.get("kind") in ("cpu", "sync", "disk"):
             draft = TraceSheet.model_validate(raw)
@@ -92,7 +104,7 @@ def unpack_scan(text: str) -> tuple[str, Worksheet | TraceSheet | None]:
     message = (
         "请对照原图核对数字和单位。表格只在本次对话里显示，确认后再检查步骤。"
         if draft
-        else "这张图暂时无法整理成可核对的步骤。请裁到单道题，保留表头、单位和作答，或改用自由看图。"
+        else "没能读出完整题设。可对照原图自己填写，或只截取一道题，保留表头、单位和作答。"
     )
     return json.dumps(
         {

@@ -2,15 +2,25 @@
 export type Picture = {width:number; height:number; raster:string};
 export type PicturePreview = {picture:Picture; preview:string};
 
-export async function preparePicture(file:File):Promise<PicturePreview> {
+// Insets are percentages of the original, before clockwise rotation.
+export type Frame={top:number;right:number;bottom:number;left:number;turns:number};
+export const fullFrame=():Frame=>({top:0,right:0,bottom:0,left:0,turns:0});
+
+export async function preparePicture(file:File,frame=fullFrame()):Promise<PicturePreview> {
   if(!["image/png","image/jpeg","image/webp"].includes(file.type) || file.size > 12*1024*1024)
     throw Error("请选择 12 MB 以内的 PNG、JPEG 或 WebP 图片。");
   if(typeof CompressionStream==="undefined" || typeof createImageBitmap==="undefined")
     throw Error("当前浏览器不支持本地图片处理。请更新浏览器，或直接输入题意。");
   const source=await createImageBitmap(file).catch(()=>{throw Error("图片无法读取，请换一张截图。")});
   try {
-    const {width:w,height:h}=source;
-    if(w*h>25_000_000) throw Error("图片分辨率过高，请先裁到题目区域。");
+    const {width:sw,height:sh}=source;
+    const {left,right,top,bottom,turns}=frame;
+    if(sw*sh>25_000_000) throw Error("图片分辨率过高，请先裁到题目区域。");
+    const x=Math.ceil(sw*left/100),y=Math.ceil(sh*top/100);
+    const cw=sw-x-Math.ceil(sw*right/100),ch=sh-y-Math.ceil(sh*bottom/100);
+    if(cw<16 || ch<16)throw Error("保留区域太小，请还原后重新裁切。");
+    const [w,h]=turns%2?[ch,cw]:[cw,ch];
+
     const canvas=document.createElement("canvas");
     const ctx=canvas.getContext("2d",{willReadFrequently:true});
     if(!ctx) throw Error("浏览器暂时无法处理图片。");
@@ -18,7 +28,12 @@ export async function preparePicture(file:File):Promise<PicturePreview> {
       const width=canvas.width=Math.floor(w*scale),height=canvas.height=Math.floor(h*scale);
       if(Math.min(width,height)<16 || Math.max(width,height)<Math.min(260,Math.max(w,h)))break;
       ctx.fillStyle="#fff";ctx.fillRect(0,0,width,height);
-      ctx.drawImage(source,0,0,width,height);
+      ctx.save();
+      ctx.translate(width/2,height/2);
+      ctx.rotate(turns*Math.PI/2);
+      const [dw,dh]=turns%2?[height,width]:[width,height];
+      ctx.drawImage(source,x,y,cw,ch,-dw/2,-dh/2,dw,dh);
+      ctx.restore();
       const frame=ctx.getImageData(0,0,width,height),rgba=frame.data;
       const pixels=new Uint8Array(width*height);
       for(let i=0;i<pixels.length;i++){

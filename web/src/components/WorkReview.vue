@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkPath from "./WorkPath.vue";
 import {computed,nextTick,onBeforeUnmount,ref} from "vue";
 import type {AgentPage} from "../courseAgentContext";
 import {checkWorksheet,type Worksheet,type WorkReport} from "../courseAgentApi";
@@ -8,7 +9,7 @@ import WorkReplay from "./WorkReplay.vue";
 import WorkTransfer from "./WorkTransfer.vue";
 import {followUp,skillFor} from "../workLesson";
 
-const props=defineProps<{token:string;page:AgentPage;sheet:Worksheet;preview?:string;owner:string;manual?:boolean;canAsk?:boolean}>();
+const props=defineProps<{token:string;page:AgentPage;sheet:Worksheet;preview?:string;owner:string;selfEntry?:boolean;manual?:boolean;canAsk?:boolean}>();
 const emit=defineEmits<{ask:[text:string]}>();
 const independent=ref(false),root=ref<HTMLElement>();
 async function move(transfer:boolean){
@@ -51,7 +52,9 @@ function toggleGrid(){
   editable.value=!editable.value && grid.value.length>0;
 }
 const blankCell=computed(()=>editable.value && grid.value.some(row=>row.some(v=>!v.trim() || /[:：/；;]/.test(v))));
-const incomplete=computed(()=>blankCell.value || titles.some(([key])=>!fields.value[key]?.trim()||/[?？]/.test(fields.value[key])));
+const missing=(v?:string)=>!v?.trim()||/[?？]/.test(v);
+const missingTitles=computed(()=>titles.filter(([key])=>missing(fields.value[key])).map(([,text])=>text.split(/[（·]/)[0]));
+const incomplete=computed(()=>blankCell.value||missingTitles.value.length>0);
 const working=ref(false),error=ref(""),report=ref<WorkReport>(),panel=ref<HTMLElement>();
 const signal=new AbortController();
 onBeforeUnmount(()=>signal.abort());
@@ -69,13 +72,14 @@ async function verify(){
 </script>
 <template>
   <section ref="root" tabindex="-1" class="work-review" aria-label="手写步骤核对">
-    <WorkTransfer v-if="independent&&report" :token="token" :page="page" :owner="owner" :skill="skillFor(report.trace.input)" @back="move(false)"/>
+    <WorkTransfer :can-ask="canAsk" @ask="$emit('ask',$event)" v-if="independent&&report" :token="token" :page="page" :owner="owner" :skill="skillFor(report.trace.input)" @back="move(false)"/>
     <template v-else>
+    <WorkPath :stage="report?1:0"/>
     <span>{{manual?'逐步核对':'手写作业'}} · {{studyToolNames[sheet.kind]}}</span>
     <template v-if="!report">
-    <h3>{{manual?'改成你的数据，或试试这份错解':'先核对我读到的内容'}}</h3>
-    <img v-if="preview" :src="preview" alt="刚才发送的题图">
-    <p v-if="!manual">请对照原图改正识别偏差，保留你原来写的步骤。离开对话后不保留这张表。</p>
+    <h3>{{selfEntry?'照着原图填入题设和作答':manual?'改成你的数据，或试试这份错解':'先核对我读到的内容'}}</h3>
+    <img v-if="preview" :src="preview" alt="本次作业图">
+    <p v-if="!manual&&!selfEntry">请对照原图改正识别偏差，保留你原来写的步骤。离开对话后不保留这张表。</p>
     <p>{{sheet.kind==='replacement'?'页框初始为空，装入空框也算缺页。':sheet.kind==='banker'?'只核对安全序列，不含额外资源申请。':'按字节编址，1 KB = 1024 B。'}}</p>
     <form @submit.prevent="verify">
       <template v-for="[key,label] in titles" :key="key">
@@ -84,19 +88,19 @@ async function verify(){
           <thead><tr><th v-for="head in headers" :key="head" scope="col">{{head}}</th></tr></thead>
           <tbody><tr v-for="(row,i) in grid" :key="i">
             <td v-for="(head,j) in headers" :key="j">
-              <input :aria-label="'第 '+(i+1)+' 行'+head" :disabled="working" :value="row[j]" maxlength="40" @input="editCell(row,j,$event)"/>
+              <input :aria-invalid="missing(row[j])||/[:：/；;]/.test(row[j])" :aria-label="'第 '+(i+1)+' 行'+head" :disabled="working" :value="row[j]" maxlength="40" @input="editCell(row,j,$event)"/>
             </td>
           </tr></tbody>
         </table>
         <label v-else>
           {{label}}
-          <textarea v-model="fields[key]" :data-work="key==='work'?'':undefined" :aria-label="label" :disabled="working" maxlength="768"
+          <textarea :aria-invalid="missing(fields[key])" v-model="fields[key]" :data-work="key==='work'?'':undefined" :aria-label="label" :disabled="working" maxlength="768"
             :rows="key==='matrix'?3:['table','refs','work'].includes(key)?2:1" @input="reset"/>
         </label>
         <button v-if="key===matrixKey && (editable || parseGrid().length)" type="button"
           class="edit-mode" :disabled="working" @click="toggleGrid">{{editable?'按行编辑':'返回表格'}}</button>
       </template>
-      <p v-if="incomplete" role="status">有数字没看清。请补上问号或空缺，再核对步骤。</p>
+      <p v-if="incomplete" role="status">请补全{{missingTitles.join("、")||"表格中标出的单元格"}}。</p>
       <button type="submit" :disabled="working||incomplete">{{working?'正在按规则核对…':'确认数据，逐步核对'}}</button>
       <small>由程序核算，不发给大模型，不计成绩</small>
     </form>
@@ -142,4 +146,5 @@ async function verify(){
 .work-review summary{cursor:pointer;padding:12px 0;color:#273eb0;font-weight:600}
 .hint{background:#ffe5d0;padding:14px;border-radius:12px}
 .good{background:#dff6c7}
+section :is(textarea,input)[aria-invalid="true"]{background:#fff8de;border-color:#b47714}
 </style>

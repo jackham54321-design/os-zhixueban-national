@@ -51,7 +51,9 @@ function isTraceSheet(sheet:Worksheet|TraceSheet):sheet is TraceSheet {
   return ["cpu","sync","disk"].includes(sheet.kind);
 }
 const WorkReview=defineAsyncComponent(()=>import("./WorkReview.vue"));
-const photo=ref<{id:string;preview:string}>();
+const TranscribeWork=defineAsyncComponent(()=>import("./TranscribeWork.vue"));
+const manualPreview=ref("");
+const photo=ref<{id:string;preview:string;reselect?:boolean}>();
 const scanOnEntry=ref(false);
 const PictureQuestion=defineAsyncComponent(()=>import("./PictureQuestion.vue"));
 const localCourse = import.meta.env.VITE_LOCAL_COURSE === "true";
@@ -565,7 +567,11 @@ const pictureReady=computed(()=>!localCourse&&open.value && policy.value?.vision
 watch([open,view,signature,()=>props.accessToken,conversationId],()=>{
   if(!open.value || view.value!=="chat" || !turns.value.some(t=>t.id===photo.value?.id))photo.value=undefined;
 });
-watch(pictureReady, ready=>{if(!ready && view.value==="picture")view.value="chat"});
+watch([open,view,signature,()=>props.accessToken,conversationId,pictureReady],()=>{
+  manualPreview.value="";
+  if(!pictureReady.value)photo.value=undefined;
+  if(!pictureReady.value&&view.value==="picture")view.value="chat";
+});
 const workReady=computed(()=>!!(policy.value?.enabled&&policy.value.consented&&policy.value.tools_available&&
   page.value&&!page.value.formal_assessment&&
   !props.suspended&&!assessmentRequestPending.value&&!loading.value));
@@ -628,7 +634,7 @@ async function sendPicture(question:string,picture:import("../agentPicture").Pic
     const result=await askPicture(props.accessToken,effectivePage(),question,picture,`gqa:${crypto.randomUUID()}`,sendController.signal,scan);
     if(current!==generation || !pictureReady.value || view.value!=="picture")return;
     conversationId.value=result.conversation_id;
-    photo.value=result.worksheet ? {id:result.turn_id,preview} : undefined;
+    photo.value=scan||result.worksheet ? {id:result.turn_id,preview} : undefined;
     turns.value=[{id:result.turn_id,question,status:"completed",response:result}];
     if(draft.value.trim()===question)draft.value="";
     nextTurns.value=null;pageChanged.value=false;view.value="chat";saveDraft();
@@ -956,7 +962,13 @@ onBeforeUnmount(() => {
       </section>
       <section v-else-if="!loading && policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><p>{{ policy.recipient_summary || (policy.tools_available === false ? studentCopy.chat_intro : studentCopy.assistant_intro) }}</p><details class="agent-full-notice"><summary>{{ studentCopy.full_notice_label }}</summary><QaAnswerText :text="policy.notice"/></details><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">{{ studentCopy.enable_label }}</button><button type="button" @click="closePanel">暂不开启</button><div v-if="toolProblem && draft"><strong>你的问题</strong><p>{{ draft }}</p></div></section>
       <template v-else-if="!loading && policy && (policy.consented || view !== 'chat')">
-        <PictureQuestion v-if="view==='picture' && pictureReady" :initial-text="draft" :initial-scan="scanOnEntry" :busy="busy" @cancel="view='chat'" @send="sendPicture" />
+        <template v-if="view==='picture' && pictureReady">
+        <section v-if="manualPreview" class="agent-transcription">
+          <button type="button" @click="manualPreview=''">返回选图</button>
+          <TranscribeWork :preview="manualPreview" :owner="userId" :page="effectivePage()" :token="accessToken" :can-ask="askFromWork" @ask="prepareLesson"/>
+        </section>
+        <PictureQuestion :key="signature" v-show="!manualPreview" @manual="manualPreview=$event" :initial-text="draft" :initial-scan="scanOnEntry" :busy="busy" @cancel="view='chat'" @send="sendPicture" />
+        </template>
         <WorkDesk v-else-if="view==='work' && workReady" :key="signature+policy.visibility_revision" :token="accessToken"
           :owner="userId" :page="effectivePage()" :items="workItems" :now="reviewTime" :target="route.query.review" :scan="!!pictureReady" :can-ask="askFromWork" @ask="prepareLesson"
           @photo="scanOnEntry=true;view='picture'"/>
@@ -1032,12 +1044,19 @@ onBeforeUnmount(() => {
                 <button type="button" :disabled="!!draft || !!pending || !!receipt || busy || !!toolProblem"
                   @click="suggest(turn.response.contrast.test+' 我的判断是')">{{turn.response.contrast.test}} →</button>
               </details>
-              <template v-if="workReady && turn.response.worksheet && policy.vision_available && view==='chat' && page && !page.formal_assessment && !suspended && !assessmentRequestPending && turn.response.binding_id===policy.binding_id && turn.response.content_version_id===policy.content_version_id">
+              <template v-if="workReady && (turn.response.worksheet || photo?.id===turn.id) && policy.vision_available && view==='chat' && page && !page.formal_assessment && !suspended && !assessmentRequestPending && turn.response.binding_id===policy.binding_id && turn.response.content_version_id===policy.content_version_id">
+              <button v-if="turn.response.worksheet && photo?.id===turn.id" type="button" class="agent-reclassify"
+                :aria-expanded="!!photo.reselect" @click="photo.reselect=!photo.reselect">
+                {{photo.reselect?'返回识别表，放弃手填内容':'题型不对？对照原图改填'}}
+              </button>
+              <TranscribeWork v-if="photo?.id===turn.id && (!turn.response.worksheet || photo.reselect)" :preview="photo.preview" :owner="userId" :page="effectivePage()" :token="accessToken" :can-ask="askFromWork" @ask="prepareLesson"/>
+              <div v-if="turn.response.worksheet" v-show="!(photo?.id===turn.id && photo.reselect)">
               <TraceLesson v-if="isTraceSheet(turn.response.worksheet)" :owner="userId" :page="effectivePage()" :sheet="turn.response.worksheet"
                  :preview="photo?.id===turn.id ? photo.preview : undefined" :can-ask="askFromWork" @ask="prepareLesson"/>
               <WorkReview v-else :owner="userId"
                 :token="accessToken" :page="effectivePage()" :sheet="turn.response.worksheet" :preview="photo?.id===turn.id ? photo.preview : undefined"
                 :can-ask="askFromWork" @ask="prepareLesson" />
+              </div>
               </template>
               <section v-if="turn.response.problem_suggestion" class="agent-prepared-problem"><h4>{{ studyToolNames[turn.response.problem_suggestion.kind] }} · {{ studyCopy.prepared_title }}</h4><p>{{ studyCopy.prepared_help }}</p><button data-action="check-study-problem" type="button" :disabled="busy || suspended || assessmentRequestPending || policy.tools_available === false" @click="checkSuggestedProblem(turn.response!.problem_suggestion!)">{{ studyCopy.prepared_title }} →</button>
                 <button v-if="coachReady && turn.response.problem_suggestion.kind==='replacement'" type="button"
@@ -1094,6 +1113,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.agent-reclassify{min-height:44px;margin-top:8px;font-size:14px}
+.agent-transcription{min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px}
 .agent-prepared-problem{padding:14px;border:1px solid var(--control-line);border-radius:12px;background:var(--lime-soft);margin:12px 0}.agent-prepared-problem h4{margin:0;font-size:15px}.agent-prepared-problem p{font-size:13px;margin:6px 0 12px}.agent-tool-attached{font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--lavender-soft);padding:6px 10px;border-radius:8px;margin:0 0 10px}.agent-panel .agent-prepare-action{margin-top:8px;border-color:transparent;background:transparent;font-size:12px;min-height:36px;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
 .agent-trigger { position: fixed; right: 22px; bottom: 24px; z-index: 45; display: flex; align-items: center; gap: 10px; padding: 7px 16px 7px 8px; border: 1px solid var(--ink); border-radius: 15px; color: var(--panel); background: var(--accent); box-shadow: var(--brand-shadow); font: 700 14px/1.5 var(--ui-font); cursor: pointer; }
 .agent-trigger > span:last-child { margin-left: 8px; font-size: 20px; }

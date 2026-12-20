@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WorkPath from "./WorkPath.vue";
 import { computed,defineAsyncComponent,nextTick,ref } from "vue";
 import { challenge,compare,fields,parseWork,rules,simulate,traceTitles, type Run,type TraceSheet,type TraceSkill } from "../workTraces";
 import {practiceSeed,reviews,saveReview,scopeFor,type Review} from "../workLesson";
@@ -9,7 +10,7 @@ import CpuRace from "./CpuRace.vue";
 import {adaptation,evidenceLine,focusFor,nextMove,traceFeedback,transfer,verifyTransfer} from "../traceCoach";
 import ReviewChoice from "./ReviewChoice.vue";
 
-const props=defineProps<{sheet?:TraceSheet;review?:Review;page:AgentPage;owner:string;preview?:string;canAsk?:boolean}>();
+const props=defineProps<{sheet?:TraceSheet;review?:Review;page:AgentPage;owner:string;preview?:string;selfEntry?:boolean;canAsk?:boolean}>();
 const emit=defineEmits<{back:[];ask:[text:string]}>();
 const scope=scopeFor(props.owner,props.page);
 const seed=practiceSeed(props.review);
@@ -33,11 +34,13 @@ const branch=computed(()=>needsHelp.value?"rebuild":focusFor(at.value,checked.va
 const timing=computed(()=>checked.value&&traceFeedback(checked.value.run,at.value,checked.value.compatible,checked.value.work[at.value]));
 const prompt=computed(()=>sheet.value.kind==="sync"?"这一步后 S 是多少？":sheet.value.kind==="cpu"?"这一段由谁运行？":"下一站是哪条磁道？");
 const labels=computed(()=>fields[sheet.value.kind]);
+const missing=(v?:string)=>!v?.trim()||/[?？]/.test(v);
+const gaps=computed(()=>Object.entries(labels.value).filter(([k])=>missing(sheet.value.fields[k])).map(([,label])=>label.split(/[（·]/)[0]));
 function focus(){
   void nextTick(()=>{board.value?.focus({preventScroll:true});board.value?.scrollIntoView({block:"start"})});
 }
 function check(){
-  if(checked.value)return;
+  if(checked.value||(props.preview&&!fresh.value&&gaps.value.length))return;
   try{
     const f=sheet.value.fields;
     const run=simulate(sheet.value.kind,f);
@@ -100,18 +103,20 @@ const maxTrack=computed(()=>Math.max(99,...(checked.value?.run.steps.flatMap(s=>
 </script>
 <template>
 <section class="lesson" tabindex="-1" ref="board" :aria-label="traceTitles[sheet.kind]+'逐步诊断'">
+  <WorkPath :stage="fresh?(probe?3:2):checked?1:0"/>
   <small>{{fresh?(retried?'再练一次':review?'间隔复练':'无提示新题'):preview?'核对图中作业':'可编辑的示例'}} · {{traceTitles[sheet.kind]}}</small>
   <form v-if="!checked" @submit.prevent="check">
-    <h3>{{fresh?'合上提示，自己算一遍':preview?'先核对识别结果':'改成你的题，或试试这份错解'}}</h3>
+    <h3>{{fresh?'合上提示，自己算一遍':selfEntry?'照着原图填入题设和作答':preview?'先核对识别结果':'改成你的题，或试试这份错解'}}</h3>
     <img v-if="preview&&!fresh" :src="preview" alt="本次作业图"/>
     <p v-if="!fresh">{{rules[sheet.kind]}}</p>
+    <p v-if="preview&&!fresh&&gaps.length" role="status">请补全{{gaps.join("、")}}</p>
     <label v-for="(text,key) in labels" :key="key">{{text}}
       <strong v-if="fresh&&key!=='work'">{{sheet.fields[key]}}</strong>
-      <textarea v-else v-model="sheet.fields[key]" :aria-label="text" :rows="['jobs','events','work','requests'].includes(key)?2:1"
+      <textarea v-else :aria-invalid="!!preview&&!fresh&&missing(sheet.fields[key])" v-model="sheet.fields[key]" :aria-label="text" :rows="['jobs','events','work','requests'].includes(key)?2:1"
         :maxlength="512" autocapitalize="characters" autocomplete="off" @input="error=''"/>
     </label>
     <small>只在本页推演，不计成绩。各项用空格分开。</small>
-    <button class="go">{{fresh?'核对这次作答':'确认数据，逐步核对'}}</button>
+    <button class="go" :disabled="!!preview&&!fresh&&gaps.length>0">{{fresh?'核对这次作答':'确认数据，逐步核对'}}</button>
   </form>
   <template v-else-if="step">
     <div class="notice" :class="{correct:at<0}" role="status">
@@ -195,4 +200,5 @@ summary{cursor:pointer;color:#3246b5;padding:10px 0}[role=alert]{color:#9e361f}
 .lesson .bar>button{flex:1 1 0;width:auto;min-width:0}
 .lesson .strip>button,.lesson .strip>span{flex:0 1 auto;min-width:47px;width:auto;padding:6px}
 .lesson .strip{justify-content:flex-start}
+section :is(textarea,input)[aria-invalid="true"]{background:#fff8de;border-color:#b47714}
 </style>
