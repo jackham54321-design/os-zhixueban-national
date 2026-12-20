@@ -55,20 +55,37 @@ const blankCell=computed(()=>editable.value && grid.value.some(row=>row.some(v=>
 const missing=(v?:string)=>!v?.trim()||/[?？]/.test(v);
 const missingTitles=computed(()=>titles.filter(([key])=>missing(fields.value[key])).map(([,text])=>text.split(/[（·]/)[0]));
 const addressHintId=useId();
+const sizeHintId=useId();
+const pageSize=computed(()=>{
+  if(props.sheet.kind!=="paging")return;
+  const {size,unit}=fields.value;
+  if(missing(size)||missing(unit))return;
+  const amount=Number(size),scale=unit.trim();
+  if(!/^[0-9]{1,15}$/.test(size.trim())||amount<1||amount>1048576)
+    return {field:"size",warning:"页大小请填写 1 到 1048576 之间的整数，单位单独填写。"};
+  if(!["B","kB","KB"].includes(scale))
+    return {field:"unit",warning:"请对照原图确认页大小单位。字节写 B，千字节写 KB，小写 b 可能表示位。"};
+  const bytes=amount*(scale==="B"?1:1024);
+  return {bytes,label:bytes%1024===0?`${bytes/1024} KB = ${bytes} B`:`${bytes} B`};
+});
+const fieldHint=(key:string)=>{
+  if(key==="address"&&addressWarning.value)return addressHintId;
+  if(key===pageSize.value?.field)return sizeHintId;
+};
 const addressWarning=computed(()=>{
-  const {address,size,unit,table}=fields.value;
+  const {address,table}=fields.value;
   if(props.sheet.kind!=="paging" || missing(address))return "";
   const bytes=/^([0-9]{1,15})(?:[ \t]*(?:B|[Bb][Yy][Tt][Ee][Ss]?))?$/.exec(address.trim());
   if(!bytes || Number(bytes[1])>281474976710655)return "请核对逻辑地址，按字节填写整数，可带单位 B。页大小的单位另填。";
-  const amount=Number(size),scale=unit?.trim().toUpperCase();
-  if(!Number.isSafeInteger(amount)||amount<=0||!["KB","B"].includes(scale)||missing(table))return "";
-  const page=Math.floor(Number(bytes[1])/(amount*(scale==="KB"?1024:1)));
+  const size=pageSize.value?.bytes;
+  if(!size||missing(table))return "";
+  const page=Math.floor(Number(bytes[1])/size);
   const entries=parseGrid();
   if(entries.length&&!entries.some(row=>row[0]!==""&&Number(row[0])===page))
     return "当前地址对应的页号不在页表里。请核对原图的逻辑地址、页大小和页表是否完整。";
   return "";
 });
-const incomplete=computed(()=>blankCell.value||missingTitles.value.length>0||!!addressWarning.value);
+const incomplete=computed(()=>blankCell.value||missingTitles.value.length>0||!!addressWarning.value||!!pageSize.value?.warning);
 const working=ref(false),error=ref(""),report=ref<WorkReport>(),panel=ref<HTMLElement>();
 const signal=new AbortController();
 onBeforeUnmount(()=>signal.abort());
@@ -94,7 +111,8 @@ async function verify(){
     <h3>{{selfEntry?'照着原图填入题设和作答':manual?'改成你的数据，或试试这份错解':'先核对我读到的内容'}}</h3>
     <img v-if="preview" :src="preview" alt="本次作业图">
     <p v-if="!manual&&!selfEntry">请对照原图改正识别偏差，保留你原来写的步骤。离开对话后不保留这张表。</p>
-    <p>{{sheet.kind==='replacement'?'页框初始为空，装入空框也算缺页。':sheet.kind==='banker'?'只核对安全序列，不含额外资源申请。':'按字节编址，1 KB = 1024 B。'}}</p>
+    <p v-if="sheet.kind==='paging'">按字节编址。{{pageSize?.label?'本题每页 '+pageSize.label+'。':'1 KB = 1024 B。'}}</p>
+    <p v-else>{{sheet.kind==='replacement'?'页框初始为空，装入空框也算缺页。':'只核对安全序列，不含额外资源申请。'}}</p>
     <form @submit.prevent="verify">
       <template v-for="[key,label] in titles" :key="key">
         <table v-if="key===matrixKey && editable" class="read-table">
@@ -108,14 +126,15 @@ async function verify(){
         </table>
         <label v-else>
           {{label}}
-          <textarea :aria-invalid="missing(fields[key])||(key==='address'&&!!addressWarning)" :aria-describedby="key==='address'&&addressWarning?addressHintId:undefined" v-model="fields[key]" :data-work="key==='work'?'':undefined" :aria-label="label" :disabled="working" maxlength="768"
+          <textarea :aria-invalid="missing(fields[key])||!!fieldHint(key)" :aria-describedby="fieldHint(key)" v-model="fields[key]" :data-work="key==='work'?'':undefined" :aria-label="label" :disabled="working" maxlength="768"
             :rows="key==='matrix'?3:['table','refs','work'].includes(key)?2:1" @input="reset"/>
         </label>
+        <p v-if="key===pageSize?.field" :id="sizeHintId" role="status">{{pageSize.warning}}</p>
         <button v-if="key===matrixKey && (editable || parseGrid().length)" type="button"
           class="edit-mode" :disabled="working" @click="toggleGrid">{{editable?'按行编辑':'返回表格'}}</button>
       </template>
       <p v-if="addressWarning" :id="addressHintId" role="status">{{addressWarning}}</p>
-      <p v-else-if="incomplete" role="status">请补全{{missingTitles.join("、")||"表格中标出的单元格"}}。</p>
+      <p v-else-if="missingTitles.length||blankCell" role="status">请补全{{missingTitles.join("、")||"表格中标出的单元格"}}。</p>
       <button type="submit" :disabled="working||incomplete">{{working?'正在按规则核对…':'确认数据，逐步核对'}}</button>
       <small>由程序核算，不发给大模型，不计成绩</small>
     </form>

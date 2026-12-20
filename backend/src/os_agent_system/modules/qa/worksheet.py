@@ -76,7 +76,9 @@ class Worksheet(ToolInput):
         if self.kind == "paging":
             # The field already specifies bytes. Never strip KB, bit units or
             # uncertain characters, or infer an address from a student's work.
-            match = re.fullmatch(r"([0-9]{1,15})[ \t]*(?:B|(?i:bytes?))", self.fields["address"].strip())
+            match = re.fullmatch(
+                r"([0-9]{1,15})[ \t]*(?:B|(?i:bytes?))", self.fields["address"].strip()
+            )
             if match:
                 self.fields = {**self.fields, "address": match[1]}
         return self
@@ -107,11 +109,12 @@ def unpack_scan(text: str) -> tuple[str, Worksheet | TraceSheet | None]:
             draft = Worksheet.model_validate(raw)
     except (ValueError, RecursionError):
         draft = None
-    message = (
-        "请对照原图核对数字和单位。表格只在本次对话里显示，确认后再检查步骤。"
-        if draft
-        else "没能读出完整题设。可对照原图自己填写，或只截取一道题，保留表头、单位和作答。"
-    )
+    if not draft:
+        message = "没能读出完整题设。可对照原图自己填写，或只截取一道题，保留表头、单位和作答。"
+    elif draft.kind == "paging":
+        message = "我会按页号、页内偏移、页框号和物理地址逐步核对，找出最早出错的地方。"
+    else:
+        message = "请对照原图核对数字和单位。表格只在本次对话里显示，确认后再检查步骤。"
     return json.dumps(
         {
             "schema_version": "course-agent-v1",
@@ -149,12 +152,16 @@ def diagnose(sheet: Worksheet) -> dict[str, Any]:
     replay: dict[str, Any] = {}
     mismatch = None
     if sheet.kind == "paging":
+        # A lowercase b may denote bits. Do not silently turn it into bytes.
+        unit = f["unit"].strip()
+        if unit not in ("B", "KB", "kB"):
+            raise ValueError("worksheet_unreadable")
         paging = PagingProblem.model_validate(
             dict(
                 kind="paging",
                 address=number(f["address"]),
                 page_size=number(f["size"]),
-                page_unit=f["unit"].strip().upper(),
+                page_unit=unit.upper(),
                 page_table=[
                     PageEntry(page=number(k), frame=number(v)) for k, v in rows(f["table"])
                 ],
@@ -174,6 +181,20 @@ def diagnose(sheet: Worksheet) -> dict[str, Any]:
             raise ValueError("worksheet_incomplete")
         for i, ((key, label, hint), given) in enumerate(zip(checks, work, strict=True), 1):
             if given != result["facts"][key]:
+                if key == "frame" and given <= 1_000_000:
+                    # Page and offset have already passed. Compare the student's
+                    # own steps without deriving a missing frame from the answer.
+                    size = result["facts"]["page_size_bytes"]
+                    implied = given * size + work[1]
+                    hint = (
+                        f"按这个页框算，{given} × {size} + {work[1]} = {implied} B，"
+                        + (
+                            "和你写的物理地址一致，但页框选错了。"
+                            if implied == work[3]
+                            else f"与你写的 {work[3]} B 不一致。"
+                        )
+                        + f"请再查一次页号 {work[0]} 对应的页框。"
+                    )
                 mismatch = {"step": i, "label": label, "seen": str(given), "hint": hint}
                 break
         transfer = "只换一个页框号，哪一项地址信息不变？"

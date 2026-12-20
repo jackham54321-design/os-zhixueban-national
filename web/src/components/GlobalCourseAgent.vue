@@ -1027,7 +1027,7 @@ onBeforeUnmount(() => {
               </details>
               <StudyToolTrace v-if="turn.response.tool_result" :result="turn.response.tool_result" />
               <div v-for="(part,index) in turn.response.paragraphs" :key="index" class="agent-paragraph">
-                <span class="agent-tag">{{ part.kind === 'course' ? '课程资料解读' : part.kind === 'supplement' ? '通用补充 / 自行推导' : '需要确认' }}</span>
+                <span class="agent-tag">{{ part.kind === 'course' ? '课程资料解读' : part.kind === 'supplement' ? '通用补充 / 自行推导' : turn.response.worksheet?.kind === 'paging' ? '核对方式' : '需要确认' }}</span>
                 <QaAnswerText :text="part.text" tables/>
                 <div v-if="part.evidence_ids.length" class="agent-citation-refs" aria-label="本段引用">
                   <button v-for="citation in paragraphCitations(turn.response, part.evidence_ids)" :key="citation.id"

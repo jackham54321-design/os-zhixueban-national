@@ -71,3 +71,43 @@ def test_never_guess_address_or_drop_a_different_unit(address):
     assert sheet.fields["address"] == address
     with pytest.raises(ValueError):
         diagnose(sheet)
+
+
+@pytest.mark.parametrize(("size", "unit"), [("1", "KB"), ("1", "kB"), ("1024", "B")])
+@pytest.mark.parametrize(
+    ("work", "step", "fragment"),
+    [
+        ("4 3 8 9219", 3, "与你写的 9219 B 不一致"),
+        ("4 3 8 8195", 3, "物理地址一致，但页框选错了"),
+        ("4 3 9 9219", 0, ""),
+        ("4 0 8 9219", 2, "取余"),
+    ],
+)
+def test_verify_student_arithmetic_in_bytes(size, unit, work, step, fragment):
+    from os_agent_system.modules.qa.worksheet import Worksheet, diagnose
+
+    fields = dict(address="4099 B", size=size, unit=unit, table="4:9", work=work)
+    _, sheet = unpack_scan(json.dumps(dict(kind="paging", fields=fields)))
+    assert isinstance(sheet, Worksheet)
+    report = diagnose(sheet)
+    assert sheet.fields["work"] == work
+    assert report["trace"]["facts"]["page_size_bytes"] == 1024
+    assert report["trace"]["facts"]["physical_address"] == 9219
+    mismatch = report["mismatch"] or {}
+    assert mismatch.get("step", 0) == step
+    assert fragment in mismatch.get("hint", "")
+    if step == 3:
+        assert "8 × 1024 + 3 = 8195 B" in mismatch["hint"]  # noqa: RUF001
+        assert "查一次页号 4" in mismatch["hint"]
+
+
+@pytest.mark.parametrize(
+    ("size", "unit"),
+    [("1", "Kb"), ("1", "kb"), ("1024", "b"), ("1 KB", "B"), ("0", "B"), ("?", "KB")],
+)
+def test_reject_unclear_page_sizes(size, unit):
+    from os_agent_system.modules.qa.worksheet import Worksheet, diagnose
+
+    fields = dict(address="4099", size=size, unit=unit, table="4:9", work="4 3 9 9219")
+    with pytest.raises(ValueError):
+        diagnose(Worksheet(kind="paging", fields=fields))

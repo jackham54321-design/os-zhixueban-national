@@ -24,3 +24,30 @@ it("keeps a paging draft editable when a byte unit or mapping is ambiguous",asyn
   }
   w.unmount();
 });
+
+it("explains equivalent page sizes and blocks ambiguous units without rewriting the student's work",async()=>{
+  const sheet={kind:"paging" as const,fields:{address:"4099 B",size:"1024",unit:"B",table:"4:9",work:"4 3 8 9219"}};
+  const w=mount(WorkReview,{props:{sheet,owner:"fixture",page:{} as AgentPage,token:""}});
+  const size=w.get('textarea[aria-label="页大小"]');
+  const unit=w.get('textarea[aria-label^="页大小单位"]');
+  const submit=w.get('[type="submit"]');
+  expect(w.text()).toContain("1 KB = 1024 B");
+  expect(submit.attributes("disabled")).toBeUndefined();
+  for(const v of ["b","kb","Kb","bits","MB"]){
+    await unit.setValue(v);
+    expect(submit.attributes("disabled")).toBeDefined();
+    expect(unit.attributes("aria-describedby")).toBe(w.get('[role="status"]').attributes("id"));
+    expect(w.text()).toContain("小写 b");
+  }
+  await unit.setValue("KB");
+  for(const v of ["0","1 B","1e0","1048577","1.0"]){
+    await size.setValue(v);
+    expect(submit.attributes("disabled")).toBeDefined();
+    expect(size.attributes("aria-invalid")).toBe("true");
+  }
+  await size.setValue("1");
+  expect(w.text()).toContain("1 KB = 1024 B");
+  expect(submit.attributes("disabled")).toBeUndefined();
+  expect(w.get("[data-work]").element).toHaveProperty("value","4 3 8 9219");
+  w.unmount();
+});
