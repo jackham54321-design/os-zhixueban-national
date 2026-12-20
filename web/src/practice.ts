@@ -34,6 +34,7 @@ const intros={
 };
 function guide(example=false){
   showingResult=false;
+  get("main").classList.remove("finished");
   progress(fresh?2:0);
   panel.replaceChildren();
   node(panel,"small","eyebrow",fresh?"独立作答":"想一想");
@@ -145,14 +146,21 @@ function verifyReason(host:HTMLElement,run:Run,finish:(ok:boolean)=>void){
   const buttons=node(card,"div","row");
   for(const choice of q.options)action(buttons,choice,()=>{
     const success=choice===q.expected;
+    get("main").classList.add("finished");
+    card.className="probe outcome";
+    card.replaceChildren(buttons);
+    node(card,"small","","刚才的问题 · "+q.question+"　你选了 "+choice);
     buttons.replaceChildren();
     node(buttons,"strong","",(success?"两次判断都对了。":"这次应选 "+q.expected+"。")+q.reason);
     node(card,"p","",evidenceLine(earlier,success,!!review));
     finish(success);
-    const target=node(card,"div","");
+    const title=panel.querySelector("h2")!;
+    title.textContent=success?"换了条件，也能判断":"顺序排对了，再看变化的条件";
+    const target=node(host,"div","");
+    const record=host.querySelector(":scope > .review-actions");
+    if(record)host.insertBefore(target,record);
     offer(target,run,success?"apply":"rebuild");
-    target.tabIndex=-1;
-    visit(target);
+    visit(panel);
   },"primary");
 }
 function render(run:Run,answers:string[]){
@@ -187,20 +195,34 @@ function render(run:Run,answers:string[]){
       if(i===pos)b.setAttribute("aria-current","step");
     });
     node(details,"strong","","第 "+(pos+1)+" 步 · "+s.title);
-    node(details,"p","",s.reason);
+    if(!run.jobs)node(details,"p","",s.reason);
     if(!run.jobs)node(details,"p","",s.before);
     if(run.jobs&&s.start!==undefined)paintRace(node(details,"div",""),run.jobs,run.skill==="SRTF",s.start);
-    node(details,"p","hint",(run.jobs?"原题 · ":"")+s.after+" · 全程"+run.metric);
+    if(run.jobs){
+      const source=node(details,"details","history");
+      node(source,"summary","","回看原题的运行结果");
+      node(source,"p","",s.after+" · 全程"+run.metric);
+    }else node(details,"p","hint",s.after+" · 全程"+run.metric);
   }
   if(first&&correct){
-    verifyReason(panel,run,ok=>{focus=ok?"apply":"rebuild";explain(start)});panel.append(details,actions);
+    verifyReason(panel,run,ok=>{
+      focus=ok?"apply":"rebuild";
+      explain(start);
+      const bar=node(panel,"div","review-actions");
+      const record=node(bar,"details","history");
+      node(record,"summary","","查看作答和逐步推演");
+      node(record,"p","",answers.join(" → "));
+      record.append(details,actions);
+      action(bar,"还原示例",()=>reset(kind),"link");
+    });
+    panel.append(details,actions);
   }else if(correct||extra||fresh)explain(start);
   else{
     node(details,"strong","",step.title);
     const frame=decision(run,start);
     if(frame&&run.jobs)remaining(details,run.jobs,frame.t,run.skill==="SRTF");
     else node(details,"p","",step.before);
-    node(details,"p","",nextMove(run.skill,focus));
+    if(!run.jobs)node(details,"p","",nextMove(run.skill,focus));
     const probe=node(details,"div","probe");
     const prompt=kind==="cpu"?"这一段让谁运行？":kind==="disk"?"下一站是哪条磁道？":"此时信号量是多少？";
     node(probe,"strong","",prompt);
@@ -236,7 +258,7 @@ function render(run:Run,answers:string[]){
     earlier=compatible??"";
     load(next,true);
   },"primary");
-  action(actions,"改一改作答",()=>work().focus());
+  action(actions,"改一改作答",()=>{get("main").classList.remove("finished");work().focus()});
   visit(panel);
 }
 form.onsubmit=e=>{

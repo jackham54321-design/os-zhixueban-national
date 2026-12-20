@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fL+nUcsIsxteuaRp5s/nUhvlwJ96+XYnRpZm6wc8hc4='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hxO9JNgWi/6aJKKMrzBuu+b9HV4pgz1VUMGVvLdftkQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>从哪一步开始不同？ · OS 智学伴</title>
 <style>
 :root{color-scheme:light;--blue:#304fcc;--ink:#1f2638;--muted:#586175;--line:#dedfd8}
@@ -44,6 +44,9 @@ input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-rad
 .date-card{margin-top:14px;padding:12px 16px;background:#eef9e5;border:1px solid #d1e6ca;border-radius:15px}.date-card>div{margin-right:auto}
 @media(max-width:730px){.grid{grid-template-columns:1fr;gap:14px}header{min-height:61px}nav{gap:6px;margin:16px 0 12px}nav button{flex:1;padding:9px 2px;font-size:14px}h1{margin-top:22px}h2{font-size:20px}#rail li{font-size:13px}body{font-size:15px}form label{margin:10px 0}.row button{font-size:14px;padding:10px 12px}.row .primary{flex-grow:1}.arrival{padding:11px}.job{font-size:14px}.job b{min-width:29px;min-height:29px}.track span,.track button{font-size:15px}.tokens{gap:5px}.tokens button{padding:8px 11px;min-width:44px}}
 @media(prefers-reduced-motion:no-preference){button{transition:transform .17s ease}button:active{transform:translateY(1px)}}
+summary{cursor:pointer;color:var(--blue);min-height:44px;padding:10px 0;font-weight:600}.history{border-top:1px solid #dee3eb;margin-top:10px}.finished .grid{display:block}.finished form,.finished h1,.finished h1+p{display:none}.finished #rail{margin-top:16px}.finished{max-width:820px}.finished .outcome{background:none;padding:0;margin:0}.finished .outcome p{margin-bottom:10px}.finished .follow{margin:10px 0;padding:14px}.finished .follow p{margin-bottom:7px}.finished .follow .row{margin-top:8px}.finished #board{padding:18px}.race-task summary{list-style-position:inside}
+@media(max-width:400px){.finished #board{padding:14px}.finished #board h2{font-size:18px;margin:0}.finished #board .row{margin:5px 0}.finished #board small{font-size:13px}.finished .follow{font-size:14px}.finished .row button{padding:9px}}
+.review-actions{display:flex;align-items:start;justify-content:space-between;font-size:14px;gap:6px;flex-wrap:wrap;border-top:1px solid var(--line)}.review-actions .history{margin:0;border:none;min-width:0}.review-actions .history[open]{width:100%}
 .race,.race-bars{font:500 15px/1.55 system-ui,"PingFang SC",sans-serif;letter-spacing:normal;color:#202b3c;font-variant-numeric:tabular-nums;min-width:0}
 .race{margin:16px 0;padding:14px clamp(8px,3vw,18px);border-radius:16px;background:#f6f8fc;border:1px solid #dce3ed}
 .race-heading{font-weight:700}
@@ -69,6 +72,7 @@ input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-rad
 @media(prefers-reduced-motion:no-preference){.race-output .race-scale>div{animation:raceMeasure .24s ease-out;transform-origin:left}@keyframes raceMeasure{from{opacity:.5}}}
 
 @container (max-width: 11px){.race-line>span>b{visibility:hidden}}
+.race .race-reason,.race-task p{margin:6px 0;font-size:14px}.race-task{margin-top:10px;border-top:1px solid #dbe2f2}.race-task summary{cursor:pointer;color:#2847c6;font-weight:650;min-height:44px;padding-top:11px}.race-answer{display:flex;flex-wrap:wrap;gap:8px}.race-answer input,.race-answer button{font:600 16px/1.4 system-ui;min-width:50px;max-width:100%;min-height:44px;border-radius:10px;padding:7px 9px;border:1px solid #aab9d1;background:white;color:#26334e}.race-answer input{flex:1;width:58px}.race-answer button{cursor:pointer;color:#fff;background:#304fcc;font-size:14px}.race-task .race-reply:not(:empty){padding:10px;background:#e6f5fe;border-radius:8px}
 
 </style>
 <main>
@@ -453,6 +457,24 @@ input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-rad
     return "";
   }
 
+  // src/scheduleBoundary.ts
+  function boundary(jobs, time) {
+    const trace = schedule(jobs, true);
+    const ready = atTick(jobs, trace, time).filter((j) => j.left > 0 && j.arrival <= time);
+    const old = ready.find((j) => j.id === atTime(trace, time - 1)?.id);
+    const incoming = ready.find((j) => j.arrival === time);
+    if (ready.length !== 2 || !old || !incoming || old.left <= 1 || jobs.filter((j) => j.arrival <= time).length !== 2) return;
+    const winner = (duration) => atTime(schedule(jobs.map((j) => j.id === incoming.id ? { ...j, duration } : j), true), time)?.id;
+    function check(n) {
+      if (!Number.isInteger(n) || n < 1 || n > 100) return "invalid";
+      if (n >= old.duration) return "notShorter";
+      if (winner(n) !== old.id) return "switch";
+      if (winner(n - 1) === old.id) return "smaller";
+      return "minimum";
+    }
+    return { old, incoming, check };
+  }
+
   // src/cpuRace.ts
   function node(parent, tag, cls, text = "") {
     const element = document.createElement(tag);
@@ -475,7 +497,7 @@ input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-rad
       node(row, "span", "", "剩 " + task.left);
     }
   }
-  function paintRace(root, jobs, preemptive, t) {
+  function paintRace(root, jobs, preemptive, t, onTry) {
     const start = scene(jobs, preemptive, t);
     const prev = start.choices.find((j) => j.id === start.previous);
     const incoming = start.choices.find((j) => j.arrival === t);
@@ -486,7 +508,11 @@ input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-rad
     const controls2 = node(root, "div", "race-controls");
     const summary = node(root, "p", "race-summary");
     summary.setAttribute("role", "status");
-    const canChange = preemptive && prev && incoming && prev.left > 1 && prev.left < 100 && start.choices.length === 2;
+    const problem = preemptive ? boundary(jobs, t) : void 0;
+    const canChange = problem && prev && incoming;
+    const reason = node(root, "p", "race-reason");
+    const detail = node(root, "details", "race-task");
+    detail.hidden = !problem;
     function draw(duration) {
       const current = jobs.map((j) => j.id === incoming?.id && duration != null ? { ...j, duration } : j);
       const data = scene(current, preemptive, t);
@@ -518,8 +544,11 @@ input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-rad
       if (t / end > 0.12 && t / end < 0.88) node(axis, "b", "", String(t)).style.left = pos(t);
       node(axis, "span", "", String(end));
       const other = data.other.find((s) => s.start <= t && s.end > t)?.id;
-      const equal = canChange && duration === prev.left;
-      title.textContent = (duration === void 0 ? "原题" : "只改 " + incoming?.id + " 的时长") + " · 时刻 " + t;
+      const equal = canChange && (duration ?? incoming.left) === prev.left;
+      reason.hidden = !!equal;
+      reason.textContent = explainTick(data.tasks, data.trace, t, preemptive ? "SRTF" : "SJF");
+      root.dataset.mode = duration == null ? "original" : "changed";
+      title.textContent = (duration === void 0 ? "原题" : "只改 " + incoming?.id + " 的时长　" + incoming?.duration + " → " + duration) + " · 时刻 " + t;
       summary.textContent = (equal ? "剩余时间相同，不抢占。" : "") + (data.active === other ? "两条规则此刻都选 " + data.active + "。" : "此刻 SRTF 选 " + (preemptive ? data.active : other) + "，SJF 选 " + (preemptive ? other : data.active) + "。");
     }
     draw();
@@ -529,13 +558,65 @@ input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-rad
         ["同样长", prev.left],
         [incoming.left < prev.left ? "更长" : "更短", prev.left + (incoming.left < prev.left ? 1 : -1)]
       ];
+      node(detail, "summary", "", "我来出反例");
+      const old = prev.id, id = incoming.id;
+      node(detail, "p", "", old + " 总共需要 " + prev.duration + "。只改 " + id + " 的时长，让它总用时更短，却不能在时刻 " + t + " 抢占 " + old + "。最少填几？");
+      const row = node(detail, "div", "race-answer");
+      const input = node(row, "input", "");
+      input.inputMode = "numeric";
+      input.autocomplete = "off";
+      input.maxLength = 3;
+      input.setAttribute("aria-label", id + " 的最短时长");
+      const submit = node(row, "button", "", "验证反例");
+      submit.type = "button";
+      const reply = node(detail, "p", "race-reply");
+      reply.setAttribute("role", "status");
+      const setActive = (el) => controls2.querySelectorAll("button").forEach((c) => c.setAttribute("aria-pressed", String(c === el)));
+      const reset2 = () => {
+        reply.textContent = "";
+        input.value = "";
+      };
+      detail.ontoggle = () => {
+        if (!detail.open) {
+          reset2();
+          setActive(controls2.querySelector("button"));
+          draw();
+        }
+      };
+      input.oninput = () => {
+        reply.textContent = "";
+      };
+      submit.onclick = () => {
+        const n = Number(input.value.trim());
+        const result = problem.check(n);
+        if (result === "invalid" || !/^\d+$/.test(input.value.trim())) {
+          reply.textContent = "请填 1 到 100 之间的整数。";
+          return;
+        }
+        setActive(n === incoming.duration ? controls2.querySelector("button") : void 0);
+        draw(n === incoming.duration ? void 0 : n);
+        onTry?.(result);
+        reply.textContent = {
+          notShorter: "先看总时长。" + n + " 没有比 " + prev.duration + " 短。",
+          switch: id + " 仍会抢占。试着增大时长，同时保持比 " + prev.duration + " 短。",
+          smaller: "这个反例成立！但再少 1 也行。试着找到最小值。",
+          minimum: "找到了！填 " + n + " 时 " + old + " 继续，减到 " + (n - 1) + " 就换成 " + id + "。决定抢占的是剩余时间。"
+        }[result];
+      };
+      input.onkeydown = (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          submit.click();
+        }
+      };
       for (const [label, value] of choices) {
         if (value === incoming.left) continue;
         const b = node(controls2, "button", "", label);
         b.type = "button";
         b.setAttribute("aria-pressed", String(value === void 0));
         b.onclick = () => {
-          controls2.querySelectorAll("button").forEach((c) => c.setAttribute("aria-pressed", String(c === b)));
+          reset2();
+          setActive(b);
           draw(value);
         };
       }
@@ -613,6 +694,7 @@ input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-rad
   };
   function guide(example = false) {
     showingResult = false;
+    get("main").classList.remove("finished");
     progress(fresh ? 2 : 0);
     panel.replaceChildren();
     node(panel, "small", "eyebrow", fresh ? "独立作答" : "想一想");
@@ -761,14 +843,21 @@ input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-rad
     const buttons = node(card, "div", "row");
     for (const choice of q.options) action(buttons, choice, () => {
       const success = choice === q.expected;
+      get("main").classList.add("finished");
+      card.className = "probe outcome";
+      card.replaceChildren(buttons);
+      node(card, "small", "", "刚才的问题 · " + q.question + "　你选了 " + choice);
       buttons.replaceChildren();
       node(buttons, "strong", "", (success ? "两次判断都对了。" : "这次应选 " + q.expected + "。") + q.reason);
       node(card, "p", "", evidenceLine(earlier, success, !!review));
       finish(success);
-      const target = node(card, "div", "");
+      const title = panel.querySelector("h2");
+      title.textContent = success ? "换了条件，也能判断" : "顺序排对了，再看变化的条件";
+      const target = node(host, "div", "");
+      const record = host.querySelector(":scope > .review-actions");
+      if (record) host.insertBefore(target, record);
       offer(target, run, success ? "apply" : "rebuild");
-      target.tabIndex = -1;
-      visit(target);
+      visit(panel);
     }, "primary");
   }
   function render(run, answers) {
@@ -805,15 +894,25 @@ input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-rad
         if (i === pos) b.setAttribute("aria-current", "step");
       });
       node(details, "strong", "", "第 " + (pos + 1) + " 步 · " + s.title);
-      node(details, "p", "", s.reason);
+      if (!run.jobs) node(details, "p", "", s.reason);
       if (!run.jobs) node(details, "p", "", s.before);
       if (run.jobs && s.start !== void 0) paintRace(node(details, "div", ""), run.jobs, run.skill === "SRTF", s.start);
-      node(details, "p", "hint", (run.jobs ? "原题 · " : "") + s.after + " · 全程" + run.metric);
+      if (run.jobs) {
+        const source = node(details, "details", "history");
+        node(source, "summary", "", "回看原题的运行结果");
+        node(source, "p", "", s.after + " · 全程" + run.metric);
+      } else node(details, "p", "hint", s.after + " · 全程" + run.metric);
     }
     if (first && correct) {
       verifyReason(panel, run, (ok) => {
         focus = ok ? "apply" : "rebuild";
         explain(start);
+        const bar = node(panel, "div", "review-actions");
+        const record = node(bar, "details", "history");
+        node(record, "summary", "", "查看作答和逐步推演");
+        node(record, "p", "", answers.join(" → "));
+        record.append(details, actions);
+        action(bar, "还原示例", () => reset(kind), "link");
       });
       panel.append(details, actions);
     } else if (correct || extra || fresh) explain(start);
@@ -831,7 +930,7 @@ input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-rad
       const frame = decision(run, start);
       if (frame && run.jobs) remaining(details, run.jobs, frame.t, run.skill === "SRTF");
       else node(details, "p", "", step.before);
-      node(details, "p", "", nextMove(run.skill, focus));
+      if (!run.jobs) node(details, "p", "", nextMove(run.skill, focus));
       const probe = node(details, "div", "probe");
       const prompt = kind === "cpu" ? "这一段让谁运行？" : kind === "disk" ? "下一站是哪条磁道？" : "此时信号量是多少？";
       node(probe, "strong", "", prompt);
@@ -879,7 +978,10 @@ input[hidden]{display:none}.given{background:#f4f5f9;padding:8px 10px;border-rad
       earlier = compatible ?? "";
       load(next, true);
     }, "primary");
-    action(actions, "改一改作答", () => work().focus());
+    action(actions, "改一改作答", () => {
+      get("main").classList.remove("finished");
+      work().focus();
+    });
     visit(panel);
   }
   form.onsubmit = (e) => {

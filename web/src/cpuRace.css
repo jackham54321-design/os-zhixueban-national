@@ -23,3 +23,4 @@
 @media(prefers-reduced-motion:no-preference){.race-output .race-scale>div{animation:raceMeasure .24s ease-out;transform-origin:left}@keyframes raceMeasure{from{opacity:.5}}}
 
 @container (max-width: 11px){.race-line>span>b{visibility:hidden}}
+.race .race-reason,.race-task p{margin:6px 0;font-size:14px}.race-task{margin-top:10px;border-top:1px solid #dbe2f2}.race-task summary{cursor:pointer;color:#2847c6;font-weight:650;min-height:44px;padding-top:11px}.race-answer{display:flex;flex-wrap:wrap;gap:8px}.race-answer input,.race-answer button{font:600 16px/1.4 system-ui;min-width:50px;max-width:100%;min-height:44px;border-radius:10px;padding:7px 9px;border:1px solid #aab9d1;background:white;color:#26334e}.race-answer input{flex:1;width:58px}.race-answer button{cursor:pointer;color:#fff;background:#304fcc;font-size:14px}.race-task .race-reply:not(:empty){padding:10px;background:#e6f5fe;border-radius:8px}

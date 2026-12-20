@@ -4,6 +4,7 @@ import { challenge,compare,fields,parseWork,rules,simulate,traceTitles, type Run
 import {practiceSeed,reviews,saveReview,scopeFor,type Review} from "../workLesson";
 import { useMotionMode } from "../motionStudio";
 import type { AgentPage } from "../courseAgentContext";
+import {boundaryDraft,type BoundaryResult} from "../scheduleBoundary";
 import CpuRace from "./CpuRace.vue";
 import {adaptation,evidenceLine,focusFor,nextMove,traceFeedback,transfer,verifyTransfer} from "../traceCoach";
 import ReviewChoice from "./ReviewChoice.vue";
@@ -22,6 +23,7 @@ const model=defineAsyncComponent(()=>import("./DiskScene3D.vue"));
 const motion=useMotionMode();
 const step=computed(()=>checked.value?.run.steps[pos.value]);
 const at=computed(()=>checked.value?.mismatch??-1);
+const example=ref<BoundaryResult>();
 const earlier=ref("");
 const prediction=ref<boolean>();
 const checkAnswer=ref<string>();
@@ -71,7 +73,7 @@ function reveal(attempt:boolean){
   error.value="";revealed.value=true;
 }
 function reset(){
-  prediction.value=undefined;checkAnswer.value=undefined;
+  example.value=undefined;prediction.value=undefined;checkAnswer.value=undefined;
   checked.value=undefined;guess.value=retry.value=error.value="";show3D.value=false;focus();
 }
 function change(){
@@ -92,7 +94,7 @@ const question=computed(()=>{
     ? retried.value?"我已经重练过一次，请帮我检查判断依据。":needsHelp.value?"我能排对顺序，但换个条件又判断错了。":"我排对了顺序，也通过了条件变化题。"
     : checked.value?.compatible?"我的顺序符合 "+checked.value.compatible+"，可能把规则混了。"
     : at.value>=0?"我在第 "+(at.value+1)+" 步出现分歧。":"";
-  return "我在学 "+skill+"。"+evidence+idea+"？请换个简单例子，先让我预测一步，等我回答。";
+  return "我在学 "+skill+"。"+evidence+(example.value?boundaryDraft[example.value]:"")+idea+"？请换个简单例子，先让我预测一步，等我回答。";
 });
 const maxTrack=computed(()=>Math.max(99,...(checked.value?.run.steps.flatMap(s=>[s.from??0,s.to??0])??[])));
 </script>
@@ -130,8 +132,8 @@ const maxTrack=computed(()=>Math.max(99,...(checked.value?.run.steps.flatMap(s=>
     </div>
     <div v-if="!probe||checkAnswer" class="stage">
       <div class="bar"><b>{{checked.run.skill}} · {{step.title}}</b><small>{{pos+1}} / {{checked.run.steps.length}}</small></div>
-      <p>{{step.before}}</p>
-      <CpuRace v-if="checked.run.jobs&&step.start!=null" :jobs="checked.run.jobs" :time="step.start" :preemptive="checked.run.skill==='SRTF'" :reveal="revealed"/>
+      <p v-if="!revealed||!checked.run.jobs">{{step.before}}</p>
+      <CpuRace @attempt="example=$event" v-if="checked.run.jobs&&step.start!=null" :jobs="checked.run.jobs" :time="step.start" :preemptive="checked.run.skill==='SRTF'" :reveal="revealed"/>
       <p v-if="!revealed">{{nextMove(checked.run.skill,branch)}}</p>
       <form v-if="!revealed" @submit.prevent="reveal(true)">
         <label>{{prompt}}<input v-model="guess" maxlength="8" autocomplete="off"/></label>
@@ -140,7 +142,8 @@ const maxTrack=computed(()=>Math.max(99,...(checked.value?.run.steps.flatMap(s=>
       <template v-else>
         <b v-if="retry&&pos===at">{{retry}}</b>
         <details v-if="sheet.kind==='cpu'" class="timeline" data-ui-transient>
-          <summary>选择运行段，查看起止时刻</summary>
+          <summary>原题记录与各段起止时刻</summary>
+          <p>{{step.after}}。{{step.reason}}</p>
           <span>本题 · 每格是一段运行时间</span>
           <div class="strip"><button v-for="(s,i) in checked.run.steps" :key="i" :aria-pressed="i===pos" @click="pos=i">{{s.answer}}<small>{{s.start}}–{{s.end}}</small></button></div>
           <template v-if="checked.run.alternate">
@@ -159,9 +162,9 @@ const maxTrack=computed(()=>Math.max(99,...(checked.value?.run.steps.flatMap(s=>
             :state="{mode:'seek',surfaces:4,tracksPerSurface:maxTrack+1,sectorsPerTrack:12,selectedSurface:0,selectedTrack:step.to!,selectedSector:2,rotationRadians:0,phase:'idle',exploded:false,seekFromTrack:step.from}" @unavailable="failed=true"/>
           <small v-if="failed">三维暂不可用，仍可逐步查看磁道。</small>
         </div>
-        <p aria-live="polite"><b>{{sheet.kind==='cpu'?'原题 · ':''}}{{step.after}}</b><br/>{{step.reason}}</p>
+        <p v-if="!checked.run.jobs" aria-live="polite"><b>{{step.after}}</b><br/>{{step.reason}}</p>
         <div class="bar"><button :disabled="!pos" @click="pos--">上一步</button><button :disabled="pos===checked.run.steps.length-1" @click="pos++">下一步</button></div>
-        <details data-ui-transient><summary>完整顺序与结果</summary>
+        <details data-ui-transient><summary>原题完整顺序与结果</summary>
           <p>{{checked.run.steps.map(s=>s.answer).join(' → ')}} · {{checked.run.metric}}</p>
           <p v-if="checked.run.alternate">{{checked.run.alternate.label}} · {{checked.run.alternate.steps.map(s=>s.answer).join(' → ')}}</p>
         </details>

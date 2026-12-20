@@ -62,3 +62,18 @@ it("retains the due reminder until the follow-up is answered",async()=>{
   expect(reviews(scope,Date.now())).not.toContainEqual(review);
   wrapper.unmount();
 });
+
+it("lets the learner hand off a misconception without their numeric attempt",async()=>{
+  const wrapper=mount(TraceLesson,{props});
+  (wrapper.element as HTMLElement).scrollIntoView=()=>{};
+  await wrapper.get("form").trigger("submit");
+  await wrapper.get(".stage input").setValue("B");
+  await wrapper.get(".stage form").trigger("submit");
+  await wrapper.get(".race-answer input").setValue("83");
+  await wrapper.get(".race-answer button").trigger("click");
+  await wrapper.findAll("button").find(b=>b.text().includes("请助教"))!.trigger("click");
+  const draft=String(wrapper.emitted("ask")![0][0]);
+  expect(draft).toContain("原来的总时长");
+  expect(draft).not.toContain("83");
+  wrapper.unmount();
+});
