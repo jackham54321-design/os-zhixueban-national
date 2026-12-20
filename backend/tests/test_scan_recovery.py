@@ -46,3 +46,28 @@ def test_never_guess_or_extract_untrusted_output():
         '{"kind":"disk","fields":{}}',
     ):
         assert unpack_scan(text)[1] is None
+
+
+@pytest.mark.parametrize("address", ["4099 B", "4099B", " 4099 bytes ", "4099 Byte", "4099"])
+@pytest.mark.parametrize(("frame", "expected_step"), [("8", 3), ("9", 0)])
+def test_byte_label_preserves_wrong_and_correct_student_work(address, frame, expected_step):
+    from os_agent_system.modules.qa.worksheet import Worksheet, diagnose
+
+    fields = dict(address=address, size="1", unit="KB", table="4:9", work=f"4 3 {frame} 9219")
+    _, sheet = unpack_scan(json.dumps(dict(kind="paging", fields=fields)))
+    assert isinstance(sheet, Worksheet)
+    assert sheet.fields["address"] == "4099"
+    assert sheet.fields["work"] == fields["work"]
+    mismatch = diagnose(sheet)["mismatch"]
+    assert (mismatch or {}).get("step", 0) == expected_step
+
+
+@pytest.mark.parametrize("address", ["4099 KB", "4099 b", "4099 bits", "409? B", "4 099 B"])
+def test_never_guess_address_or_drop_a_different_unit(address):
+    from os_agent_system.modules.qa.worksheet import Worksheet, diagnose
+
+    fields = dict(address=address, size="1", unit="KB", table="4:9", work="4 3 9 9219")
+    sheet = Worksheet(kind="paging", fields=fields)
+    assert sheet.fields["address"] == address
+    with pytest.raises(ValueError):
+        diagnose(sheet)

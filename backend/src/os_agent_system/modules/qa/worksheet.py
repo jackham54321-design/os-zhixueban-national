@@ -73,6 +73,12 @@ class Worksheet(ToolInput):
             for v in self.fields.values()
         ):
             raise ValueError("worksheet_fields_invalid")
+        if self.kind == "paging":
+            # The field already specifies bytes. Never strip KB, bit units or
+            # uncertain characters, or infer an address from a student's work.
+            match = re.fullmatch(r"([0-9]{1,15})[ \t]*(?:B|(?i:bytes?))", self.fields["address"].strip())
+            if match:
+                self.fields = {**self.fields, "address": match[1]}
         return self
 
 
