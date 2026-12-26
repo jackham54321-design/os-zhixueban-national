@@ -1040,6 +1040,17 @@ onBeforeUnmount(() => {
         <section v-else-if="view === 'history'" class="agent-history"><p v-if="!conversationList.length">还没有保存的对话。</p><article v-for="item in conversationList" :key="item.id"><button type="button" :disabled="busy || suspended" @click="restoreConversation(item.id)">{{ item.title }}</button><button type="button" class="agent-subtle" :disabled="busy || suspended" @click="forgetConversation(item)">删除</button></article></section>
         <section v-else-if="view === 'memory'" class="agent-memory"><p>记忆帮助衔接疑问和调整讲法，不代表正式掌握度。</p><p v-if="!memories.length">目前没有可用记忆。助教会从你明确表达的偏好、目标和疑问中逐步整理。</p><article v-for="item in memories" :key="item.id"><span class="agent-tag">{{ memoryLabels[item.kind] ?? '讨论记录' }}{{ item.due ? ' · '+new Date(item.due*1000).toLocaleDateString('zh-CN')+' 复习' : item.manual ? ' · 你已纠正' : '' }}</span><template v-if="memoryEditId === item.id"><label :for="`memory-${item.id}`">修改记忆</label><textarea :id="`memory-${item.id}`" v-model="memoryEditText" maxlength="240"/><button type="button" :disabled="busy || suspended || !memoryEditText.trim()" @click="changeMemory(item)">保存修改</button><button type="button" @click="memoryEditId = null">取消</button></template><template v-else><p>{{ item.text }}</p><button v-if="!item.due && item.kind!=='tutor_practice' && item.kind!=='work_review'" type="button" :disabled="busy || suspended" @click="memoryEditId = item.id; memoryEditText = item.text">纠正</button><button type="button" :disabled="busy || suspended" @click="changeMemory(item, true)">{{item.due?"取消提醒并遗忘":"遗忘"}}</button></template></article><details><summary>关闭助教</summary><p>停止使用个人答疑上下文。对话与记忆可单独删除，课程作答保持原样。</p><button type="button" :disabled="busy || suspended" @click="consent(false)">关闭课程助教</button></details></section>
         <section v-else-if="view !== 'tools'" ref="threadBody" class="agent-thread" aria-label="答疑对话" aria-live="polite">
+          <aside v-if="assessmentLimited && view === 'chat'" class="assessment-note" aria-label="测评期间的助教功能">
+            <div role="status">
+              <strong>{{ page?.formal_assessment ? '正式测评中：拍照上传与验算工具已暂停' : '拍照上传、手写批改与验算已暂停（有未交卷的测评）' }}</strong>
+              <span>{{ page?.formal_assessment ? '为防泄题，正式测评期间仅开放概念提示（受限接口由服务端拦截并返回 HTTP 403）。交卷并离开测评后，拍照识别、手写作业批改与程序验算立即恢复。' : '当前账号有未交卷的正式测评，系统已按防泄题护栏自动隐藏拍照上传、手写批改、陪练与程序验算，仅开放概念提示。交卷退出后立即恢复。' }}</span>
+            </div>
+            <button v-if="page?.formal_assessment" type="button" @click="closePanel">返回作答</button>
+            <RouterLink v-else-if="courseId && !busy" :to="{
+              path: route.path === '/learn/record' ? '/learn/history' : '/learn/record',
+              query: { courseId }
+            }" @click="closePanel">{{ route.path === '/learn/record' ? '查看进行中的作答' : '去学习记录交卷以解锁拍照与工具' }} →</RouterLink>
+          </aside>
           <button v-if="dueWork && view==='chat' && !busy && !draft && !receipt && !pending" type="button" class="agent-primary" @click="view='work'">已到时间的作业复练 · 换题再试 →</button>
           <aside v-if="today && view==='chat' && !revisit && !turns.length && !draft && !busy && !receipt && !pending && !toolProblem && !useMyAnswer" class="today" aria-label="今日安排">
             <header><strong>今天这样学</strong><span>已练 {{today.completed}} 项</span></header>
@@ -1164,17 +1175,6 @@ onBeforeUnmount(() => {
           <button v-if="exampleQuestion" class="cpu-example-action" type="button" @click="suggest(exampleQuestion)">
             将当前图解条件填入草稿 <span aria-hidden="true">↓</span>
           </button>
-          <aside v-if="assessmentLimited" class="assessment-note" aria-label="测评期间的助教功能">
-            <div role="status">
-              <strong>{{ page?.formal_assessment ? '测评中' : '本课程有未交卷的测评' }}</strong>
-              <span>当前仅开放概念提示。交卷并离开测评后，可重新查看可用工具。</span>
-            </div>
-            <button v-if="page?.formal_assessment" type="button" @click="closePanel">返回作答</button>
-            <RouterLink v-else-if="courseId && !busy" :to="{
-              path: route.path === '/learn/record' ? '/learn/history' : '/learn/record',
-              query: { courseId }
-            }" @click="closePanel">{{ route.path === '/learn/record' ? '查看进行中的作答' : '去学习记录继续作答' }} →</RouterLink>
-          </aside>
           <div class="agent-compose-heading"><label for="global-agent-question">你的问题</label><button v-if="pictureReady" type="button" class="picture-action" :disabled="busy" @click="scanOnEntry=false;view='picture'">＋ 拍照 / 看图</button><span id="agent-draft-count">{{ draft.length }}/2000 · 草稿随账号保留</span></div>
           <div class="agent-compose-entry">
             <textarea id="global-agent-question" ref="input" v-model="draft" maxlength="2000" rows="2" aria-describedby="agent-draft-count"/>
@@ -1298,14 +1298,15 @@ onBeforeUnmount(() => {
 .agent-suggestions button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .agent-composer { border-top: 1px solid var(--ink); padding: 10px 16px 6px; overflow: auto; max-height: 45%; flex-shrink: 0; background: var(--paper); }
 .assessment-note {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px;
-  margin-bottom: 8px; padding: 8px 12px; border-radius: 12px; background: #fff4cf;
-  color: #544318; font-size: 13px; line-height: 1.5;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  margin-bottom: 14px; padding: 12px 14px; border-radius: 13px; background: #fff4cf;
+  border: 1px solid #e2bc54;
+  color: #544318; font-size: 13px; line-height: 1.6;
 }
 .assessment-note div { flex: 1 1 16em; }
-.assessment-note strong { display: block; color: #49350a; }
+.assessment-note strong { display: block; margin-bottom: 3px; color: #49350a; font-size: 14px; }
 .assessment-note a, .assessment-note button {
-  display: inline-flex; align-items: center; min-height: 36px; font-weight: 650; color: #293eb3;
+  display: inline-flex; align-items: center; min-height: 38px; font-weight: 650; color: #293eb3;
 }
 .agent-compose-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 6px; color: var(--muted); font-size: 11px; }
 .return-typing{padding:8px 14px max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--line);text-align:right}

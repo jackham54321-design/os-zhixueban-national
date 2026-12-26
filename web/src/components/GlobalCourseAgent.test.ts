@@ -440,6 +440,8 @@ describe('global companion agent', () => {
     vi.mocked(api.agentPolicy).mockResolvedValue({ ...policy, tools_available: false, vision_available: false });
     const { wrapper, router } = await setup(); await click(wrapper, '课程助教');
     expect(wrapper.get('.assessment-note').text()).toContain('未交卷');
+    expect(wrapper.get('.assessment-note').text()).toContain('拍照上传');
+    expect(wrapper.get('.agent-thread').element.firstElementChild).toBe(wrapper.get('.assessment-note').element);
     expect(wrapper.find('.picture-action').exists()).toBe(false);
     expect(wrapper.find('.agent-options').exists()).toBe(false);
     await wrapper.get('.assessment-note a').trigger('click'); await flushPromises();
