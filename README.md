@@ -5,7 +5,7 @@
 
 技术架构：Vue 3、TypeScript 与 Three.js 负责课文和交互，FastAPI 与 PostgreSQL 管理课程权限、学习记录和核算。
 
-[登录学习](https://os.uplinkwolf.cn/learn) · [免登录体验](https://os.uplinkwolf.cn/welcome/) · [在线作品介绍](https://jackham54321-design.github.io/os-zhixueban-national/about/) · [在线免安装试算](https://jackham54321-design.github.io/os-zhixueban-national/)
+[登录学习](https://os.uplinkwolf.cn/learn) · [免登录体验](https://os.uplinkwolf.cn/welcome/) · [在线作品介绍](https://jackham54321-design.github.io/os-zhixueban-national/about/) · [在线免安装试算](https://jackham54321-design.github.io/os-zhixueban-national/) · [数据结构迁移示例](https://jackham54321-design.github.io/os-zhixueban-national/ds-demo/)
 
 ## 从一个判断开始
 
@@ -24,6 +24,29 @@
 初学 8 章的 64 个知识点、408 的 42 个知识点和期末复习的 25 个重点共用 67 节结构化课程。考研路线复用 39 节，增加 3 节。期末重点复用免打字自测。参见 [课程注册表](web/src/a2/unitRegistry.ts) 和 [概念图解](web/src/components/UnitConceptVisual.vue)。
 
 课程输入独立提供时，前端验收基准为 138 个测试文件、1,357 项测试和 776 个构建文件。公开示例仍是单独的合成演示，不能替代完整课程输入。
+
+## 面向高校专业课程：四层复用范式与混合图谱检索
+
+**课程是数据，验证是插件，自适应是同一个闭环。** 课程知识层提供讲义、题卡与先修图，学科验证插件层逐步复算，证据自适应决策层按作答选题和安排复测，受控生成与治理层负责授权、引文核对与教师审核。开放论证题保留原文依据与人工审核。
+
+| 运行范围 | 可以验证什么 |
+| --- | --- |
+| [线上完整运行](https://os.uplinkwolf.cn/learn) | 《操作系统》67 节全路线与 AI 助教工作台。 |
+| [即点即试 · 离线迁移示例](https://jackham54321-design.github.io/os-zhixueban-national/ds-demo/) | 《数据结构》由原创 Markdown 编译成单文件，无需后端。广度优先搜索选“没把握”可回看栈与队列，答对则进阶。非线上正式站功能。 |
+| 本地跨课原型 | 数据结构、操作系统、计算机网络、计算机组成原理共 8 节样例。开启跨课建议，轮转答错时先查队列练习记录。[对照五种下一步](https://jackham54321-design.github.io/os-zhixueban-national/about/#transfer)。 |
+
+[线上陪练](backend/src/os_agent_system/modules/qa/tutor_practice.py)与[跨课课堂](backend/src/os_agent_system/course_kit/classroom.py)直接调用 [course_kit](backend/src/os_agent_system/course_kit/__init__.py) 的 `route` 和 `progress`。[tutor_lenses.py](backend/src/os_agent_system/modules/qa/tutor_lenses.py) 复用 `Lens`、`Probe` 定义对照与题卡。[course_pack.py](scripts/dev/course_pack.py) 经 [pack.py](backend/src/os_agent_system/course_kit/pack.py) 把同一规则编进 HTML，[course_studio.py](scripts/dev/course_studio.py) 运行本地跨课课堂。
+
+<a id="course-studio"></a>
+
+**本地复现**　把评审包 05 内的 `data-structures.md`、`courses.json` 放到仓库根目录。用 Python 3.12–3.14 分别执行下列命令。第一条只用标准库，输出文件须为新文件。第二条用 uv 启动，打开 <http://127.0.0.1:4416>，默认不调用模型。
+
+```sh
+python3 scripts/dev/course_pack.py --notes data-structures.md --out ds.html
+uv run --no-project --with fastapi --with uvicorn python scripts/dev/course_studio.py serve courses.json
+```
+
+**线上检索**　[权限封印三路混合检索](backend/src/os_agent_system/modules/qa/course_agent_hybrid.py)用 [RRF](backend/src/os_agent_system/modules/qa/course_agent_retrieval.py) 融合篇级 BM25、分块 BM25 和[本地 BGE 原精度 ONNX 向量](backend/src/os_agent_system/modules/qa/onnx_semantic_model.py)排名，范围指纹绑定权限与内容。[强类型课程知识图谱](backend/src/os_agent_system/modules/qa/course_agent_graph.py)从 PostgreSQL `knowledge_relations` 及期末回看链接按权限即时构建，区分先修 `prerequisite`、推荐 `recommended_before`、回看 `review_link`。符合条件的初学先修、初学或期末回看请求最多扩展 2 跳，不挤出或重排原文。学生点开经核验的出处即可逐字核对。
 
 ## 怎么核对结果
 

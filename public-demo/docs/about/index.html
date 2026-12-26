@@ -10,7 +10,30 @@ details{margin:1em 0;border-block:1px solid #cadbd6;padding:.5em 0}summary{curso
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px;line-height:1.5}td,th{padding:.55em .3em;text-align:right}th:first-child{text-align:left;overflow-wrap:anywhere;width:43%}tbody th{font-weight:500}tbody tr:nth-child(odd){background:#f3f8f6}tbody tr:first-child{background:#dff4eb}
 @media(max-width:480px){table{font-size:13px}td,th{padding:.55em .2em}th:first-child{width:35%}}
 body{background:#faf9f3;color:#232538;max-width:1050px;padding-top:42px}header{padding:14px 0}header>small,.over{font-size:14px;letter-spacing:.055em;color:#535773;font-weight:600}header>p:first-of-type{color:#636479;font-size:15px}h1{margin:20px 0 6px}h2{font-size:clamp(22px,3.1vw,28px);margin-top:1.85em}a,strong,small{color:#2847bb}nav{align-items:center;gap:16px 26px}nav a:first-child{background:#2f4ed1;border-radius:12px;color:#fff;padding:11px 21px}a{overflow-wrap:anywhere}p,li{line-height:1.88}summary{color:#2f4bbc;padding:8px 0}details{border-color:#d8d8df}.trial{background:#fff;border:1px solid #e0dfd6;border-radius:20px;padding:clamp(18px,4vw,38px);box-shadow:0 9px 24px #22233806}.trial h2{margin-top:15px}.sequence{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding:0;list-style:none;margin:26px 0 4px}li{font-size:16px}li b{display:block;padding:4px 0 6px;border-top:5px solid #d6f260}li:nth-child(2) b{border-color:#bdb4f3}li:nth-child(3) b{border-color:#ffb49f}.results b{background:white;color:#21243d;border-color:#a99bea;border-radius:4px 12px 12px 4px}.results small{color:#54566d}footer{margin-top:42px;border-top:1px solid #deddd5;padding-top:20px}th{overflow-wrap:anywhere}code{overflow-wrap:anywhere}img{max-width:100%}@media(max-width:720px){.sequence{grid-template-columns:1fr;gap:14px}.results{grid-template-columns:1fr}.results b{font-size:24px}body{font-size:16px;padding-top:20px}.trial{padding:19px}nav{gap:12px 16px}td{overflow-wrap:anywhere}}
-small,code,a{overflow-wrap:anywhere}nav{flex-wrap:wrap}.trial p{max-width:48em}</style>
+small,code,a{overflow-wrap:anywhere}nav{flex-wrap:wrap}.trial p{max-width:48em}
+#transfer{margin:42px 0 32px}
+#transfer h2{margin:0 0 .5em;text-wrap:balance}
+#transfer p{line-height:1.7}
+.tiers,.decision{display:grid;gap:14px;margin:20px 0}
+.tiers{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tiers>div{border-top:5px solid #d6f260;background:#fff;border-radius:4px 4px 12px 12px;padding:14px 16px;font-size:15px;line-height:1.65}
+.tiers>div:nth-child(2){border-color:#ad9cee}
+.tiers>div:last-child{border-color:#ffad96}
+.tiers b,.tiers a{display:block}
+.tiers a{font-weight:600;margin-top:4px}
+.tiers small,#transfer .note{display:block;color:#52556d;font-size:14px;line-height:1.6;margin-top:5px}
+.decision{grid-template-columns:4fr 5fr;gap:26px;align-items:start;margin:24px 0 14px}
+.decision h3{margin:0 0 7px;font-size:17px;line-height:1.5}
+.decision .over{display:block;margin-bottom:6px;letter-spacing:0;color:#344eb1}
+.decision table{table-layout:fixed}
+.decision th,.decision td{padding:9px 8px;border-bottom:1px solid #dedee5;text-align:left;vertical-align:top}
+.decision th:first-child{width:36%;font-weight:600}
+.decision thead{color:#454762}
+.decision tbody tr:nth-child(odd){background:#fff}
+.decision tbody tr:nth-child(even){background:#efeff8}
+@media(max-width:900px){.decision{grid-template-columns:1fr}.decision th:first-child{width:35%}}
+@media(max-width:740px){#transfer h2{font-size:clamp(20px,5.5vw,24px);text-wrap:wrap}.tiers{grid-template-columns:1fr;gap:9px}.tiers>div{padding:11px 14px}.decision th,.decision td{padding:8px 6px}.decision table{font-size:14px}}
+</style>
 <header><small>第九届传智杯 · AI WEB 网页开发挑战赛 · 国赛 B 组</small>
 <h1>OS 智学伴</h1>
 <p>上海海洋大学　智学内核</p>
@@ -26,6 +49,36 @@ small,code,a{overflow-wrap:anywhere}nav{flex-wrap:wrap}.trial p{max-width:48em}<
 <p>初学路线的八章共 64 个知识点。408 路线有 42 个入口，其中 39 个复用初学内容，另有 3 节专属课。期末的 25 个重点也沿用同一套自测。三条路线合计 67 节不同的结构化课。</p>
 <div class="results"><b><a href="https://os.uplinkwolf.cn/learn/beginner?courseId=8983cfa6-07d5-438c-8eba-b3f2b91a4398">初学 64/64 ↗</a><small>从八章中选一章，先猜再验证</small></b><b><a href="https://os.uplinkwolf.cn/learn/408?courseId=8983cfa6-07d5-438c-8eba-b3f2b91a4398">408 考研 42/42 ↗</a><small>快表命中后，还要取数据吗？</small></b><b><a href="https://os.uplinkwolf.cn/learn/final?courseId=8983cfa6-07d5-438c-8eba-b3f2b91a4398">期末复习 25/25 ↗</a><small>打开重点，在课内练一次因果判断</small></b></div>
 <p>例如，<a href="https://os.uplinkwolf.cn/learn/points/KP-02-023?courseId=8983cfa6-07d5-438c-8eba-b3f2b91a4398&amp;stageId=STG-02-2&amp;pathType=beginner">取餐架已满时谁该等待</a>，或者<a href="https://os.uplinkwolf.cn/learn/points/KP-04-021?courseId=8983cfa6-07d5-438c-8eba-b3f2b91a4398&amp;stageId=STG-04-2&amp;pathType=beginner">逻辑地址 2345 落在哪一格</a>。选择你认为会改变的项，再与图解对照。文字说明可留空。</p></section>
+<section id="transfer" aria-labelledby="transfer-title">
+<h2 id="transfer-title">一门课做深，一套机制复用：高校专业课自适应范式</h2>
+<p><strong>课程是数据，验证是插件，自适应是同一个闭环。</strong> 线上操作系统助教与跨课原型共用 <code>course_kit</code> 的两项决策。<code>route</code> 根据作答选下一题，<code>progress</code> 决定何时复测。换课时替换讲义、先修图与学科验证插件，教学流程可以复用。</p>
+<div class="tiers">
+<div><b>线上完整运行</b><a href="https://os.uplinkwolf.cn/learn">进入《操作系统》助教工作台 ↗</a><small>初学、408、期末三条路线，共 67 节课。</small></div>
+<div><b>即点即试 · 离线迁移示例</b><a href="https://jackham54321-design.github.io/os-zhixueban-national/ds-demo/">体验《数据结构》离线自适应课堂 ↗</a><small>广度优先搜索选“没把握”。<br>course_kit 离线迁移示例，非线上正式站功能。</small></div>
+<div><b>仓库一键复现 · 本地跨课原型</b><a href="https://github.com/jackham54321-design/os-zhixueban-national#course-studio">用网盘包 05 的样例启动 ↗</a><small>数据结构、操作系统、计算机网络、计算机组成原理，共 8 个样例小节。</small></div>
+</div>
+<div class="decision">
+<div><span class="over">换课时，哪些内容要改？</span>
+<h3>四层分工，教师保留审核权</h3>
+<p class="note">把调度课换成图搜索课，题目和验算规则随之变化，选题与复测仍依据学生的作答记录。</p>
+<table aria-label="高校专业课四层复用范式"><thead><tr><th scope="col">层次</th><th scope="col">换课时的工作</th></tr></thead><tbody>
+<tr><th scope="row">课程知识层</th><td>换入讲义、出处、题卡和先修图。</td></tr>
+<tr><th scope="row">学科验证插件层</th><td>接入学科算法。调度核对就绪队列，图搜索核对入队顺序。</td></tr>
+<tr><th scope="row">证据自适应决策层</th><td>复用作答分支与复测规则。跨课建议另看先修记录。</td></tr>
+<tr><th scope="row">受控生成与治理层</th><td>限定可用资料，核对引文，教师逐节审核后再启用。</td></tr>
+</tbody></table>
+<p class="note">规则可计算且已接入求解器的理工科题目可逐步验算。开放论证与证明题以逐字引文为依据，由教师逐节审核，不自动判定整篇证明是否成立。</p></div>
+<div><span class="over">本地四课跨课原型 · 已开启跨课建议</span>
+<h3>同一道「时间片轮转」题，系统如何按学习证据决策下一步</h3>
+<p class="note">单核上甲乙同时就绪，甲先运行。甲需 3 个时间单位，乙需 1 个。时间片为 2，甲用完第一片后轮到谁？</p>
+<table aria-label="时间片轮转的五种学习证据与下一步"><thead><tr><th scope="col">学习证据</th><th scope="col">系统建议的下一步</th></tr></thead><tbody>
+<tr><th scope="row">轮转答错，队列未练</th><td>先做《数据结构》的队列诊断题，判断是否需要补学。</td></tr>
+<tr><th scope="row">轮转答错，队列首题也错或没把握</th><td>回补队列基础题。答对后，返回未完成的轮转练习。</td></tr>
+<tr><th scope="row">轮转答错，队列首题答对</th><td>留在轮转，先对照易混条件，再算甲还需运行多久。</td></tr>
+<tr><th scope="row">轮转首题答对</th><td>换成三个进程，独立判断各运行一次后的队列顺序。</td></tr>
+<tr><th scope="row">轮转第二题提交后满 24 小时</th><td>独立复测，判断时间片用完、进程未结束时应排到哪里。</td></tr>
+</tbody></table></div></div>
+</section>
 <section class="trial" id="lesson"><div class="over">从一堂课开始　/　约 3 分钟</div>
 <h2>导航改了路线，语音就会自动读到下一句吗？</h2>
 <p>路线数据可以共享。负责计算、负责播报的两条线程，却各有一枚记录进度的“书签”。先猜哪几格会变，再看程序怎样执行。</p>
@@ -51,7 +104,9 @@ small,code,a{overflow-wrap:anywhere}nav{flex-wrap:wrap}.trial p{max-width:48em}<
 <h2>一次分歧能告诉我们什么</h2>
 <p>整条轨迹符合另一种算法时，系统才会提示可能混用了规则。零散错误只定位到相应步骤。磁盘调度如果缺少初始方向，系统会先请学生补充条件。在本机课程的页面置换题中，还能回到缺页数出现差异之前，预测该换出哪一页。</p>
 <h2>课程助教如何使用 AI</h2>
-<p>课程助教先按课程、版本和权限限定资料，再检索相关段落，根据当前题目和学生已经写下的步骤组织追问。可计算的中间状态交给对应算法复算，生成式模型用于解释和追问。遇到不完整的题意，优先核对条件。复练安排需学生确认。</p>
+<p><strong>权限封印三路混合检索。</strong> 在当前课程、版本和授权范围内，用 RRF 融合篇级 BM25、分块 BM25 与本地 BGE 原精度 ONNX 向量排名。复核范围指纹，权限或内容变化后拒用旧结果。</p>
+<p><strong>强类型课程知识图谱有界扩展。</strong> 按权限从 PostgreSQL 的 <code>knowledge_relations</code> 和期末课内回看链接即时构图，严格区分先修、推荐顺序和回看。仅对符合条件的初学先修、初学或期末回看请求补充关系，最多 2 跳，保留全部检索原文及顺序。</p>
+<p><strong>逐字原文锚点核验。</strong> 核对引用的来源、链接与版本后，直接取出原文，学生点开出处就能逐句对照。算法复算中间步骤，模型结合学生作答解释分歧、继续追问。条件不全时先核对题意，复练安排由学生确认。</p>
 <h2>算法核算和模型判断，分别做得怎样？</h2>
 <p>在 CPU 调度、进程同步、磁盘调度、分页寻址、页面置换和银行家算法六类合成作业中，每类有 6 份正确作答和 6 份错解。三方拿到相同的题设与作答。正确作答要认可，错解须精确指出第一处差异。</p>
 <div class="results"><b>72 / 72<small>本地核算 · 零模型请求</small></b><b>72 / 72<small>DeepSeek V4.1 Flash 1214 high</small></b><b>63 / 72<small>千问 3.8 Flash</small></b></div>
