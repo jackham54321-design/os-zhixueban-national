@@ -15,7 +15,7 @@
 
 ## 从 AI 助教工作台开始
 
-在[正式站](https://os.uplinkwolf.cn/welcome)查看合成手写示例。登录课程后，选择拍题、推演、陪练、答疑或学习规划。课内点“就本课问助教”可编辑问题再发送，有引用时可核对第一条展开的课程原文。2026 年 12 月 26 日，分页课线上实测单次返回 5 条课程引用，首条原文自动展开，站内费用预留 ¥0.109；该次体验与 12 月 23 日批量实测分开记录。
+在[正式站](https://os.uplinkwolf.cn/welcome)查看合成手写示例。登录课程后，选择拍题、推演、陪练、答疑或学习规划。课内点“就本课问助教”可编辑问题再发送，有引用时可核对第一条展开的课程原文。2026 年 12 月 26 日，分页课线上实测单次返回 5 条课程引用，首条原文自动展开（站内预留约 ¥0.11）。
 
 正式站前端构建为 `dc3f0f6d9da1ab2d`。
 
@@ -30,21 +30,9 @@
 - [课程结构](web/src/a2/a2ProcessUnit.ts)、[自测与错因](web/src/components/ZeroTypingCheck.vue)、[双视图状态引擎](web/src/visuals/processThreadEngine.ts) 与 [助教入口](web/src/components/GlobalCourseAgent.vue) 串起预测、解释和独立变式。
 - [后端教学服务](backend/src/os_agent_system/modules/qa/course_agent_service.py) 处理课程范围和工具调用。[审计并发测试](backend/tests/test_denial_audit_concurrency.py) 覆盖学习位置更新与拒绝审计的锁竞争。
 - 模拟手写图片在 [samples/](samples/)。正式站登录并确认使用图像后，先传 paging.png，再传 correct.png。请勿上传真实个人信息。
-- 12 月 23 日，线程课和进程状态课的线上脚本各运行五轮；10/10 轮在 180 秒内完成，20/20 次回答返回。课程引用在全局问答中出现 10/10 次，在自测转入的问答中出现 3/10 次。普通提示挑战 4/5 直接给出答案，锁定账号的受限请求返回 HTTP 403。计时、识别和机制核验详见作品介绍。尚无学生群体学习增益结论。
+- 12 月 23 日，线程课和进程状态课的线上脚本各运行五轮；10/10 轮在 180 秒内完成，20/20 次回答返回。课程引用在全局问答中出现 10/10 次，在课内求助中出现 3/10 次。普通提示挑战 4/5 直接给出答案，正式测评锁定期间的受限请求返回 HTTP 403。计时、识别和机制核验详见作品介绍。
 
 ## 版本与资料边界
 
-公开历史沿用本地公开副本的开发顺序，个人提交身份统一为团队署名。开发沿革见 [HISTORY.md](HISTORY.md)，原始提交和公开源码的对应关系见 [reproduction/revisions.json](reproduction/revisions.json)。正式站后端沿用 12 月 20 日版本，仅合入两个文件的修复。12 月 25 日，接口与 PostgreSQL 专项测试通过 68/68。开发分支还包含未部署的功能。
-
-根目录 web 和 backend 保留产品实现。试题、课程材料和受限示意图另行管理。此仓库没有课程库、真实用户数据、访问凭据或可直接部署的生产配置。单独下载即可运行离线推演和公开示例。**精确还原全量课程构建需获得授权的 343 个输入文件**；文件路径与 SHA-256 见 [输入清单](reproduction/inputs.json)。已获授权者在全新解压副本运行以下命令，输入目录下应有 web、scripts 与 backend 子目录。前端复测会读入课程目录、图解规格和测试用课程数据。脚本仅从本地读取、先验哈希，不覆盖现有文件。补齐后的副本不得直接公开。
-
-```sh
-python3 reproduction/load_inputs.py /path/to/authorized-inputs --web-only
-cd web
-pnpm install --frozen-lockfile
-pnpm exec vue-tsc --noEmit
-pnpm exec vitest run
-bash ../reproduction/build.sh
-```
-
-Windows 用户可用 Git Bash。构建选择 production-r16，测试使用本机模拟。不要在正式数据库执行测试。上游第三方依赖的许可证随对应发行版提供。
+开发沿革与版本映射见 [HISTORY.md](HISTORY.md) 和 [reproduction/revisions.json](reproduction/revisions.json)，12 月 25 日 PostgreSQL 并发与接口专项测试通过 68/68。
+离线演示下载后即可运行，重建全量课程需另行取得 [reproduction/inputs.json](reproduction/inputs.json) 所列 343 份输入文件的使用授权。
