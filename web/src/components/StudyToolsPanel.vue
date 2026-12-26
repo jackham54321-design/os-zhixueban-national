@@ -8,7 +8,6 @@ import StudyToolTrace from "./StudyToolTrace.vue";
 import copy from "../data/studyToolCopy.json";
 
 const props = defineProps<{ accessToken: string; page: AgentPage; owner: string; disabled?: boolean }>();
-const localCourse = import.meta.env.VITE_LOCAL_COURSE === "true";
 const emit = defineEmits<{ ask: [problem: StudyProblem, message: string] }>();
 const form = reactive({
   kind: "paging" as StudyProblem["kind"], address: "", pageSize: "", pageUnit: "KB" as "KB" | "B", pageCount: "",
@@ -166,7 +165,7 @@ defineExpose({ loadProblem });
       <p v-if="error" class="tool-error" role="alert">{{ error }}</p>
       <div class="tool-actions"><button type="button" :disabled="disabled || busy" @click="example">试试示例条件</button><button class="tool-run" type="submit" :disabled="disabled || busy">{{ busy ? '正在推演…' : copy.confirm_run }}</button></div>
     </form>
-    <div v-if="result" ref="resultElement"><StudyToolTrace :result="result" :can-ask="!localCourse && !disabled" @ask="askStep" /></div>
+    <div v-if="result" ref="resultElement"><StudyToolTrace :result="result" :can-ask="!disabled" @ask="askStep" /></div>
   </section>
 </template>
 

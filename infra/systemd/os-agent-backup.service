@@ -1,0 +1,58 @@
+[Unit]
+Description=Operating Systems Course Agent encrypted PostgreSQL backup
+After=network-online.target os-agent-postgres.service
+Wants=network-online.target os-agent-postgres.service
+ConditionPathExists=/www/os-agent-system/backend/.venv/bin/os-agent-backup
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+WorkingDirectory=/www/os-agent-system/backend
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/etc/os-agent/os-agent-backup.env
+LoadCredential=pgpass:/etc/os-agent/credentials/backup_pgpass
+LoadCredential=cos_writer_secret_id:/etc/os-agent/credentials/cos_backup_writer_secret_id
+LoadCredential=cos_writer_secret_key:/etc/os-agent/credentials/cos_backup_writer_secret_key
+Environment=PGPASSFILE=%t/os-agent-backup/pgpass
+Environment=OS_AGENT_BACKUP_COS_WRITER_SECRET_ID_FILE=%t/os-agent-backup/cos_writer_secret_id
+Environment=OS_AGENT_BACKUP_COS_WRITER_SECRET_KEY_FILE=%t/os-agent-backup/cos_writer_secret_key
+Environment=OS_AGENT_BACKUP_RUNTIME_DIRECTORY=%t/os-agent-backup
+Environment=OS_AGENT_PRECREATED_DUMP_SOURCE=%t/os-agent-backup/precreated.pgcustom
+Environment=OS_AGENT_PRECREATED_DUMP_DIRECTORY=%t/os-agent-backup
+Environment=OS_AGENT_BACKUP_RECEIPT_LOG=%S/os-agent-backup/receipts.jsonl
+RuntimeDirectory=os-agent-backup
+RuntimeDirectoryMode=0700
+StateDirectory=os-agent-backup
+StateDirectoryMode=0700
+ExecStartPre=+/www/os-agent-system/infra/scripts/os-agent-container-pg-dump.sh %t/os-agent-backup %d/pgpass
+ExecStartPre=/usr/bin/install -m 0600 %d/pgpass %t/os-agent-backup/pgpass
+ExecStartPre=/usr/bin/install -m 0600 %d/cos_writer_secret_id %t/os-agent-backup/cos_writer_secret_id
+ExecStartPre=/usr/bin/install -m 0600 %d/cos_writer_secret_key %t/os-agent-backup/cos_writer_secret_key
+ExecStart=/www/os-agent-system/backend/.venv/bin/os-agent-backup run
+UMask=0077
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

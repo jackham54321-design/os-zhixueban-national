@@ -99,7 +99,7 @@ async function share(): Promise<void> {
       </fieldset><button v-if="!checked" type="submit" :disabled="!independentAnswer.trim()">检验这道新题</button><button v-else type="button" @click="checked = false; independentAnswer = ''">重新思考</button></form>
       <div v-if="checked" aria-live="polite"><p><strong>{{ independentCorrect ? '这道新题做对了。' : '先补清这一点，再试一次。' }}</strong></p><p>{{ demo.slug === 'process-states' ? '缺少I/O结果，属于阻塞；CPU空闲也不能替它生成数据。' : demo.slug === 'cpu-scheduling' ? 'D执行0–1，E执行1–3并完成，F的需求1比D剩余4短，所以F执行3–4。' : '1537 = 3×512+1；查页表得到页框9；9×512+1 = 4609。' }}</p></div>
     </section>
-    <section class="continue-panel"><div><h2>继续探索操作系统</h2><p>{{ demo.takeaway }}</p><p>体验结果不计入正式成绩。登录后可进入示例课。</p></div><RouterLink :to="demo.point ? { path: '/learn', query: { demo: demo.slug } } : '/learn'" class="learning-link learning-link-primary">{{ demo.point ? '接着学这一课' : '查看示例课' }} →</RouterLink></section>
+    <section class="continue-panel"><div><h2>把这个判断带进完整课程</h2><p>{{ demo.takeaway }}</p><p>体验结果不计入正式成绩。登录后可继续对应知识点。</p></div><RouterLink :to="{ path: '/learn', query: { demo: demo.slug } }" class="learning-link learning-link-primary">接着学这一课 →</RouterLink></section>
     <details class="learning-section"><summary class="fold-summary">分享这次体验</summary><button type="button" @click="share">分享或复制链接</button><p role="status">{{ shareMessage }}</p><a :href="shareUrl">{{ shareUrl }}</a></details>
     <details class="learning-section"><summary class="fold-summary">模型边界与依据</summary><p>情境与题目为本系统原创。以上过程按本页列出的简化条件推演；真实操作系统可能采用更复杂的机制。</p><a :href="`https://pages.cs.wisc.edu/~remzi/OSTEP/${demo.source}.pdf`" target="_blank" rel="noopener noreferrer">阅读OSTEP对应章节</a></details>
   </main>

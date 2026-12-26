@@ -1,0 +1,46 @@
+[Unit]
+Description=Operating Systems Course Agent PostgreSQL 17 and pgvector container
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+ConditionPathExists=/www/os-agent-system/infra/compose.production-db.yaml
+ConditionPathExists=/etc/os-agent/credentials/postgres_superuser_password
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/www/os-agent-system
+Environment=DOCKER_CONFIG=%t/os-agent-docker-cli
+RuntimeDirectory=os-agent-docker-cli
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/docker compose --file /www/os-agent-system/infra/compose.production-db.yaml up --detach --no-build --pull never database
+ExecStartPost=/www/os-agent-system/infra/scripts/os-agent-wait-postgres-container.sh os-agent-postgres 120
+ExecStop=/usr/bin/docker compose --file /www/os-agent-system/infra/compose.production-db.yaml stop --timeout 60 database
+TimeoutStartSec=150
+TimeoutStopSec=75
+UMask=0077
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+PrivateDevices=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

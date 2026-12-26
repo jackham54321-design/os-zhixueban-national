@@ -62,7 +62,6 @@ constraint-dependencies = [
 ]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
 addopts = "-q --strict-markers --disable-warnings"
 testpaths = ["tests"]
 

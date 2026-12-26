@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>系统调用｜保存一份笔记</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff;--red:#bd4039}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:780px;margin:auto;padding:14px 10px}
+h1{font-size:clamp(20px,4vw,26px);margin:0 0 7px;line-height:1.3}
+.intro{font-size:14px;color:#586579;margin:0 0 13px}
+button{font:inherit;cursor:pointer;font-weight:700;min-height:44px;border-radius:10px}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.choices button{border:1.5px solid var(--line);background:white;color:var(--ink);padding:8px 4px}
+.choices button[aria-pressed=true]{background:var(--b);border-color:var(--b);color:white}
+.board{border:1px solid var(--line);border-radius:15px;padding:13px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.mode{background:var(--soft);color:var(--b);border-radius:20px;padding:5px 10px;font-weight:800;font-size:13px}
+.step{font-size:12px;color:#566279;font-weight:700}
+.zones{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.zone{border:1.5px solid var(--line);border-radius:12px;padding:11px 9px;background:white;min-width:0}
+.zone.active{border:2px solid var(--b);padding:10.5px 8.5px;background:var(--soft)}
+.zone.file.active{border-color:#16845c;background:#f0faf4}
+.icon{width:37px;height:34px;border:2px solid var(--ink);border-radius:9px;background:#e2eaff;display:grid;place-items:center;color:var(--b);font-size:20px;font-weight:900;margin-bottom:7px}
+.zone h2{font-size:15px;margin:0 0 3px}
+.zone p{font-size:12px;color:#566279;margin:0;min-height:33px}
+.zone .detail{font-size:13px;font-weight:800;color:var(--ink);margin-top:5px;min-height:20px}
+#fileVersion{color:#16845c}
+.flow{display:flex;align-items:center;justify-content:center;gap:7px;margin:12px 0;flex-wrap:wrap}
+.flow span{font-size:12px;font-weight:750;background:#f0f3f8;border-radius:8px;padding:6px}
+.flow span.on{background:#e0e9ff;color:var(--b)}
+.flow i{font-style:normal;color:#7e8aa0}
+.result{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:11px}
+.result div{border:1px solid var(--line);border-radius:9px;padding:8px;text-align:center;min-width:0}
+.result small{display:block;font-size:12px;color:#596579}
+.result strong{display:block;font-size:14px;overflow-wrap:anywhere}
+.message{border-left:4px solid var(--b);background:var(--soft);border-radius:0 9px 9px 0;padding:10px 12px;min-height:87px}
+.message strong{display:block}
+.message p{margin:3px 0 0;color:#485670;font-size:13px}
+.controls{display:flex;gap:8px;margin-top:12px}
+.controls button{padding:8px 14px}
+#next{flex:1;background:var(--b);color:white;border:1px solid var(--b)}
+#reset{background:#fff;border:1px solid var(--line)}
+.note{font-size:12px;color:#586579;margin-top:10px}
+@media(max-width:300px){
+main{padding:9px 6px}
+.board{padding:9px 7px}
+.zones{gap:5px}
+.zone{padding:8px 5px}
+.zone.active{padding:7.5px 4.5px}
+.zone h2{font-size:13px}
+.zone p{font-size:11px}
+.choices button{font-size:12px}
+.flow{gap:3px}
+.flow span{font-size:11px;padding:5px 3px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+<style data-visual-revision="first30-r1">
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+/* file: lesson-04.css */
+#app{--tone:#2f4ed1;--wash:#edf1ff}
+#entry{--tone:#b35a13;--wash:#fff0df}
+#kernel{--tone:#7753a5;--wash:#f1eafb}
+#file{--tone:#087c67;--wash:#e8f7f0}
+.zone{
+  border:1.5px solid var(--line);
+  padding:11px 9px;
+  border-radius:13px;
+}
+.zone.active,
+.zone.file.active{
+  border:1.5px solid var(--tone);
+  background:var(--wash);
+  padding:11px 9px;
+}
+.zone .icon{
+  color:var(--tone);
+  background:var(--wash);
+  border:1.5px solid var(--tone);
+  border-radius:11px;
+}
+.zone h2{color:var(--tone)}
+.zone .detail{font-variant-numeric:tabular-nums}
+#fileVersion{color:#087c67}
+.flow span{
+  border:1px solid #dce3ee;
+  border-radius:9px;
+  background:#f7f8fc;
+}
+.flow span.on{
+  border-color:#2f4ed1;
+  background:#e6ecff;
+}
+.result>div{
+  border:1px solid #d5deeb;
+  background:#f8faff;
+  border-radius:10px;
+}
+#where{color:#7753a5}
+#returnValue{color:#243047}
+.message{background:#f1f4ff}
+@media(max-width:300px){
+  .zones{grid-template-columns:1fr}
+  .zone,.zone.active,.zone.file.active{
+    padding:8px;
+  }
+  .zone .icon{margin-bottom:4px}
+  .zone p{min-height:0}
+  .flow{gap:3px}
+}
+
+</style>
+</head>
+<body>
+<main>
+<h1>点下“保存”，谁替应用写文件？</h1>
+<p class="intro">应用想把笔记从“旧版本”保存成“新版本”。试试文件有无写权限时，系统调用会怎样走。</p>
+
+<div class="choices" role="group" aria-label="选择文件权限">
+<button id="writable" aria-pressed="true">有写权限</button>
+<button id="readonly" aria-pressed="false">只读文件</button>
+</div>
+
+<section class="board">
+<div class="top">
+<span class="mode" id="mode">用户态</span>
+<span class="step" id="step">第 0 / 4 步</span>
+</div>
+
+<div class="zones">
+<div class="zone" id="app">
+<div class="icon" aria-hidden="true">✎</div>
+<h2>应用程序</h2>
+<p>用户态普通代码</p>
+<div class="detail" id="appState">准备保存</div>
+</div>
+
+<div class="zone" id="entry">
+<div class="icon" aria-hidden="true">↓</div>
+<h2>系统调用入口</h2>
+<p>请求进入内核服务</p>
+<div class="detail" id="entryState">尚未进入</div>
+</div>
+
+<div class="zone" id="kernel">
+<div class="icon" aria-hidden="true">⚙</div>
+<h2>内核服务</h2>
+<p>检查权限、处理写请求</p>
+<div class="detail" id="kernelState">等待请求</div>
+</div>
+
+<div class="zone file" id="file">
+<div class="icon" aria-hidden="true">▤</div>
+<h2>笔记文件</h2>
+<p id="permission">允许写入</p>
+<div class="detail" id="fileVersion">旧版本</div>
+</div>
+</div>
+
+<div class="flow" aria-label="系统调用经过的环节">
+<span id="f1">应用</span><i>→</i>
+<span id="f2">入口</span><i>→</i>
+<span id="f3">内核</span><i>→</i>
+<span id="f4">返回</span>
+</div>
+
+<div class="result">
+<div><small>当前执行环境</small><strong id="where">用户态</strong></div>
+<div><small>系统调用结果</small><strong id="returnValue">尚未返回</strong></div>
+</div>
+
+<div class="message" id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">笔记还在旧版本</strong>
+<p id="explain">点击“下一步”，跟着保存请求走一遍。</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+</div>
+</section>
+<p class="note">普通代码和库函数包装可以仍在用户态；并非每次函数调用都会切换到内核态。返回用户态后，程序继续执行调用之后的代码。</p>
+</main>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let writable=true,step=0;
+function draw(){
+const ok=writable;
+$("writable").setAttribute("aria-pressed",String(ok));
+$("readonly").setAttribute("aria-pressed",String(!ok));
+$("step").textContent="第 "+step+" / 4 步";
+$("permission").textContent=ok?"允许写入":"只读 · 禁止写入";
+$("mode").textContent=step===2||step===3?"内核态":"用户态";
+$("where").textContent=$("mode").textContent;
+$("fileVersion").textContent=step>=3&&ok?"新版本":"旧版本";
+$("appState").textContent=step===0?"准备保存":step===1?"准备调用":step===4?"继续下一行":"等待内核";
+$("entryState").textContent=step>=2?"已进入内核":"尚未进入";
+$("kernelState").textContent=step<3?"等待处理":ok?"检查通过 · 已写入":"检查失败 · 拒绝";
+$("returnValue").textContent=step<3?"尚未返回":step===3?"待返回："+(ok?"成功":"权限错误"):ok?"成功":"权限错误";
+for(const id of ["app","entry","kernel","file"])$(id).classList.remove("active");
+for(let i=1;i<=4;i++)$("f"+i).classList.toggle("on",i===step);
+if(step===0||step===1||step===4)$("app").classList.add("active");
+if(step===2)$("entry").classList.add("active");
+if(step===3){$("kernel").classList.add("active");$("file").classList.add("active")}
+const messages=[
+["准备保存","文件目前是旧版本，还没有向内核提出写入请求。"],
+["① 应用执行普通代码","应用通过库函数准备写入新笔记，此时仍在用户态。"],
+["② 经系统调用入口陷入内核态","真正发出写文件的系统调用请求，CPU 切换到内核态。"],
+ok?["③ 权限检查通过","内核确认允许写入，文件变为新版本；准备返回成功结果。"]:
+["③ 权限检查失败","内核拒绝写入。文件仍是旧版本，准备返回权限错误。"],
+ok?["④ 返回用户态，保存成功","调用返回后，应用继续执行下一行；笔记已更新。"]:
+["④ 返回用户态，保存失败","应用收到权限错误后继续处理；笔记没有被修改。"]
+];
+$("title").textContent=messages[step][0];
+$("explain").textContent=messages[step][1];
+$("next").disabled=step===4;
+}
+function reset(){step=0;draw()}
+$("writable").addEventListener("click",()=>{writable=true;reset()});
+$("readonly").addEventListener("click",()=>{writable=false;reset()});
+$("next").addEventListener("click",()=>{if(step<4){step++;draw()}});
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script data-visual-revision="first30-r1">
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"lesson": 4, "watch": ["#where", "#returnValue", "#fileVersion", "#app", "#kernel"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

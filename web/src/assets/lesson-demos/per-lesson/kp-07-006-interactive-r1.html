@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第51课 · 文件的逻辑组织与存取方式</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{font-size:13px;color:var(--muted);line-height:1.65}.intro{margin-bottom:12px}
+button,select{font:inherit}
+button{min-width:0;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font-weight:750;cursor:pointer;overflow-wrap:anywhere}
+button:focus-visible,select:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.modes button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.board{margin-top:12px;padding:13px;border:1.5px solid var(--line);border-radius:17px;background:white}
+.heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:7px;margin-bottom:9px}
+.heading strong{font-size:15px}
+.pill{padding:4px 10px;border-radius:20px;background:#edf1ff;color:var(--b);font-size:12px;font-weight:800}
+.field label{display:block;font-weight:800;font-size:13px;margin-bottom:5px}
+.field select{display:block;width:100%;max-width:290px;min-width:0;min-height:44px;padding:7px;border:1.5px solid #aebbd0;border-radius:10px;background:white;color:var(--ink);font-weight:750}
+[hidden]{display:none!important}
+.records{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:9px}
+.record{min-width:0;padding:9px 7px;border:1.5px solid var(--line);border-radius:11px;background:#fff}
+.record.checked{border-color:#d2ae78;background:#fff4e6}
+.record.found{border-color:var(--green);background:#e8f7ef}
+.record b{display:block;font-size:15px;color:var(--b)}
+.record span{display:block;font-size:12px;color:#46536b;margin-top:3px}
+.record small{display:block;color:var(--muted);font-size:11px}
+.index-table{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px}
+.index-entry{min-width:0;padding:7px 4px;border:1px solid #d6cce8;border-radius:9px;background:#faf7ff;text-align:center}
+.index-entry b{display:block;font-size:12px;color:var(--purple)}
+.index-entry small{display:block;font-size:11px;color:var(--muted)}
+.index-entry.active{border-color:var(--purple);background:#f0eafb}
+.trace{margin-top:12px;padding:10px;border:1px solid #dce3ee;border-radius:11px;background:#f8faff}
+.trace small{display:block;color:var(--muted);font-size:12px}
+.trace strong{display:block;font-size:14px;margin-top:3px;overflow-wrap:anywhere}
+.trace-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.chip{border:1px solid #d2ae78;border-radius:8px;padding:5px 8px;background:#fff2df;color:#895013;font-size:12px;font-weight:800}
+.results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:11px}
+.result-box{min-width:0;padding:10px 6px;border:1px solid var(--line);border-radius:10px;background:#fff;text-align:center}
+.result-box:nth-child(1){border-top:3px solid var(--purple)}
+.result-box:nth-child(2){border-top:3px solid var(--amber)}
+.result-box:nth-child(3){border-top:3px solid var(--green)}
+.result-box small{display:block;color:var(--muted);font-size:11px}
+.result-box strong{display:block;font-size:clamp(15px,3vw,21px);margin-top:4px;overflow-wrap:anywhere}
+#offset{color:var(--amber)}
+#result{color:var(--green)}
+.controls{display:flex;gap:8px;margin-top:12px}
+#next{flex:1}
+#status{margin-top:12px;min-height:80px;padding:11px 13px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:10px}
+@media(max-width:410px){
+main{padding:9px 6px}.board{padding:10px 7px}
+.records,.index-table{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:260px){
+.modes,.results{grid-template-columns:1fr}
+.result-box{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:7px 10px}
+.result-box strong{margin:0}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+:is(.controls,.mode-group,.actions,.modes,.choices,.buttons,.tabs,.presets,.job,.row-actions,.operation-actions,.quick,.stepBar)>button{text-wrap:balance;min-height:44px}
+</style>
+</head>
+<body>
+<main>
+<h1>找第5条记录，要从第一条读起吗？</h1>
+<p class="intro">8条定长学生记录，每条16B。改变存取方式，看实际经过哪些记录、怎样得到目标位置。</p>
+
+<div class="modes" role="group" aria-label="选择存取方式">
+<button id="sequential" type="button" aria-pressed="true">顺序存取</button>
+<button id="direct" type="button" aria-pressed="false">直接存取</button>
+<button id="indexed" type="button" aria-pressed="false">关键字索引存取</button>
+</div>
+
+<section class="board">
+<div class="heading">
+<strong>查询条件</strong>
+<span class="pill" id="progress">第 0 步</span>
+</div>
+<div class="field" id="recordControls">
+<label for="targetNumber">已知目标记录号 n（1～8）</label>
+<select id="targetNumber">
+<option value="1">记录 1</option><option value="2">记录 2</option>
+<option value="3">记录 3</option><option value="4">记录 4</option>
+<option value="5" selected>记录 5</option><option value="6">记录 6</option>
+<option value="7">记录 7</option><option value="8">记录 8</option>
+</select>
+</div>
+<div class="field" id="idControls" hidden>
+<label for="targetId">已知学号关键字（不等于记录号）</label>
+<select id="targetId">
+<option value="S2401">S2401</option><option value="S2402">S2402</option>
+<option value="S2403">S2403</option><option value="S2404">S2404</option>
+<option value="S2405" selected>S2405</option><option value="S2406">S2406</option>
+<option value="S2407">S2407</option><option value="S2408">S2408</option>
+<option value="S2499">S2499 · 不存在</option>
+</select>
+</div>
+
+<div class="heading" style="margin-top:14px">
+<strong>逻辑记录文件</strong>
+<span class="pill">记录长度 L = 16B</span>
+</div>
+<div class="records" id="records" aria-label="按记录号顺序排列的学生记录"></div>
+
+<section id="indexPanel" hidden>
+<div class="heading" style="margin-top:13px">
+<strong>学号关键字索引</strong>
+<span class="pill">学号 → 记录号</span>
+</div>
+<div class="index-table" id="indexTable"></div>
+</section>
+
+<div class="trace">
+<small>本次实际检查路径</small>
+<strong id="currentRecord">尚未开始</strong>
+<div class="trace-chips" id="checked"></div>
+</div>
+
+<div class="results">
+<div class="result-box">
+<small>定位记录号</small><strong id="recordNumber">—</strong>
+</div>
+<div class="result-box">
+<small>记录起始偏移</small><strong id="offset">—</strong>
+</div>
+<div class="result-box">
+<small>查询结果</small><strong id="result">—</strong>
+</div>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">准备顺序检查记录1</strong>
+<p id="statusText">顺序存取从第一条开始，逐条检查直到找到目标记录。</p>
+</div>
+<p class="note">直接存取的偏移公式为(n−1)×L，n从1计数，偏移从0B计数。本图讨论逻辑记录及存取路径，不讨论磁盘上的物理块分配。</p>
+</section>
+</main>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const records=[
+{n:1,id:"S2401",name:"小林"},
+{n:2,id:"S2402",name:"小陈"},
+{n:3,id:"S2403",name:"小周"},
+{n:4,id:"S2404",name:"小许"},
+{n:5,id:"S2405",name:"小吴"},
+{n:6,id:"S2406",name:"小何"},
+{n:7,id:"S2407",name:"小赵"},
+{n:8,id:"S2408",name:"小孙"}
+];
+const LENGTH=16;
+let mode="sequential",step=0,finished=false,failed=false,seen=[];
+let chosen=null,computedOffset=null,displayResult="—";
+let title="",explain="";
+function rec(n){return records.find(x=>x.n===n);}
+function targetNumber(){return Number($("targetNumber").value);}
+function targetRecord(){return records.find(x=>x.id===$("targetId").value);}
+function reset(){
+step=0;finished=false;failed=false;seen=[];
+chosen=null;computedOffset=null;displayResult="—";
+title=mode==="sequential"?"准备顺序检查记录1":
+mode==="direct"?"准备直接定位记录"+targetNumber():
+"准备用学号查询索引";
+explain=mode==="sequential"?
+"从记录1开始逐条检查，目标记录号为"+targetNumber()+"。":
+mode==="direct"?
+"已知记录号，可用(n−1)×16一次求出记录起始偏移。":
+"先由学号关键字查记录号，再计算偏移；不能把学号直接当成记录号。";
+render();
+}
+function advance(){
+if(finished||failed)return;
+if(mode==="sequential"){
+const current=step+1;
+seen.push(current);step++;
+if(current===targetNumber()){
+chosen=rec(current);computedOffset=(current-1)*LENGTH;
+displayResult=chosen.name+" · 找到";
+finished=true;
+title="顺序存取找到记录"+current;
+explain="共检查"+step+"条，从记录1依次经过"+
+seen.join("、")+"；起始偏移("+current+"−1)×16="+computedOffset+"B。";
+}else{
+title="已检查记录"+current+"，仍未找到目标";
+explain="继续向后检查下一条。顺序存取不因为已知目标记录号就直接跳过前面的记录。";
+}
+}else if(mode==="direct"){
+step=1;chosen=rec(targetNumber());
+computedOffset=(chosen.n-1)*LENGTH;
+displayResult=chosen.name+" · 找到";
+seen=[chosen.n];finished=true;
+title="直接定位记录"+chosen.n;
+explain="已知n="+chosen.n+"，计算("+chosen.n+
+"−1)×16="+computedOffset+"B，然后直接取得该条记录；没有逐条扫描。";
+}else{
+step++;
+if(step===1){
+chosen=targetRecord();
+if(!chosen){
+failed=true;displayResult="未找到";
+title="索引未找到学号"+$("targetId").value;
+explain="关键字没有对应记录号，不能继续生成偏移或成功查询结果。";
+}else{
+seen=[chosen.n];title="索引命中："+chosen.id+" → 记录"+chosen.n;
+explain="索引给出的是记录号"+chosen.n+"，下一步再计算起始偏移。";
+}
+}else if(step===2){
+computedOffset=(chosen.n-1)*LENGTH;
+title="计算记录"+chosen.n+"的起始偏移";
+explain="("+chosen.n+"−1)×16="+computedOffset+
+"B。索引已经给出记录号，不需要再逐条经过记录1到"+chosen.n+"。";
+}else{
+finished=true;displayResult=chosen.name+" · 找到";
+title="索引存取完成："+chosen.id;
+explain="学号"+chosen.id+" → 记录号"+chosen.n+
+" → 偏移"+computedOffset+"B → "+chosen.name+"。";
+}
+}
+render();
+}
+function node(tag,cls,text){
+const x=document.createElement(tag);x.className=cls;
+if(text!==undefined)x.textContent=text;
+return x;
+}
+function drawRecords(){
+const box=$("records");box.replaceChildren();
+for(const r of records){
+const active=seen.includes(r.n);
+const found=finished&&chosen&&chosen.n===r.n;
+const card=node("div","record"+(active?" checked":"")+(found?" found":""));
+card.append(node("b","","记录 "+r.n));
+card.append(node("span","",r.id+" · "+r.name));
+card.append(node("small","","偏移 "+((r.n-1)*LENGTH)+"B"));
+box.append(card);
+}
+const index=$("indexTable");index.replaceChildren();
+for(const r of records){
+const active=mode==="indexed"&&step>=1&&chosen&&chosen.id===r.id;
+const item=node("div","index-entry"+(active?" active":""));
+item.append(node("b","",r.id));
+item.append(node("small","","记录号 "+r.n));
+index.append(item);
+}
+}
+function render(){
+const indexed=mode==="indexed";
+$("recordControls").hidden=indexed;
+$("idControls").hidden=!indexed;
+$("indexPanel").hidden=!indexed;
+$("progress").textContent="第 "+step+" 步";
+$("recordNumber").textContent=chosen?chosen.n:"—";
+$("offset").textContent=computedOffset===null?"—":computedOffset+"B";
+$("result").textContent=displayResult;
+$("currentRecord").textContent=failed?"索引查询失败":
+finished?"查询完成":
+mode==="sequential"?
+"下一步检查记录"+(step+1):
+mode==="direct"?"按记录号直接计算":
+step===0?"等待查询关键字索引":
+step===1?"索引已找到记录号，等待计算偏移":
+"已算偏移，等待定位记录";
+const box=$("checked");box.replaceChildren();
+if(!seen.length)box.append(node("span","", "尚无已检查记录"));
+else for(const n of seen)box.append(node("span","chip","记录"+n));
+$("next").disabled=finished||failed;
+$("next").textContent=failed?"查询已失败":finished?"查询完成":"下一步 →";
+$("statusTitle").textContent=title;$("statusText").textContent=explain;
+for(const id of ["sequential","direct","indexed"]){
+$(id).setAttribute("aria-pressed",String(mode===id));
+}
+drawRecords();
+}
+for(const id of ["sequential","direct","indexed"]){
+$(id).addEventListener("click",()=>{mode=id;reset()});
+}
+$("targetNumber").addEventListener("change",reset);
+$("targetId").addEventListener("change",reset);
+$("next").addEventListener("click",advance);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#currentRecord", "#checked", "#recordNumber", "#offset", "#result", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

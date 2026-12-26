@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第11课｜进程间通信</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff;--green:#16845c}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:760px;margin:auto;padding:12px 9px}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 7px}
+.intro{font-size:13px;color:#596579;margin:0 0 12px}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}
+button{font:inherit;font-weight:750;font-size:13px;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);padding:8px 4px;overflow-wrap:anywhere}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button[aria-pressed=true],#write{background:var(--b);color:white;border-color:var(--b)}
+button:disabled{opacity:.5;cursor:default}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px}
+.scene{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:7px;align-items:stretch}
+.card{border:1.5px solid var(--line);border-radius:11px;padding:10px 5px;text-align:center;min-width:0}
+.card.active{border-color:var(--b);background:var(--soft)}
+.card b{display:block;font-size:14px}
+.card small{display:block;font-size:11px;color:#596579}
+.number{display:block;font-size:clamp(22px,5vw,30px);font-weight:850;color:var(--b);margin:7px 0;font-variant-numeric:tabular-nums}
+#middle{border-color:var(--b);background:#f5f7ff}
+#midValue{color:var(--green)}
+.state{font-size:12px;color:#526078;min-height:37px}
+.route{text-align:center;color:var(--b);font-weight:800;margin:10px 0;font-size:13px;overflow-wrap:anywhere}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+#status{margin-top:12px;background:var(--soft);border-left:4px solid var(--b);border-radius:0 9px 9px 0;padding:10px;min-height:83px}
+#status strong{display:block}
+#status p{margin:4px 0 0;font-size:13px;color:#46536b}
+#reset{width:100%;margin-top:10px}
+.note{font-size:12px;color:#596579;margin:10px 0 0}
+@media(max-width:300px){
+main{padding:8px 5px}.board{padding:9px 6px}
+.modes{grid-template-columns:1fr;gap:4px}
+.scene{gap:3px}.card{padding:8px 2px}
+.card b{font-size:12px}.card small{font-size:10px}
+.state{font-size:11px;min-height:50px}
+.number{font-size:21px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+<style data-visual-revision="first30-r1">
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+/* file: lesson-11.css */
+#sender{--tone:#2f4ed1;--wash:#edf1ff}
+#middle{--tone:#b35a13;--wash:#fff3e4}
+#receiver{--tone:#087c67;--wash:#e8f7f0}
+.scene .card{
+  border:1.5px solid var(--line);
+  border-radius:13px;
+  background:white;
+}
+.scene .card.active{
+  border-color:var(--tone);
+  background:var(--wash);
+}
+.scene .card b{color:var(--tone)}
+#middle{
+  border-color:#bd874e;
+  background:#fff7ee;
+}
+#sender .number{color:#2f4ed1}
+#midValue{color:#955015}
+#local{color:#087c67}
+.state{
+  padding:6px 3px;
+  border-radius:8px;
+  background:#f1f3f8;
+  color:#44516b;
+}
+.route{
+  padding:9px 7px;
+  border:1px solid #d5deec;
+  border-radius:10px;
+  background:#f6f8ff;
+  color:#2f4ed1;
+}
+#write{background:#2f4ed1;border-color:#2f4ed1}
+#read{
+  background:#087c67;
+  border-color:#087c67;
+  color:white;
+}
+#status{background:#f1f4ff}
+@media(max-width:360px){
+  .scene{grid-template-columns:1fr}
+  .scene .card{
+    display:grid;
+    grid-template-columns:1fr auto;
+    gap:2px 8px;
+    align-items:center;
+    padding:8px;
+  }
+  .scene .card .number{
+    grid-row:1/span 2;
+    grid-column:2;
+    margin:0;
+  }
+  .scene .card .state{grid-column:1/-1}
+  .actions{grid-template-columns:1fr}
+}
+
+</style>
+</head>
+<body>
+<main>
+<h1>把 42 从 P1 交给 P2</h1>
+<p class="intro">同样传递一个值，换种通信方式，数据经过的地方就不一样。点击写入和读取，观察状态变化。</p>
+
+<div class="modes" role="group" aria-label="选择通信方式">
+<button data-mode="shared" aria-pressed="true">共享存储</button>
+<button data-mode="message" aria-pressed="false">消息传递</button>
+<button data-mode="pipe" aria-pressed="false">单向管道</button>
+</div>
+
+<section class="board">
+<div class="scene">
+<div class="card" id="sender">
+<b>P1 · 发送者</b><small>本地数据</small>
+<span class="number">42</span>
+<div class="state" id="senderState">等待写入</div>
+</div>
+<div class="card" id="middle">
+<b id="midTitle">共享区</b><small id="midDetail">两进程访问同一块区域</small>
+<span class="number" id="midValue">—</span>
+<div class="state" id="midState">尚未写入</div>
+</div>
+<div class="card" id="receiver">
+<b>P2 · 接收者</b><small>本地数据</small>
+<span class="number" id="local">—</span>
+<div class="state" id="receiverState">尚未读取</div>
+</div>
+</div>
+
+<div class="route" id="route">P1 → 共享区 → P2</div>
+
+<div class="actions">
+<button id="write" type="button">P1 写入 42</button>
+<button id="read" type="button">P2 尝试读取</button>
+</div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">准备传递 42</strong>
+<p id="explain">现在中间还没有数据。可以先尝试让 P2 读取。</p>
+</div>
+
+<button id="reset" type="button">重来</button>
+</section>
+<p class="note">消息空队列在本演示中采用非阻塞接收；共享区的访问次序仍需同步机制。这里是单向、单格数据的简化演示。管道读者被唤醒只是变为就绪，不代表已经运行或读到了数据。</p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let mode="shared",slot,received,reader,writer,title,explain,last;
+const names={
+shared:["共享区","同一块共享存储","P1 → 共享区 → P2"],
+message:["消息队列","等待接收的消息","P1 本地 → 消息队列 → P2 本地"],
+pipe:["管道缓冲区","单向 · 容量 1","P1 → 字节缓冲区 → P2"]
+};
+function reset(){
+slot=null;received=null;reader="尚未读取";writer="等待写入";
+title="准备传递 42";
+explain="现在中间还没有数据。可以先尝试让 P2 读取。";
+last="";render();
+}
+function write(){
+last="sender";
+if(slot!==null){
+title="中间这一格已经占用";
+explain="先让 P2 读取，才能继续往这一格放数据。";
+render();return;
+}
+slot=42;writer="已写入 42";
+if(mode==="pipe"&&reader==="阻塞 · 等待数据"){
+reader="已唤醒 · 就绪";
+title="数据到达，等待读者被唤醒";
+explain="P1 写入 42；P2 从阻塞转为就绪，但还未真正读取。请再点一次读取。";
+}else{
+title=mode==="shared"?"共享区现在有 42":mode==="message"?"消息已进入队列":"管道里现在有 42";
+explain=mode==="shared"
+?"P1 改写共享区。P2 本地数据还没变化，必须自己读取。"
+:"P1 已将 42 放入中间缓冲，P2 还没有接收。";
+}
+render();
+}
+function read(){
+last="receiver";
+if(slot===null){
+if(mode==="pipe"){
+reader="阻塞 · 等待数据";
+title="管道空，P2 等待";
+explain="没有字节可读，P2 被阻塞。P1 写入后它才会被唤醒到就绪态。";
+}else{
+reader="未读到新数据";
+title=mode==="shared"?"共享区尚无新值":"消息队列为空";
+explain="P1 还没放入 42。P2 这次没有获得新数据，本地值不变。";
+}
+}else{
+received=slot;
+reader="已读取 42";
+if(mode==="shared"){
+writer="共享数据仍保留";
+title="P2 从同一共享区读到 42";
+explain="两个进程访问同一块共享区域。读取没有移除这个值。";
+}else{
+slot=null;
+title=mode==="pipe"?"P2 取走管道里的 42":"P2 接收到消息 42";
+explain="中间缓冲被取空，P2 的本地数据现在更新为 42。";
+}
+}
+render();
+}
+function render(){
+const [name,detail,route]=names[mode];
+$("midTitle").textContent=name;
+$("midDetail").textContent=detail;
+$("route").textContent=route;
+$("midValue").textContent=slot===null?"—":slot;
+$("midState").textContent=slot===null?"空":"已有数据";
+$("local").textContent=received===null?"—":received;
+$("senderState").textContent=writer;
+$("receiverState").textContent=reader;
+$("sender").classList.toggle("active",last==="sender");
+$("receiver").classList.toggle("active",last==="receiver");
+$("title").textContent=title;
+$("explain").textContent=explain;
+$("write").disabled=slot!==null;
+$("read").disabled=mode==="pipe"&&reader==="阻塞 · 等待数据";
+document.querySelectorAll("[data-mode]").forEach(b=>
+b.setAttribute("aria-pressed",String(mode===b.dataset.mode)));
+}
+document.querySelectorAll("[data-mode]").forEach(b=>
+b.addEventListener("click",()=>{mode=b.dataset.mode;reset()}));
+$("write").addEventListener("click",write);
+$("read").addEventListener("click",read);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script data-visual-revision="first30-r1">
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"lesson": 11, "watch": ["#midValue", "#local", "#senderState", "#receiverState", "#middle"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

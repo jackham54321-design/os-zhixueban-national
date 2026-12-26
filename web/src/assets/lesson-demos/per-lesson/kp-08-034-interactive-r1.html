@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第62课 · 空闲块位图与分配回收</title>
+<style>
+:root{
+  --b:#2f4ed1;--ink:#243047;--muted:#526078;
+  --line:#cbd3df;--soft:#f1f4ff;--cream:#faf9f4;
+  --green:#087c67;--amber:#b35a13;--purple:#7753a5
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+  "PingFang SC","Microsoft YaHei",sans-serif
+}
+main{
+  width:100%;max-width:850px;
+  margin:auto;padding:14px 10px;overflow-wrap:anywhere
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;margin:0 0 7px
+}
+p{margin:0}
+.intro,.note{
+  font-size:13px;color:var(--muted);line-height:1.65
+}
+.intro{margin-bottom:12px}
+button,input,select{font:inherit}
+button{
+  min-width:0;min-height:44px;padding:8px;
+  border:1.5px solid var(--line);
+  border-radius:11px;background:white;color:var(--ink);
+  font-weight:750;cursor:pointer;overflow-wrap:anywhere;
+  touch-action:manipulation
+}
+button:focus-visible,input:focus-visible,select:focus-visible,
+.grid:focus-visible{
+  outline:3px solid #90a5ff;outline-offset:2px
+}
+button:disabled{opacity:.52;cursor:default}
+.board{
+  padding:13px;border:1.5px solid var(--line);
+  border-radius:17px;background:#fff;
+  box-shadow:0 3px 0 rgba(36,48,71,.06)
+}
+.heading{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:7px;flex-wrap:wrap;margin:0 0 9px
+}
+.heading strong{font-size:15px}
+.pill{
+  padding:4px 9px;border-radius:20px;
+  background:#edf1ff;color:var(--b);
+  font-size:12px;font-weight:800
+}
+.options,.inputs{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px
+}
+.field{min-width:0}
+.field label{
+  display:block;margin-bottom:5px;
+  font-size:12px;font-weight:800
+}
+.field select,.field input{
+  display:block;width:100%;min-width:0;min-height:44px;
+  padding:7px 9px;border:1.5px solid #aebbd0;
+  border-radius:10px;background:white;color:var(--ink);
+  font-weight:750
+}
+.field input[aria-invalid=true]{
+  border-color:#ad4039;background:#fff6f3
+}
+.inputs{margin-top:10px}
+.row-actions{
+  display:flex;gap:7px;margin-top:8px
+}
+.row-actions button{flex:1}
+#locate{border-color:var(--b);color:var(--b)}
+#reverse{border-color:var(--purple);color:var(--purple)}
+.formula{
+  margin-top:10px;padding:9px 10px;
+  border:1px solid #d8d0e8;border-radius:10px;
+  background:#faf7fd;color:#57496c;font-size:12px
+}
+.metrics{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:7px;margin-top:11px
+}
+.metric{
+  min-width:0;padding:9px 4px;text-align:center;
+  border:1px solid var(--line);border-radius:10px;background:#f8faff
+}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--purple)}
+.metric:nth-child(3){border-top:3px solid var(--green)}
+.metric small{display:block;font-size:11px;color:var(--muted)}
+.metric strong{
+  display:block;font-size:clamp(18px,3vw,23px);
+  font-variant-numeric:tabular-nums
+}
+#usedCount{color:var(--purple)}
+#freeCount{color:var(--green)}
+.meter{
+  margin-top:9px;height:9px;border-radius:10px;
+  background:#e7f3ec;overflow:hidden
+}
+#usageFill{
+  height:100%;width:0;background:var(--purple);
+  transition:width 220ms ease
+}
+.selection{
+  margin-top:11px;padding:10px;
+  border:1px solid #d7dfee;border-radius:11px;
+  background:#f8faff
+}
+.selection small{display:block;color:var(--muted);font-size:11px}
+.selection strong{
+  display:block;font-size:16px;color:var(--b);
+  margin-top:4px;overflow-wrap:anywhere
+}
+.selection-values{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:6px;margin-top:8px
+}
+.selection-values>div{
+  min-width:0;border:1px solid #dce3ee;
+  border-radius:9px;background:white;
+  padding:7px 3px;text-align:center
+}
+.selection-values b{
+  display:block;font-size:18px;
+  font-variant-numeric:tabular-nums
+}
+#bitValue{color:var(--green)}
+.operation-actions{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:7px;margin-top:10px
+}
+#allocate{border-color:var(--purple);color:var(--purple)}
+#release{border-color:var(--green);color:var(--green)}
+.words{
+  display:grid;gap:9px;margin-top:10px
+}
+.word{
+  min-width:0;padding:9px;border:1.5px solid #d4dceb;
+  border-radius:12px;background:#fafbfe
+}
+.word.selected{
+  border-color:var(--b);background:#f3f6ff
+}
+.word-head{
+  display:flex;justify-content:space-between;
+  flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px
+}
+.word-head b{font-size:13px}
+.word-head small{font-size:11px;color:var(--muted)}
+.bitgrid{
+  display:grid;grid-template-columns:repeat(8,minmax(0,1fr));
+  gap:4px
+}
+.bit{
+  min-width:0;min-height:44px;padding:3px 1px;
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  gap:1px;border-radius:8px;
+  background:#e8f7ef;border:1.5px solid #a2cbb6;
+  color:#086d59;font-weight:850
+}
+.bit.occupied{
+  border-color:#b69ad2;background:#f0eafa;
+  color:#69458e
+}
+.bit.selected{
+  outline:3px solid var(--b);
+  outline-offset:-2px;border-color:var(--b)
+}
+.bit strong{font-size:16px;line-height:1.15}
+.bit small{
+  font-size:10px;color:inherit;white-space:nowrap
+}
+.legend{
+  display:flex;flex-wrap:wrap;gap:10px;margin-top:7px;
+  font-size:12px;color:var(--muted)
+}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.dot{width:12px;height:12px;border-radius:3px}
+.guide{
+  margin-top:11px;padding:9px 10px;border:1px solid #d8e1f0;
+  border-radius:10px;background:#f8faff
+}
+.guide.free{border-color:#d6b58b;background:#fff7eb}
+#guideState{
+  display:block;font-size:13px;
+  font-weight:850;color:var(--b)
+}
+.guide.free #guideState{color:#955015}
+#guideHint{font-size:12px;color:#526078;margin-top:3px}
+.controls{display:flex;gap:8px;margin-top:11px}
+#next{flex:1;background:var(--b);border-color:var(--b);color:white}
+#status{
+  margin-top:11px;padding:11px 13px;
+  min-height:78px;border-left:4px solid var(--b);
+  border-radius:0 10px 10px 0;background:var(--soft)
+}
+#status strong{display:block;font-size:15px}
+#status p{margin-top:4px;font-size:13px;color:#46536b}
+.note{margin-top:10px}
+@media(max-width:390px){
+  main{padding:9px 6px}
+  .board{padding:10px 7px}
+  .bitgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .word{padding:8px 6px}
+  .bit{padding-inline:0}
+}
+@media(max-width:260px){
+  .options,.inputs{grid-template-columns:1fr}
+  .metrics{grid-template-columns:1fr}
+  .metric{
+    display:flex;justify-content:space-between;
+    align-items:center;padding:7px 10px;gap:6px
+  }
+  .word-head{gap:3px}
+}
+html.no-motion #usageFill{transition:none!important}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+button,#reset{min-width:44px!important}
+</style>
+<style data-layout-repair="site-layout-20261021">
+:is(.controls,.mode-group,.actions,.modes,.choices,.buttons,.tabs,.presets,.job,.row-actions,.operation-actions,.quick,.stepBar)>button{text-wrap:balance;min-height:44px}
+</style>
+</head>
+<body>
+<main>
+<h1>64块磁盘空间，哪一位表示第64块？</h1>
+<p class="intro">
+每个磁盘块对应1个bit：0代表空闲，1代表占用。实际点选、分配和回收，再改变编号方式，观察字号与位号怎样重新计算。
+</p>
+
+<section class="board">
+<div class="heading">
+<strong>选择位图编号规则</strong>
+<span class="pill">64块 · 64bit = 8字节</span>
+</div>
+<div class="options">
+<div class="field">
+<label for="base">字、位、块编号起点</label>
+<select id="base">
+<option value="1">一基 · 从1开始</option>
+<option value="0">零基 · 从0开始</option>
+</select>
+</div>
+<div class="field">
+<label for="bitsPerWord">每个字包含多少位</label>
+<select id="bitsPerWord">
+<option value="32">每字32bit</option>
+<option value="16">每字16bit</option>
+</select>
+</div>
+</div>
+
+<div class="inputs">
+<div class="field">
+<label for="blockInput">通过磁盘块号定位</label>
+<input id="blockInput" type="text" inputmode="numeric" value="64">
+</div>
+<div class="field">
+<label for="wordInput">反算：字序号 i</label>
+<input id="wordInput" type="text" inputmode="numeric" value="2">
+</div>
+<div class="field">
+<label for="bitInput">反算：字内位号 j</label>
+<input id="bitInput" type="text" inputmode="numeric" value="32">
+</div>
+</div>
+<div class="row-actions">
+<button id="locate" type="button">按块号定位</button>
+<button id="reverse" type="button">按字、位反算</button>
+</div>
+<div class="formula" id="formula">
+一基：i = ⌊(q−1)/32⌋+1；
+j = (q−1) mod 32 + 1；
+反算 q = (i−1)×32+j。
+</div>
+
+<div class="metrics">
+<div class="metric">
+<small>磁盘总块数</small><strong id="totalCount">64</strong>
+</div>
+<div class="metric">
+<small>已占用块</small><strong id="usedCount">6</strong>
+</div>
+<div class="metric">
+<small>空闲块</small><strong id="freeCount">58</strong>
+</div>
+</div>
+<div class="meter" aria-label="已占用块的比例">
+<div id="usageFill"></div>
+</div>
+
+<div class="selection">
+<small>当前选中的实际磁盘块</small>
+<strong id="selectedBlock">尚未选择</strong>
+<div class="selection-values">
+<div><small>位图第几字</small><b id="wordIndex">—</b></div>
+<div><small>字内第几位</small><b id="bitIndex">—</b></div>
+<div><small>当前位值</small><b id="bitValue">—</b></div>
+</div>
+</div>
+<div class="operation-actions">
+<button id="allocate" type="button">分配选中块 · 0→1</button>
+<button id="release" type="button">回收选中块 · 1→0</button>
+</div>
+
+<div class="heading" style="margin-top:14px">
+<strong>真实64位的空闲位图</strong>
+<span class="pill" id="progress">演示 0 / 3</span>
+</div>
+<div class="words" id="bitmap" aria-label="按真正的字分组显示64个可选择的位"></div>
+<div class="legend">
+<span><i class="dot" style="background:#e8f7ef;border:1px solid #087c67"></i>0 · 空闲</span>
+<span><i class="dot" style="background:#f0eafa;border:1px solid #7753a5"></i>1 · 已占用</span>
+<span><i class="dot" style="background:#edf1ff;border:2px solid #2f4ed1"></i>当前选择</span>
+</div>
+
+<div class="guide" id="guideBox">
+<strong id="guideState">演示模式</strong>
+<p id="guideHint">①选择最后一块 → ②分配 → ③回收。</p>
+</div>
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">① 选择最后一块 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">位图准备就绪</strong>
+<p id="statusText">块64在一基32位/字时对应第2字第32位，初始是0（空闲）。</p>
+</div>
+
+<p class="note">
+注意：1bit不是1字节；64块只需64bit即8字节位图。空闲表记录空闲区起址与长度；空闲链串起空闲块。它们都是管理“哪些块可分配”的方法，不是文件自身的数据块分配链。这里衔接前课的卷内空闲管理区域。
+</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const TOTAL=64;
+const initiallyOccupied=[0,3,9,18,33,47];
+let bits=[],base=1,n=32,selected=null;
+let guideMode="demo",guideStep=0;
+let title="",explain="";
+function initBits(){
+bits=Array(TOTAL).fill(0);
+for(const i of initiallyOccupied)bits[i]=1;
+}
+function labelOf(index){return index+base;}
+function wordOf(index){return Math.floor(index/n)+base;}
+function bitOf(index){return index%n+base;}
+function parseInteger(raw){
+const s=raw.trim();
+if(!/^\d+$/.test(s))return null;
+const value=Number(s);
+return Number.isSafeInteger(value)?value:null;
+}
+function readBlock(){
+const value=parseInteger($("blockInput").value);
+return value!==null&&value>=base&&value<base+TOTAL?
+value-base:null;
+}
+function readReverse(){
+const i=parseInteger($("wordInput").value);
+const j=parseInteger($("bitInput").value);
+if(i===null||j===null||i<base||i>=base+TOTAL/n||
+j<base||j>=base+n)return null;
+const index=(i-base)*n+(j-base);
+return index>=0&&index<TOTAL?index:null;
+}
+function selectionText(index){
+return "磁盘块"+labelOf(index)+" → 第"+wordOf(index)+
+"字、第"+bitOf(index)+"位，值"+bits[index]+
+(bits[index]===0?"（空闲）":"（已占用）");
+}
+function syncInputs(index){
+$("blockInput").value=String(labelOf(index));
+$("wordInput").value=String(wordOf(index));
+$("bitInput").value=String(bitOf(index));
+}
+function reset(){
+initBits();
+selected=null;guideMode="demo";guideStep=0;
+syncInputs(TOTAL-1);
+title="位图准备就绪";
+explain="共有64个块，初始已用6块、空闲58块。"+
+"最后一块的编号为"+labelOf(TOTAL-1)+
+"，对应第"+wordOf(TOTAL-1)+"字第"+bitOf(TOTAL-1)+"位，当前为0。";
+render();
+}
+function enterFree(){
+guideMode="free";
+}
+function selectIndex(index,manual){
+selected=index;
+syncInputs(index);
+if(manual)enterFree();
+title="已定位磁盘块"+labelOf(index);
+explain=selectionText(index)+"。"+
+"定位只是选择，不会自动改变位图中的0或1。";
+render();
+}
+function locate(){
+enterFree();
+const index=readBlock();
+if(index===null){
+selected=null;
+title="块号无效，未定位";
+explain="当前编号必须是"+base+"～"+(base+63)+
+"的整数。没有分配或回收，也没有改变64个位值。";
+render();return;
+}
+selectIndex(index,false);
+}
+function reverse(){
+enterFree();
+const index=readReverse();
+if(index===null){
+selected=null;
+title="字序号或位号无效";
+explain="字序号须在"+base+"～"+(base+TOTAL/n-1)+
+"，位号须在"+base+"～"+(base+n-1)+
+"。没有产生有效块号，也没有修改位图。";
+render();return;
+}
+selectIndex(index,false);
+}
+function changeBit(value,manual){
+if(manual)enterFree();
+if(selected===null){
+title="请先选择一个有效磁盘块";
+explain="可以输入块号并定位、反算字和位，或直接点击位图。当前没有修改任何bit。";
+render();return false;
+}
+if(bits[selected]===value){
+title=value===1?"重复分配被拒绝":"重复回收被拒绝";
+explain="块"+labelOf(selected)+"当前已经是"+
+value+"，不能再次"+(value===1?"分配":"回收")+
+"。已用、空闲计数保持不变。";
+render();return false;
+}
+bits[selected]=value;
+title=value===1?
+"分配成功：块"+labelOf(selected)+"的位0→1":
+"回收成功：块"+labelOf(selected)+"的位1→0";
+explain="该物理块的占用状态已实际改变。当前已用"+
+bits.reduce((a,b)=>a+b,0)+"块、空闲"+
+bits.filter(x=>x===0).length+"块；两者之和仍为64。";
+render();return true;
+}
+function demoNext(){
+if(guideMode==="free"){
+// 按钮明确标为重新演示；仅用户点击时恢复初始位图。
+initBits();
+selected=TOTAL-1;
+guideMode="demo";guideStep=1;
+syncInputs(selected);
+title="已恢复初态，并完成演示第①步";
+explain="明确重建初始6个占用位，恢复其余58个空闲位。"+
+"现在已选择块"+labelOf(selected)+"，尚未进行分配。";
+render();return;
+}
+if(guideStep===3)return;
+if(guideStep===0){
+selected=TOTAL-1;
+syncInputs(selected);guideStep=1;
+title="① 选中最后一个物理块";
+explain=selectionText(selected)+"。"+
+"本步只定位，不修改位图。";
+render();return;
+}
+if(guideStep===1){
+if(bits[selected]!==0){
+title="演示分配前提不满足";
+explain="目标位不是0，不能推进本步。可点击重来恢复初态。";
+render();return;
+}
+changeBit(1,false);
+guideStep=2;render();return;
+}
+if(bits[selected]!==1){
+title="演示回收前提不满足";
+explain="目标位不是1，不能推进本步。可点击重来恢复初态。";
+render();return;
+}
+changeBit(0,false);
+guideStep=3;
+title="③ 回收完成，恢复原空闲状态";
+explain="演示经历选中、分配0→1和回收1→0。"+
+"该块重新空闲，已用6、空闲58，编号与物理对象保持一致。";
+render();
+}
+function changeFormat(){
+const oldBase=base;
+const candidate=selected!==null?selected:(()=>{
+const raw=parseInteger($("blockInput").value);
+return raw!==null&&raw>=oldBase&&raw<oldBase+TOTAL?
+raw-oldBase:null;
+})();
+base=Number($("base").value);
+n=Number($("bitsPerWord").value);
+selected=candidate;
+if(candidate!==null)syncInputs(candidate);
+else{
+$("blockInput").value="";
+$("wordInput").value="";
+$("bitInput").value="";
+}
+enterFree();
+title="位图编号方式已改变";
+explain="64个物理块的0/1占用状态未改变。"+
+(candidate!==null?
+"先前指向的同一个实际块，现在编号为"+labelOf(candidate)+
+"，位于第"+wordOf(candidate)+"字第"+bitOf(candidate)+"位。":
+"之前没有有效目标块，请重新定位。")+
+" 演示流程已退出；可明确重新演示。";
+render();
+}
+function add(parent,tag,cls,value){
+const el=document.createElement(tag);
+el.className=cls;
+if(value!==undefined)el.textContent=value;
+parent.append(el);return el;
+}
+function renderGrid(){
+const root=$("bitmap");
+const focusIndex=root.contains(document.activeElement)?Array.from(root.querySelectorAll("button")).indexOf(document.activeElement):-1;
+root.replaceChildren();
+for(let w=0;w<TOTAL/n;w++){
+const start=w*n;
+const wrap=add(root,"section","word"+
+(selected!==null&&Math.floor(selected/n)===w?" selected":""));
+const head=add(wrap,"div","word-head");
+add(head,"b","","第"+(w+base)+"字 · "+n+"bit");
+add(head,"small","",
+"磁盘块"+labelOf(start)+"～"+labelOf(start+n-1));
+const grid=add(wrap,"div","bitgrid");
+for(let j=0;j<n;j++){
+const index=start+j;
+const btn=add(grid,"button","bit"+
+(bits[index]===1?" occupied":"")+
+(selected===index?" selected":""),"");
+btn.type="button";
+add(btn,"strong","",String(bits[index]));
+add(btn,"small","","位"+(j+base));
+btn.setAttribute("aria-pressed",String(selected===index));
+btn.setAttribute("aria-label",
+"块"+labelOf(index)+"，第"+(w+base)+"字第"+(j+base)+
+"位，"+(bits[index]?"已占用":"空闲"));
+btn.addEventListener("click",()=>selectIndex(index,true));
+}
+}
+if(focusIndex>=0)root.querySelectorAll("button")[focusIndex]?.focus({preventScroll:true});
+}
+function render(){
+const used=bits.reduce((sum,value)=>sum+value,0);
+$("totalCount").textContent=TOTAL;
+$("usedCount").textContent=used;
+$("freeCount").textContent=TOTAL-used;
+$("usageFill").style.width=(used/TOTAL*100)+"%";
+$("selectedBlock").textContent=selected===null?
+"尚未选择有效块":selectionText(selected);
+$("wordIndex").textContent=selected===null?"—":wordOf(selected);
+$("bitIndex").textContent=selected===null?"—":bitOf(selected);
+$("bitValue").textContent=selected===null?"—":bits[selected];
+$("bitValue").style.color=selected!==null&&bits[selected]===1?
+"var(--purple)":"var(--green)";
+$("formula").textContent=base===1?
+"一基：i = ⌊(q−1)/"+n+"⌋+1；j = (q−1) mod "+
+n+"+1；反算 q = (i−1)×"+n+"+j。":
+"零基：i = ⌊q/"+n+"⌋；j = q mod "+n+
+"；反算 q = i×"+n+"+j。";
+$("blockInput").setAttribute("aria-invalid",
+String($("blockInput").value.trim()!==""&&readBlock()===null));
+const reverseEditing=$("wordInput").value.trim()!==""||
+$("bitInput").value.trim()!=="";
+const reverseInvalid=reverseEditing&&readReverse()===null;
+$("wordInput").setAttribute("aria-invalid",String(reverseInvalid));
+$("bitInput").setAttribute("aria-invalid",String(reverseInvalid));
+$("allocate").disabled=selected===null;
+$("release").disabled=selected===null;
+$("guideBox").classList.toggle("free",guideMode==="free");
+if(guideMode==="free"){
+$("guideState").textContent="自由操作";
+$("guideHint").textContent=
+"位图保持刚才的实际修改。只有点击“重新演示（恢复初态）”或“重来”，才会恢复最初的占用分布。";
+$("progress").textContent="自由操作";
+$("next").disabled=false;
+$("next").textContent="重新演示（恢复初态） →";
+}else{
+$("guideState").textContent="演示模式";
+$("guideHint").textContent="①选择最后一块 → ②分配0→1 → ③回收1→0。";
+$("progress").textContent="演示 "+guideStep+" / 3";
+$("next").disabled=guideStep===3;
+$("next").textContent=["① 选择最后一块 →",
+"② 分配该块 →","③ 回收该块 →","演示完成"][guideStep];
+}
+$("statusTitle").textContent=title;
+$("statusText").textContent=explain;
+renderGrid();
+}
+$("locate").addEventListener("click",locate);
+$("reverse").addEventListener("click",reverse);
+$("allocate").addEventListener("click",()=>changeBit(1,true));
+$("release").addEventListener("click",()=>changeBit(0,true));
+$("next").addEventListener("click",demoNext);
+$("reset").addEventListener("click",reset);
+$("base").addEventListener("change",changeFormat);
+$("bitsPerWord").addEventListener("change",changeFormat);
+$("blockInput").addEventListener("input",()=>{
+enterFree();selected=null;
+const i=readBlock();
+title=i===null?"块号输入无效或未完成":"已输入磁盘块"+labelOf(i);
+explain=i===null?
+"请输入"+base+"～"+(base+63)+"的整数；位图没有改变。":
+"点击“按块号定位”确认这一块，之后才能分配或回收。";
+render();
+});
+for(const id of ["wordInput","bitInput"]){
+$(id).addEventListener("input",()=>{
+enterFree();selected=null;
+const i=readReverse();
+title=i===null?"字、位输入无效或未完成":"反算条件已准备";
+explain=i===null?
+"字或位超出当前编号范围。位图没有改变。":
+"按当前公式反算可得块"+labelOf(i)+
+"；点击“按字、位反算”确认定位。";
+render();
+});
+}
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#guideState", "#selectedBlock", "#wordIndex", "#bitIndex", "#bitValue", "#usedCount", "#freeCount", "#statusTitle"], "meters": ["#usageFill"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

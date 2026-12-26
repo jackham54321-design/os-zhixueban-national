@@ -6,6 +6,7 @@ import logging
 import os
 import threading
 from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -175,6 +176,32 @@ def _production_database_url_error(
     return None
 
 
+class _DenialAudits:
+    """Keep synchronous FK/commit waits out of the loop and dependency worker pool."""
+
+    def __init__(self) -> None:
+        self.executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="denial-audit")
+        self.slots = threading.BoundedSemaphore(12)
+
+    async def persist(self, write: Callable[[], None]) -> None:
+        if not self.slots.acquire(blocking=False):
+            raise RuntimeError("denial audit queue full")
+
+        def run() -> None:
+            try:
+                write()
+            finally:
+                self.slots.release()
+
+        try:
+            result = asyncio.get_running_loop().run_in_executor(self.executor, run)
+        except BaseException:
+            self.slots.release()
+            raise
+        # Cancellation of the HTTP request must not cancel a queued audit.
+        await asyncio.shield(result)
+
+
 def _create_app(
     *,
     resolved_settings: Settings,
@@ -189,11 +216,23 @@ def _create_app(
         resolved_model_gateway = DisabledModelGateway()
         gateway_configuration_error = True
 
+    audits: _DenialAudits | None = None
+
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> Any:
         try:
             yield
         finally:
+            nonlocal audits
+            if audits is not None:
+                try:
+                    await asyncio.wait_for(
+                        asyncio.to_thread(audits.executor.shutdown, wait=True), timeout=20
+                    )
+                except TimeoutError:
+                    logger.warning("Denial audit shutdown still waiting for active work")
+                audits = None
+
             def close_resources() -> None:
                 try:
                     close = getattr(application.state.model_gateway, "close", None)
@@ -275,11 +314,7 @@ def _create_app(
                 ),
             )
     application.state.content_asset_registry = ContentAssetRootRegistry()
-    # Windows synthesizes POSIX permission bits. A local test app cannot attest a release.
-    application.state.runtime_package_identity = (
-        {} if os.name == "nt" and resolved_settings.environment == "test"
-        else runtime_package_identity()
-    )
+    application.state.runtime_package_identity = runtime_package_identity()
 
     @application.middleware("http")
     async def add_request_id(
@@ -296,8 +331,13 @@ def _create_app(
             status.HTTP_429_TOO_MANY_REQUESTS,
         }:
             principal = getattr(request.state, "principal", None)
-            try:
+            nonlocal audits
+
+            def persist_denial() -> None:
                 with request.app.state.database.session_factory.begin() as audit_db:
+                    if audit_db.get_bind().dialect.name == "postgresql":
+                        audit_db.execute(text("SET LOCAL lock_timeout = '3000ms'"))
+                        audit_db.execute(text("SET LOCAL statement_timeout = '5000ms'"))
                     record_audit_event(
                         audit_db,
                         request,
@@ -312,6 +352,11 @@ def _create_app(
                             "status_code": response.status_code,
                         },
                     )
+
+            try:
+                if audits is None:
+                    audits = _DenialAudits()
+                await audits.persist(persist_denial)
             except Exception as error:
                 logger.error(
                     "access-denial audit persistence failed request_id=%s error_type=%s",
@@ -813,7 +858,7 @@ def create_runtime_app(
     database: Database | None = None,
 ) -> FastAPI:
     resolved_settings = settings or get_settings()
-    resolved_database = database or Database(resolved_settings.database_url)
+    resolved_database = database or Database(resolved_settings.database_url, runtime=True)
     return _create_app(
         resolved_settings=resolved_settings,
         resolved_database=resolved_database,

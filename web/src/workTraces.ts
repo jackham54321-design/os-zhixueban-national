@@ -93,8 +93,6 @@ function semaphore(initial:number,events:string[]):Run{
   return {skill:"PV",steps,metric:"最终等待 "+queue.length+" 个进程"};
 }
 export function simulate(kind:TraceKind,f:Record<string,string>):Run {
-  if(kind==="disk" && f.algorithm?.trim().toUpperCase()==="LOOK")
-    requireInput(f.direction?.trim()&&!/[?？]/.test(f.direction),"LOOK 需要初始方向。向大磁道号移动填 UP，向小磁道号移动填 DOWN。");
   requireInput(Object.keys(fields[kind]).filter(k=>k!=="work").every(k=>f[k]?.trim()&&!/[?？]/.test(f[k])),"先补全没读清的条件。");
   const mode=f.algorithm?.toUpperCase().trim();
   if(kind==="cpu"){

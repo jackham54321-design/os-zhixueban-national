@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第35课｜分页地址转换</title>
+<style>
+:root{--b:#2f4ed1;--blue:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{color:var(--ink);font:14px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{width:100%;max-width:850px;min-width:0;margin:auto;padding:15px 11px 20px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 8px}
+h2{font-size:15px;margin:0 0 8px}
+p{margin:0}
+.intro,.note{font-size:13px;color:var(--muted);line-height:1.65}
+.intro{margin-bottom:13px}
+button{min-width:0;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font:inherit;font-weight:750;cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation;transition:background-color 220ms,border-color 220ms,color 220ms,transform 180ms}
+button:focus-visible,input:focus-visible{outline:3px solid #8fa5ff;outline-offset:3px}
+button:disabled{opacity:.52;cursor:default;transform:none!important}
+button:active:not(:disabled){transform:translateY(1px)}
+.board{margin-top:12px;padding:15px;border:1.5px solid var(--line);border-radius:17px;background:white;box-shadow:0 3px 0 rgba(36,48,71,.04)}
+.field label{display:block;font-weight:800;margin-bottom:6px}
+.field input{display:block;width:100%;max-width:210px;min-width:0;height:46px;padding:8px 10px;border:1.5px solid #aebbd0;border-radius:10px;background:white;color:var(--ink);font:inherit;font-size:20px;font-weight:750}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.presets button{flex:1 1 75px;font-size:12px}
+.heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;margin:14px 0 8px}
+.heading h2{margin:0}
+.pill{padding:4px 10px;border-radius:20px;background:#edf1ff;color:var(--b);font-size:12px;font-weight:800}
+.gates{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.gate{min-width:0;padding:9px 4px;border:1.5px solid var(--line);border-radius:11px;background:#f8f9fc;text-align:center}
+.gate b{display:block;font-size:12px}
+.gate span{display:block;color:var(--muted);font-size:11px;margin-top:4px;overflow-wrap:anywhere}
+.gate.current{border-color:var(--b);background:#edf1ff}
+.gate.pass{border-color:var(--green);background:#e8f7ef}
+.gate.pass span{color:#075e50}
+.gate.fail{border-color:#b43f38;background:#fff1ef}
+.gate.fail span{color:#a7352f}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.metric{min-width:0;border:1px solid var(--line);border-radius:11px;background:#f8faff;padding:9px 5px;text-align:center}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--amber)}
+.metric:nth-child(3){border-top:3px solid var(--green)}
+.metric:nth-child(4){border-top:3px solid var(--purple)}
+.metric small{display:block;color:var(--muted);font-size:11px}
+.metric strong{display:block;font-size:clamp(18px,3vw,23px);font-variant-numeric:tabular-nums}
+.binary{padding:8px 10px;margin-top:8px;border:1px solid #dce3ef;border-radius:9px;background:#f8faff;font-size:12px;color:#46536b}
+#binary{font:800 15px ui-monospace,SFMono-Regular,monospace;color:var(--amber);letter-spacing:.035em;overflow-wrap:anywhere}
+.table{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.entry{min-width:0;border:1.5px solid var(--line);border-radius:11px;padding:9px 5px;text-align:center;background:white}
+.entry.selected{border-color:var(--green);background:#e8f7ef}
+.entry b{display:block;color:var(--b);font-size:17px}
+.entry strong{display:block;font-size:15px;color:var(--ink)}
+.entry small{display:block;font-size:11px;color:var(--muted)}
+.entry.selected b,.entry.selected strong{color:var(--green)}
+.result{display:flex;flex-wrap:wrap;gap:7px;align-items:center;justify-content:space-between;margin-top:13px;padding:11px 13px;border:1px solid #cbd8f1;border-radius:12px;background:#edf1ff}
+.result small{font-size:13px;font-weight:800;color:#43516a}
+#physical{font-size:clamp(22px,4vw,30px);color:var(--b);font-weight:850;font-variant-numeric:tabular-nums}
+#physical.error{color:#b43f38;font-size:17px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:11px}
+#next{flex:1;background:var(--b);border-color:var(--b);color:white}
+#reset{background:white}
+#status{margin-top:12px;padding:11px 13px;min-height:74px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{margin-top:3px;color:#46536b;font-size:13px}
+.note{margin-top:10px}
+.visual-toolbar{display:flex;justify-content:flex-end;align-items:center;margin:0 0 9px}
+.visual-toolbar[hidden]{display:none}
+#visual-motion{min-height:44px;background:white;font-size:12px}
+#visual-motion[aria-pressed=true]{border-color:var(--b);color:var(--b)}
+.v-change{animation:visual-change 240ms ease-out both}
+@keyframes visual-change{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:360px){
+main{padding:10px 7px 15px}
+.board{padding:10px 8px}
+.gates,.table{grid-template-columns:1fr 1fr}
+.metrics{grid-template-columns:1fr 1fr}
+.gate{padding:7px 3px}
+.entry{padding:8px 3px}
+}
+@media(max-width:260px){.presets{display:grid;grid-template-columns:1fr 1fr}.field input{max-width:100%}}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html.no-motion button:active:not(:disabled){transform:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+@media(max-width:639px){.presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.presets>button{min-width:0}.presets>button:last-child:nth-child(odd){grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+<h1>逻辑地址 2345，为什么会变成 4393？</h1>
+<p class="intro">页大小固定 1024B。先拆出页号与页内偏移，再查页表，把物理页框基址与偏移相加。</p>
+
+<section class="board">
+<div class="field">
+<label for="logical">逻辑字节地址</label>
+<input id="logical" type="text" inputmode="numeric" value="2345" autocomplete="off">
+</div>
+<div class="presets" role="group" aria-label="预设逻辑地址">
+<button type="button" data-address="2345">2345</button>
+<button type="button" data-address="0">0</button>
+<button type="button" data-address="1023">1023</button>
+<button type="button" data-address="1024">1024</button>
+<button type="button" data-address="4096">4096</button>
+<button type="button" data-address="-1">-1</button>
+<button type="button" data-address="2.5">2.5</button>
+</div>
+
+<div class="heading">
+<h2>地址转换四步</h2>
+<span class="pill" id="progress">第 0 / 4 步</span>
+</div>
+<div class="gates" aria-label="地址转换检查流程">
+<div class="gate current" id="gate1"><b>① 拆地址</b><span id="g1">待拆分</span></div>
+<div class="gate" id="gate2"><b>② 查范围</b><span id="g2">待检查</span></div>
+<div class="gate" id="gate3"><b>③ 查页表</b><span id="g3">待查询</span></div>
+<div class="gate" id="gate4"><b>④ 合成地址</b><span id="g4">待计算</span></div>
+</div>
+
+<div class="heading"><h2>当前地址拆分结果</h2></div>
+<div class="metrics">
+<div class="metric"><small>页号 p</small><strong id="page">—</strong></div>
+<div class="metric"><small>页内偏移 d</small><strong id="offsetValue">—</strong></div>
+<div class="metric"><small>页框号</small><strong id="frame">—</strong></div>
+<div class="metric"><small>页框基址</small><strong id="base">—</strong></div>
+</div>
+<div class="binary">10 位页内偏移：<span id="binary">—</span></div>
+
+<div class="heading">
+<h2>内存页表</h2>
+<span class="pill">4 页 · 均已驻留 · 允许读</span>
+</div>
+<div class="table">
+<div class="entry" id="entry0"><b>p0 → F2</b><strong>2048</strong><small>框基址</small></div>
+<div class="entry" id="entry1"><b>p1 → F3</b><strong>3072</strong><small>框基址</small></div>
+<div class="entry" id="entry2"><b>p2 → F4</b><strong>4096</strong><small>框基址</small></div>
+<div class="entry" id="entry3"><b>p3 → F6</b><strong>6144</strong><small>框基址</small></div>
+</div>
+
+<div class="result">
+<small>最终物理地址</small>
+<output id="physical">—</output>
+</div>
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">① 拆地址 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">从 2345 开始</strong>
+<p id="statusText">先算页号和偏移。注意：框号 4 与页框基址 4096 不是同一个数。</p>
+</div>
+<p class="note">逻辑地址合法范围 [0,4096)B。页号必须为 0～3，页内偏移为 0～1023；本例所有页表项均驻留且允许读取。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const SIZE=1024,frames=[2,3,4,6];
+let step=0,failed=0,page=null,offset=null,frame=null,base=null,physical=null;
+let title="",explain="";
+function parse(raw){
+const value=raw.trim();
+if(!/^[+-]?\d+$/.test(value))return null;
+const n=Number(value);
+return Number.isSafeInteger(n)?n:null;
+}
+function clear(){
+step=0;failed=0;page=null;offset=null;frame=null;base=null;physical=null;
+title="开始新的地址转换";
+explain="输入已变化，旧页号、页框和物理地址全部清除。请从拆地址重新检查。";
+render();
+}
+function reset(){
+$("logical").value="2345";
+clear();
+title="从 2345 开始";
+explain="先算页号和偏移。注意：框号 4 与页框基址 4096 不是同一个数。";
+render();
+}
+function advance(){
+if(failed||step===4)return;
+step++;
+const address=parse($("logical").value);
+if(step===1){
+if(address===null){
+failed=1;
+title="① 无法拆分：不是有效整数";
+explain="空值、小数或超出安全整数范围都不能当作有效逻辑字节地址。";
+}else{
+page=Math.floor(address/SIZE);
+offset=address-page*SIZE;
+title="① 拆地址：p="+page+"，d="+offset;
+explain=address+" = "+page+" × 1024 + "+offset+
+"。d 使用 10 位二进制表示。下一步检查页号是否越界。";
+}
+}else if(step===2){
+if(page<0||page>=frames.length){
+failed=2;
+title="② 页号越界";
+explain="本进程只拥有 p0～p3；当前 p="+page+
+"。不能访问不存在的逻辑页，也不能继续计算物理地址。";
+}else{
+title="② 页号范围检查通过";
+explain="0 ≤ p="+page+" < 4，偏移 d="+offset+
+" 在 [0,1024) 内。现在才可以查页表。";
+}
+}else if(step===3){
+frame=frames[page];
+base=frame*SIZE;
+title="③ 页表查询：p"+page+" → F"+frame;
+explain="页框号为 "+frame+"，其物理起始地址是 "+frame+
+" × 1024 = "+base+"B。两者不能混用。";
+}else if(step===4){
+physical=base+offset;
+title="④ 转换完成：物理地址 "+physical;
+explain="页框基址 "+base+" + 页内偏移 "+offset+
+" = "+physical+"。偏移在转换中保持不变。";
+}
+render();
+}
+function render(){
+$("page").textContent=page===null?"—":page;
+$("offsetValue").textContent=offset===null?"—":offset;
+$("frame").textContent=frame===null?"—":frame;
+$("base").textContent=base===null?"—":base;
+$("binary").textContent=offset===null?"—":
+offset.toString(2).padStart(10,"0");
+$("physical").textContent=physical===null?(failed?"禁止转换":"—"):physical;
+$("physical").classList.toggle("error",!!failed);
+$("progress").textContent="第 "+step+" / 4 步";
+for(let i=1;i<=4;i++){
+const el=$("gate"+i);
+el.className="gate";
+let state=i===4?"待计算":i===1?"待拆分":"待检查";
+if(i===failed){el.classList.add("fail");state="未通过";}
+else if(i<=step){el.classList.add("pass");state="已通过";}
+else if(!failed&&i===step+1){el.classList.add("current");}
+$("g"+i).textContent=state;
+}
+for(let i=0;i<4;i++){
+$("entry"+i).classList.toggle("selected",step>=3&&!failed&&i===page);
+}
+$("next").disabled=!!failed||step===4;
+$("next").textContent=failed?"检查已停止":step===4?"转换完成":
+["① 拆地址 →","② 查范围 →","③ 查页表 →","④ 合成地址 →"][step];
+$("statusTitle").textContent=title;
+$("statusText").textContent=explain;
+}
+document.querySelectorAll("[data-address]").forEach(b=>b.addEventListener("click",()=>{
+$("logical").value=b.dataset.address;
+clear();
+title="已选择逻辑地址 "+b.dataset.address;
+explain="先拆地址，再检查范围；出现非法地址会在对应步骤停止。";
+render();
+}));
+$("logical").addEventListener("input",clear);
+$("next").addEventListener("click",advance);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#page", "#offsetValue", "#frame", "#base", "#physical", "#progress"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

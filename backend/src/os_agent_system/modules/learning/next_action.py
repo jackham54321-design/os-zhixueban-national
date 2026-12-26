@@ -414,7 +414,11 @@ def lesson_next_action(
     return LearningNextActionRead(
         kind="start_first",
         title="开始第一课" if path_type == "beginner" else "开始这条学习路线",
-        reason=points[first_id][0].name,
+        reason=(
+            "先学会区分电脑哪些事由操作系统负责，哪些由应用负责。"
+            if path_type == "beginner"
+            else points[first_id][0].name
+        ),
         target_url=url(first_id),
     ), evidence
 

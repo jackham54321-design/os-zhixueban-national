@@ -2,13 +2,14 @@
 import { topicLabel } from "../learningLabels";
 import { isCpuLesson } from "../scheduleLens";
 import { useFreshLayout } from "../uiPreferences";
-import { useCourseAgentContext } from "../courseAgentContext";
-import { computed, nextTick, ref, watch } from "vue";
+import { launchLessonHelp, useCourseAgentContext } from "../courseAgentContext";
+import { computed, inject, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import {
   ApiError,
   loadKnowledgePoint,
   saveLearningPosition,
+  type CheckpointContext,
   type KnowledgePointNavigation
 } from "../api";
 import { nextPositionEventId } from "../positionEventStream";
@@ -17,6 +18,9 @@ import KnowledgePointQaCard from "./KnowledgePointQaCard.vue";
 import CourseCharacter from "./CourseCharacter.vue";
 import PastExamQuestionCard from "./PastExamQuestionCard.vue";
 import PracticeQuestionReviewCard from "./PracticeQuestionReviewCard.vue";
+import { useUnitLesson } from "../a2/unitRegistry";
+import { buildMisconceptionPrompt, type HelpRequestPayload } from "../a2/a2Schema";
+import ProcessUnitLesson from "./ProcessUnitLesson.vue";
 import TeachingBlockRenderer from "./TeachingBlockRenderer.vue";
 import LearningAccessNotice from "./LearningAccessNotice.vue";
 import Exam408ReadingTools from "./Exam408ReadingTools.vue";
@@ -24,10 +28,11 @@ import SchedulingTrace from "./SchedulingTrace.vue";
 import LessonContentFeedback from "./LessonContentFeedback.vue";
 import { usePageHelp } from "../pageHelp";
 import { studioEnabled } from "../motionStudio";
+import finalReviewSources from "../data/finalReviewSources.json";
+import { correctedFinalSource } from "../finalReviewScope";
 import "../exam408Learning.css";
 import "./cpu/cpuReader.css";
 
-const localCourse = import.meta.env.VITE_LOCAL_COURSE === "true";
 const props = defineProps<{ accessToken: string; refreshKey: number }>();
 const emit = defineEmits<{ readerContext: [context: { courseId: string; version: string; binding: string | null }] }>();
 const route = useRoute();
@@ -119,6 +124,77 @@ const activePathType = computed<"beginner" | "final_review" | "exam_408">(() => 
   if (route.query.pathType === "final_review") return "final_review";
   if (route.query.pathType === "exam_408") return "exam_408";
   return "beginner";
+});
+const activeUnifiedLesson = useUnitLesson(() => teacherReviewOnline.value ? undefined : point.value?.source_id);
+const isUnifiedLesson = computed(() => !teacherReviewOnline.value && !!activeUnifiedLesson.value);
+const showSchedulingLab = computed(() =>
+  activeUnifiedLesson.value?.kp === "KP-03-007" ||
+  (!hasReadingLayers.value && activePathType.value === "exam_408" && point.value?.source_id === "OS408-SC-KP-02"));
+const checkpointContext = computed<CheckpointContext | undefined>(() => {
+  const current = point.value;
+  if (teacherReviewOnline.value || !current?.course_path_binding_id || !stageId.value) return;
+  return {
+    course_id: current.course_id, content_version_id: current.content_version_id,
+    course_path_binding_id: current.course_path_binding_id, path_type: activePathType.value,
+    stage_source_id: stageId.value, knowledge_point_source_id: current.source_id
+  };
+});
+const showOriginalProse = ref(false);
+const collapsedA2 = computed(() => isUnifiedLesson.value && !showOriginalProse.value);
+const openLessonHelp = inject(launchLessonHelp, null);
+const helpBusy = ref(false);
+const helpNotice = ref("");
+const revealExplanationKey = ref(0);
+watch([() => point.value?.source_id, () => route.hash, activeUnifiedLesson], ([id, hash], [previousId]) => {
+  if (id !== previousId) {
+    showOriginalProse.value = false;
+    revealExplanationKey.value = 0;
+  }
+  revealOriginalTarget(hash);
+});
+function revealOriginalTarget(hash: string) {
+  if (!collapsedA2.value) return;
+  let target: string;
+  try { target = decodeURIComponent(hash); } catch { return; }
+  const block = point.value?.teaching_blocks.find(b => target === `#teaching-block-${b.source_id}`);
+  if ((block && (!block.payload || Array.isArray(block.payload) || block.payload.kind !== "checkpoint")) ||
+      ["#fusion-worked-title", "#fusion-mechanism-title"].includes(target)) showOriginalProse.value = true;
+}
+function revealBeforeJump(event: MouseEvent) {
+  if (!collapsedA2.value) return;
+  const link = event.target instanceof Element && event.target.closest("a");
+  if (link) revealOriginalTarget(link.hash);
+}
+async function handleA2Help(payload: HelpRequestPayload) {
+  const context = checkpointContext.value;
+  if (!isUnifiedLesson.value || !pointVisible.value || !context || helpBusy.value) return;
+  const generation = loadGeneration;
+  helpBusy.value = true;
+  helpNotice.value = "";
+  let filled = false;
+  try {
+    filled = await openLessonHelp?.(context, buildMisconceptionPrompt(payload)) ?? false;
+  } catch {
+    // An unavailable tutor must never block the local review.
+  } finally {
+    if (generation === loadGeneration) {
+      helpBusy.value = false;
+      if (!filled) {
+        revealExplanationKey.value++;
+        helpNotice.value = "助教暂未自动填入草稿（若助教窗口已有未发草稿或当前存在未完成正式测评，系统不会覆盖你的内容），请先看下方本地解析或直接在助教框提问。";
+      }
+    }
+  }
+}
+const displayedTeachingBlocks = computed(() => {
+  const current = point.value;
+  if (!current) return [];
+  if (!import.meta.env.DEV || activePathType.value !== "final_review"
+    || current.content_version_id !== finalReviewSources.content_version_id) return current.teaching_blocks;
+  const entry = finalReviewSources.entries[current.source_id as keyof typeof finalReviewSources.entries];
+  if (!entry) return current.teaching_blocks;
+  const reference = [entry.topic_reference, ...entry.school_references.map(correctedFinalSource)].join("\n");
+  return current.teaching_blocks.map(block => ({ ...block, source_reference: reference }));
 });
 const sourceLabel = computed(() => {
   if (!point.value) return "";
@@ -279,6 +355,8 @@ async function retryPosition(): Promise<void> {
 async function loadPoint(preserveQaState = false): Promise<void> {
   positionNeedsRefresh.value = false;
   const generation = ++loadGeneration;
+  helpBusy.value = false;
+  helpNotice.value = "";
   const requestedFullPath = route.fullPath;
   if (!preserveQaState) point.value = null;
   pointVisible.value = false;
@@ -350,8 +428,9 @@ watch(
   () => loadPoint(false),
   { immediate: true }
 );
-watch(() => route.hash, async hash => {
-  if (!pointVisible.value || !hash) return;
+// A late chapter can move a citation or a past question after the original scroll.
+watch([() => route.hash, activeUnifiedLesson], async ([hash, lesson], [oldHash]) => {
+  if (!pointVisible.value || !hash || (hash === oldHash && (!lesson || loading.value))) return;
   await nextTick();
   if (hash.startsWith("#past-exam-") && pastExamPanel.value) pastExamPanel.value.open = true;
   scrollToKnowledgePointHash(hash);
@@ -423,7 +502,7 @@ watch(() => route.hash, async hash => {
       正在读取知识点与相邻学习位置…
     </p>
 
-    <div v-if="point" v-show="pointVisible" class="knowledge-point-content">
+    <div v-if="point" v-show="pointVisible" class="knowledge-point-content" @click.capture="revealBeforeJump">
       <header class="knowledge-point-hero fusion-lesson-hero">
         <CourseCharacter v-if="!cpuReader" class="lesson-character" :variant="activePathType === 'exam_408' ? 'memory' : 'cpu'" />
         <div class="fusion-lesson-intro">
@@ -458,11 +537,11 @@ watch(() => route.hash, async hash => {
             </ul>
           </details>
           <template v-if="!studioEnabled || !cpuReader">
-            <a v-if="!hasReadingLayers && (activePathType === 'exam_408' || point.teaching_blocks.length)" :class="cpuReader ? 'cpu-read-link' : 'fusion-begin-reading'" href="#fusion-lesson-body">开始阅读 <span aria-hidden="true">↓</span></a>
+            <a v-if="!hasReadingLayers && (activePathType === 'exam_408' || point.teaching_blocks.length)" :class="cpuReader ? 'cpu-read-link' : 'fusion-begin-reading'" :href="collapsedA2 ? '#a2-lesson' : '#fusion-lesson-body'">开始阅读 <span aria-hidden="true">↓</span></a>
             <a v-if="cpuReader && activePathType==='beginner' && heroExample" class="fusion-explore-link cpu-read-link" href="#fusion-worked-title">例题推演 <span aria-hidden="true">↓</span></a>
           </template>
         </div>
-        <details v-if="!hasReadingLayers && activePathType === 'exam_408' && point.source_id === 'OS408-SC-KP-02'" class="exam408-scheduling-lab fusion-hero-object" data-ui-key="lesson-hero" :open="heroExpanded" @toggle="heroExpanded = ($event.target as HTMLDetailsElement).open">
+        <details v-if="showSchedulingLab" class="exam408-scheduling-lab fusion-hero-object" data-ui-key="lesson-hero" :open="heroExpanded" @toggle="heroExpanded = ($event.target as HTMLDetailsElement).open">
           <summary>动手实验 · 比较 SJF 与 SRTF 的每次选择</summary>
           <p>单 CPU，A (0,7) · B (2,4) · C (4,1)。括号内依次为到达时刻与运行时长。无 I/O，忽略切换开销。实验不计分。</p>
           <SchedulingTrace lesson @inspect="exampleQuestion=$event" />
@@ -477,9 +556,10 @@ watch(() => route.hash, async hash => {
       <Exam408ReadingTools
         v-if="!hasReadingLayers && (activePathType === 'exam_408' || point.teaching_blocks.length)"
         :pilot="cpuReader"
+        :a2-lesson="collapsedA2"
         :has-questions="point.past_exam_questions.length > 0 && (!cpuReader || !teacherReviewOnline)"
-        :has-qa="!localCourse && !teacherReviewOnline"
-        :has-worked="hasWorkedExample"
+        :has-qa="!teacherReviewOnline"
+        :has-worked="collapsedA2 ? !!activeUnifiedLesson?.guided_predictions.length : hasWorkedExample"
         :has-checkpoints="hasCheckpoint"
         @change="(size, focused) => { readingFont = size; focusedReading = focused; }"
       />
@@ -583,30 +663,34 @@ watch(() => route.hash, async hash => {
         <RouterLink :to="lessonReturnUrl" class="learning-link">回到原题 →</RouterLink>
       </section>
 
-      <TeachingBlockRenderer
-        v-if="activePathType === 'exam_408' || point.teaching_blocks.length"
-        id="fusion-lesson-body"
-        tabindex="-1"
-        :access-token="props.accessToken"
-        :blocks="point.teaching_blocks"
-        :path-type="activePathType"
-        :interactive-examples="true"
-        :fusion-sections="true"
-        :focused="focusedReading"
-        :reading-hash="route.hash"
-        :checkpoint-scope="!teacherReviewOnline ? `${point.course_id}:${point.content_version_id}:${point.source_id}:${activePathType}` : undefined"
-        :checkpoint-context="!teacherReviewOnline && point.course_path_binding_id && stageId ? {
-          course_id: point.course_id, content_version_id: point.content_version_id,
-          course_path_binding_id: point.course_path_binding_id, path_type: activePathType,
-          stage_source_id: stageId, knowledge_point_source_id: point.source_id
-        } : undefined"
-      >
-        <template v-if="hasReadingLayers" #reading-tools>
-          <Exam408ReadingTools compact :has-questions="point.past_exam_questions.length > 0" :has-qa="!localCourse && !teacherReviewOnline" @change="(size, focused) => { readingFont = size; focusedReading = focused; }" />
-        </template>
-      </TeachingBlockRenderer>
+      <ProcessUnitLesson v-if="isUnifiedLesson" :key="point.source_id" :lesson-id="point.source_id"
+        :lesson-data="activeUnifiedLesson" :path-lens="activePathType"
+        :can-request-help="Boolean(checkpointContext)" :help-busy="helpBusy" :help-notice="helpNotice"
+        :reveal-explanation-key="revealExplanationKey" @request-help="handleA2Help" />
+      <section id="formal-checkpoints" :class="{ 'a2-hide-exposition': collapsedA2 }">
+        <TeachingBlockRenderer
+          v-if="(!isUnifiedLesson && activePathType === 'exam_408') || point.teaching_blocks.length"
+          id="fusion-lesson-body"
+          tabindex="-1"
+          :access-token="props.accessToken"
+          :blocks="displayedTeachingBlocks"
+          :dispatch-lab="cpuReader && point.source_id === 'KP-03-007' && activePathType==='beginner' && !teacherReviewOnline"
+          @inspect-dispatch="exampleQuestion=$event"
+          :path-type="activePathType"
+          :interactive-examples="true"
+          :fusion-sections="true"
+          :focused="focusedReading"
+          :reading-hash="route.hash"
+          :checkpoint-scope="!teacherReviewOnline ? `${point.course_id}:${point.content_version_id}:${point.source_id}:${activePathType}` : undefined"
+          :checkpoint-context="checkpointContext"
+        >
+          <template v-if="hasReadingLayers" #reading-tools>
+            <Exam408ReadingTools compact :has-questions="point.past_exam_questions.length > 0" :has-qa="!teacherReviewOnline" @change="(size, focused) => { readingFont = size; focusedReading = focused; }" />
+          </template>
+        </TeachingBlockRenderer>
+      </section>
 
-      <LessonContentFeedback v-if="!localCourse && !teacherReviewOnline && point.course_path_binding_id && stageId"
+      <LessonContentFeedback v-if="!teacherReviewOnline && point.course_path_binding_id && stageId"
         :access-token="accessToken" :context="{
           course_id: point.course_id, content_version_id: point.content_version_id,
           course_path_binding_id: point.course_path_binding_id, path_type: activePathType,
@@ -693,7 +777,7 @@ watch(() => route.hash, async hash => {
 
       <article
         v-if="
-          activePathType !== 'exam_408' &&
+          !isUnifiedLesson && activePathType !== 'exam_408' &&
           !point.teaching_blocks.length &&
           point.beginner_explanation
         "
@@ -710,7 +794,7 @@ watch(() => route.hash, async hash => {
         </p>
       </article>
       <article
-        v-else-if="activePathType !== 'exam_408' && !point.teaching_blocks.length"
+        v-else-if="!isUnifiedLesson && activePathType !== 'exam_408' && !point.teaching_blocks.length"
         class="beginner-explanation-card content-unavailable"
       >
         <p class="route-kicker">讲解暂未开放</p>
@@ -720,7 +804,7 @@ watch(() => route.hash, async hash => {
 
       <article
         v-if="
-          activePathType !== 'exam_408' &&
+          !isUnifiedLesson && activePathType !== 'exam_408' &&
           !point.teaching_blocks.length &&
           point.reinforcement_explanation
         "
@@ -739,7 +823,7 @@ watch(() => route.hash, async hash => {
         </p>
       </article>
       <article
-        v-else-if="activePathType !== 'exam_408' && !point.teaching_blocks.length"
+        v-else-if="!isUnifiedLesson && activePathType !== 'exam_408' && !point.teaching_blocks.length"
         class="reinforcement-explanation-card content-unavailable"
       >
         <p class="route-kicker">课程巩固内容暂未开放</p>
@@ -788,7 +872,7 @@ watch(() => route.hash, async hash => {
 
       <h3 v-if="activePathType === 'exam_408' && !teacherReviewOnline" id="exam408-qa-anchor" tabindex="-1" class="exam408-qa-anchor">课程答疑</h3>
       <KnowledgePointQaCard
-        v-if="!localCourse && !teacherReviewOnline"
+        v-if="!teacherReviewOnline"
         :id="activePathType === 'exam_408' ? undefined : 'exam408-qa-anchor'"
         tabindex="-1"
         :access-token="props.accessToken"
@@ -855,5 +939,28 @@ watch(() => route.hash, async hash => {
 </template>
 
 <style scoped>
+#formal-checkpoints:not(.a2-hide-exposition) { display:contents }
+#formal-checkpoints.a2-hide-exposition :deep(.lesson-reading-tabs),
+#formal-checkpoints.a2-hide-exposition :deep([data-block-kind="exposition"]:not([data-dispatch-lab])),
+#formal-checkpoints.a2-hide-exposition :deep(.fusion-reading-section:not(:has([data-block-kind="checkpoint"], [data-dispatch-lab]))) { display:none }
+#formal-checkpoints.a2-hide-exposition :deep(.fusion-section-title > span) { display:none }
+#formal-checkpoints.a2-hide-exposition :deep(.fusion-reading-section) {
+  background:#fff; border:1px solid #dfe3f0; border-radius:18px;
+  padding:clamp(14px, 3vw, 26px); margin:20px 0;
+}
+#formal-checkpoints.a2-hide-exposition :deep(.fusion-section-title) {
+  color:#1e233b; border-bottom:1px solid #e6e9f4; padding-bottom:10px;
+  margin:0 0 14px; font-size:clamp(19px, 2.5vw, 22px);
+}
+#formal-checkpoints.a2-hide-exposition :deep(.fusion-checkpoint-note) {
+  color:#4b567a; font-size:14px; font-weight:600; margin:0 0 10px;
+}
+#formal-checkpoints.a2-hide-exposition :deep(.teaching-checkpoint-options strong) { color:#2845ce }
+#formal-checkpoints.a2-hide-exposition :deep(.teaching-checkpoint-answer) {
+  border:1px solid #d5dcf2; border-radius:12px; background:#fafbff;
+}
+#formal-checkpoints.a2-hide-exposition :deep(.teaching-checkpoint-answer summary) {
+  color:#2845ce; font-weight:650; min-height:44px;
+}
 .course-review-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

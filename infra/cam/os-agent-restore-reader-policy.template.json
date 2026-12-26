@@ -1,0 +1,15 @@
+{
+  "version": "2.0",
+  "statement": [
+    {
+      "effect": "allow",
+      "action": [
+        "name/cos:GetObject",
+        "name/cos:HeadObject"
+      ],
+      "resource": [
+        "qcs::cos:ap-shanghai:uid/REPLACE_WITH_APPID:REPLACE_WITH_BUCKET_APPID/os-agent/postgresql/*"
+      ]
+    }
+  ]
+}

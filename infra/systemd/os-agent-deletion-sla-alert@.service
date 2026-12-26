@@ -1,0 +1,43 @@
+[Unit]
+Description=Operating Systems Course Agent deletion SLA alert for %i
+ConditionPathExists=/www/os-agent-system/backend/.venv/bin/os-agent-alert
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+WorkingDirectory=/www/os-agent-system/backend
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/etc/os-agent/os-agent-alert.env
+LoadCredential=smtp_auth:/etc/os-agent/credentials/smtp_auth_code
+ExecStartPre=/usr/bin/install -m 0600 %d/smtp_auth %t/os-agent-deletion-sla-alert-%i/smtp_auth
+ExecStart=/www/os-agent-system/backend/.venv/bin/os-agent-alert \
+    --deletion-unit %i \
+    --recipient ${OS_AGENT_ALERT_RECIPIENT} \
+    --smtp-user ${OS_AGENT_ALERT_SMTP_USER} \
+    --smtp-auth-file %t/os-agent-deletion-sla-alert-%i/smtp_auth
+RuntimeDirectory=os-agent-deletion-sla-alert-%i
+RuntimeDirectoryMode=0700
+UMask=0077
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=true

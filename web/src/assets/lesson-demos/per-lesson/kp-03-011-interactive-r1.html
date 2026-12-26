@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第23课｜RR时间片轮转</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:14px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:12px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 6px}
+p{margin:0}.intro{font-size:13px;color:#596579;margin-bottom:11px}
+button{font:inherit;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);padding:8px}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.modes button[aria-pressed=true],#next{background:var(--b);color:white;border-color:var(--b)}
+.board{border:1px solid var(--line);border-radius:14px;padding:11px;margin-top:11px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.card{border:1.5px solid var(--line);border-radius:9px;padding:8px 5px;min-width:0}
+.card.active{background:var(--soft);border-color:var(--b)}
+.card b{display:block;font-size:17px;color:var(--b)}
+.card small{display:block;color:#596579;font-size:11px}
+.card strong{display:block;font-size:20px}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
+.info{background:var(--soft);border-radius:9px;padding:8px;min-width:0}
+.info small{display:block;font-size:12px;color:#596579}
+.info strong{display:block;font-size:15px;overflow-wrap:anywhere}
+h2{font-size:14px;margin:12px 0 7px}
+.bar{display:flex;height:43px;border:1px solid #344058;border-radius:8px;overflow:hidden;background:#edf0f6}
+.seg{display:grid;place-items:center;min-width:0;color:white;font-weight:800;border-right:1px solid white}
+.a{background:#2f4ed1}.b{background:#17845c}.c{background:#9460b7}
+.idle{flex:1;background:#edf0f6}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:#596579;margin-top:4px}
+.history{font-size:12px;color:#526078;margin-top:7px;overflow-wrap:anywhere}
+#status{background:var(--soft);border-left:4px solid var(--b);border-radius:0 9px 9px 0;padding:10px;margin-top:11px;min-height:84px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin-top:3px}
+.controls{display:flex;gap:8px;margin-top:10px}
+#next{flex:1}#reset{padding:8px 15px}
+@media(max-width:290px){main{padding:8px 5px}.board{padding:8px 6px}.card{padding:7px 3px}.card strong{font-size:17px}.info{padding:7px 4px}.info strong{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>时间片变长，排队会怎么变？</h1>
+<p class="intro">单 CPU，无 I/O 和切换开销。A 到达 0、需 5；B 到达 1、需 3；C 到达 3、需 1。</p>
+<div class="modes" role="group" aria-label="选择时间片">
+<button data-q="1" aria-pressed="false">时间片 1</button>
+<button data-q="2" aria-pressed="true">时间片 2</button>
+<button data-q="4" aria-pressed="false">时间片 4</button>
+</div>
+<section class="board">
+<div class="cards">
+<div class="card" id="cardA"><b>A</b><small>到达 0 · 服务 5</small><strong id="rA">剩余 5</strong><small id="fA">尚未完成</small></div>
+<div class="card" id="cardB"><b>B</b><small>到达 1 · 服务 3</small><strong id="rB">未到达</strong><small id="fB">尚未完成</small></div>
+<div class="card" id="cardC"><b>C</b><small>到达 3 · 服务 1</small><strong id="rC">未到达</strong><small id="fC">尚未完成</small></div>
+</div>
+<div class="meta">
+<div class="info"><small>当前时刻 / 下次候选</small><strong id="clock">t=0</strong><span id="queue">A</span></div>
+<div class="info"><small>刚才的调度决策</small><strong id="choice">尚未执行</strong><span id="candidates">候选：A</span></div>
+</div>
+<h2>甘特图 · 已执行片段</h2>
+<div class="bar" id="bar"></div>
+<div class="ticks"><span>t=0</span><span>t=9</span></div>
+<div class="history" id="history">尚无执行片段</div>
+<div class="info" style="margin-top:9px">
+<small>首次响应 B / 已发生任务切换</small>
+<strong id="statistics">— / 0 次</strong>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">轮到 A</strong>
+<p id="explain">先运行一个时间片，片内到达的任务会排到就绪队列尾部。</p>
+</div>
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一时间片 →</button>
+</div>
+</section>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const jobs=[{id:"A",at:0,total:5},{id:"B",at:1,total:3},{id:"C",at:3,total:1}];
+let q,time,remaining,queue,cursor,parts,finish,first,last,title,explain;
+function reset(){
+time=0;remaining={A:5,B:3,C:1};
+queue=["A"];cursor=1;parts=[];finish={};first={};last=null;
+title="轮到 A";explain="先运行一个时间片，片内到达的任务会排到就绪队列尾部。";
+render();
+}
+function advance(){
+if(!queue.length)return;
+const before=[...queue],id=queue.shift(),start=time;
+const duration=Math.min(q,remaining[id]),end=start+duration;
+if(first[id]===undefined)first[id]=start;
+remaining[id]-=duration;time=end;
+const arrived=[];
+while(cursor<jobs.length&&jobs[cursor].at<=end){
+const newcomer=jobs[cursor++].id;
+queue.push(newcomer);arrived.push(newcomer);
+}
+if(remaining[id]>0)queue.push(id);
+else finish[id]=end;
+last={id,start,end,before,arrived};
+parts.push(last);
+title=id+" 执行 "+start+"～"+end;
+explain="t="+start+" 已到达候选："+before.join("、")+"；选队首 "+id+"。"+
+(arrived.length?" 片内新到达："+arrived.join("、")+"，先入队。":"")+
+(remaining[id]>0?" 时间片到后，"+id+" 排到队尾。":" "+id+" 已完成，不再入队。");
+if(parts.length&&Object.keys(finish).length===3){
+title="全部完成：t=9";
+explain="完成时刻 A="+finish.A+"、B="+finish.B+"、C="+finish.C+
+"。改变时间片，比较 B 的首次响应和任务切换次数。";
+}
+render();
+}
+function render(){
+for(const j of jobs){
+$("r"+j.id).textContent=time<j.at?"未到达":"剩余 "+remaining[j.id];
+$("f"+j.id).textContent=finish[j.id]===undefined?"尚未完成":"完成 t="+finish[j.id];
+$("card"+j.id).classList.toggle("active",last&&last.id===j.id);
+}
+$("clock").textContent="t="+time;
+$("queue").textContent="队列："+(queue.join(" → ")||"空");
+$("choice").textContent=last?last.id+" "+last.start+"～"+last.end:"尚未执行";
+$("candidates").textContent=(last?"t="+last.start+" 的候选：":"t=0 的候选：")+(last?last.before.join("、"):"A");
+const bar=$("bar");bar.replaceChildren();
+for(const p of parts){
+const el=document.createElement("span");
+el.className="seg "+p.id.toLowerCase();
+el.style.width=((p.end-p.start)/9*100)+"%";
+el.textContent=p.id;el.title=p.id+" "+p.start+"～"+p.end;
+bar.append(el);
+}
+if(time<9){const el=document.createElement("span");el.className="idle";bar.append(el)}
+$("history").textContent=parts.length
+?parts.map(p=>p.id+" "+p.start+"～"+p.end).join(" / ")
+:"尚无执行片段";
+let switches=0;
+for(let i=1;i<parts.length;i++)if(parts[i].id!==parts[i-1].id)switches++;
+$("statistics").textContent=(first.B===undefined?"尚未运行":(first.B-1)+" 单位")+" / "+switches+" 次";
+$("title").textContent=title;$("explain").textContent=explain;
+$("next").disabled=!queue.length;
+$("next").textContent=queue.length?"下一时间片 →":"全部完成";
+document.querySelectorAll("[data-q]").forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.q)===q)));
+}
+q=2;
+document.querySelectorAll("[data-q]").forEach(b=>b.addEventListener("click",()=>{q=Number(b.dataset.q);reset()}));
+$("next").addEventListener("click",advance);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+</body>
+</html>

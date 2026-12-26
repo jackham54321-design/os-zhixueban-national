@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第17课｜生产者消费者</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:14px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:12px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 6px}
+p{margin:0}.intro,.note{font-size:13px;color:#596579;margin-bottom:11px}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px}
+.buffer{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cell{border:2px solid var(--b);background:var(--soft);border-radius:11px;text-align:center;padding:9px}
+.cell small{display:block;color:#596579}
+.cell strong{display:block;font-size:24px;color:var(--b);min-height:35px}
+.sems{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+.sem{border:1px solid var(--line);border-radius:9px;padding:7px 4px;text-align:center}
+.sem small{display:block;font-size:12px;color:#596579}
+.sem strong{display:block;font-size:24px;color:var(--b)}
+.sem span{display:block;font-size:11px;color:#596579;min-height:17px}
+.owner{background:var(--soft);border-radius:8px;padding:7px;text-align:center;font-size:13px;font-weight:750}
+.people{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}
+.card{border:1.5px solid var(--line);border-radius:11px;padding:9px;min-width:0}
+.card.active{border-color:var(--b);background:var(--soft)}
+.card b{display:block;font-size:16px}
+.card small{display:block;color:#596579;font-size:12px}
+.state{font-size:12px;font-weight:750;margin:5px 0;min-height:19px}
+.ops{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
+.op{font-size:11px;background:#edf0f6;border:1px solid transparent;border-radius:6px;padding:4px 5px;overflow-wrap:anywhere}
+.op.on{border-color:var(--b);background:#dfe7ff;color:var(--b);font-weight:800}
+button{font:inherit;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 5px;background:white;color:var(--ink)}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}
+.actions button{background:var(--b);color:white;border-color:var(--b)}
+#status{border-left:4px solid var(--b);background:var(--soft);border-radius:0 9px 9px 0;padding:10px;margin-top:11px;min-height:77px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin-top:3px}
+#reset{width:100%;margin-top:9px}
+.note{margin-top:10px}
+@media(max-width:390px){
+main{padding:8px 5px}.board{padding:8px 6px}
+.people{grid-template-columns:1fr}
+.card{padding:8px}
+.sem{padding:6px 2px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>两个格子，生产和消费怎么配合？</h1>
+<p class="intro">容量为 2。每点一次，只让选中的进程执行一条操作。可以任意交错，也可以继续下一轮。</p>
+
+<section class="board">
+<div class="buffer" aria-label="容量为2的缓冲区">
+<div class="cell"><small>缓冲格 1</small><strong id="cell0">空</strong></div>
+<div class="cell"><small>缓冲格 2</small><strong id="cell1">空</strong></div>
+</div>
+<div class="sems">
+<div class="sem"><small>empty</small><strong id="empty">2</strong><span id="qe">无等待</span></div>
+<div class="sem"><small>full</small><strong id="full">0</strong><span id="qf">无等待</span></div>
+<div class="sem"><small>mutex</small><strong id="mutex">1</strong><span id="qm">无等待</span></div>
+</div>
+<div class="owner" id="owner">临界区：无人持有 mutex</div>
+
+<div class="people">
+<div class="card" id="cardP">
+<b>生产者 P</b>
+<small id="roundP">第 1 轮</small>
+<div class="state" id="stateP">就绪</div>
+<div class="ops" id="opsP"></div>
+</div>
+<div class="card" id="cardC">
+<b>消费者 C</b>
+<small id="roundC">第 1 轮</small>
+<div class="state" id="stateC">就绪</div>
+<div class="ops" id="opsC"></div>
+</div>
+</div>
+
+<div class="actions">
+<button id="stepP" type="button">生产者下一步</button>
+<button id="stepC" type="button">消费者下一步</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">先让谁行动？</strong>
+<p id="explain">可以先让消费者 P(full) 遇到空缓冲，也可以先生产。</p>
+</div>
+<button id="reset" type="button">重来</button>
+</section>
+<p class="note">P 先减，负数则阻塞；V 先加，结果 ≤0 则唤醒一位等待者到就绪。被唤醒的 P 操作恢复时不再减第二次。</p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const programs={
+P:["P(empty)","P(mutex)","放入","V(mutex)","V(full)"],
+C:["P(full)","P(mutex)","取出","V(mutex)","V(empty)"]
+};
+let sem,queues,proc,holder,reserved,buffer,serial,last,title,explain;
+
+function reset(){
+sem={empty:2,full:0,mutex:1};
+queues={empty:[],full:[],mutex:[]};
+proc={
+P:{pc:0,round:1,blocked:null,pending:null},
+C:{pc:0,round:1,blocked:null,pending:null}
+};
+holder=null;reserved=null;buffer=[];serial=0;last="";
+title="先让谁行动？";
+explain="可以先让消费者 P(full) 遇到空缓冲，也可以先生产。";
+render();
+}
+function wake(name){
+if(sem[name]>0)return;
+const id=queues[name].shift();
+if(!id)return;
+proc[id].blocked=null;
+proc[id].pending=name;
+if(name==="mutex")reserved=id;
+}
+function act(id){
+const p=proc[id];
+if(p.blocked)return;
+last=id;
+if(p.pc===5){
+p.pc=0;p.round++;p.pending=null;
+title=id+" 开始第 "+p.round+" 轮";
+explain="上轮已完成，重新从第一条 P 操作开始。";
+render();return;
+}
+const op=programs[id][p.pc];
+if(p.pending){
+const name=p.pending;
+p.pending=null;
+if(name==="mutex"){
+reserved=null;holder=id;
+}
+p.pc++;
+title=id+" 的 P("+name+") 返回";
+explain="先前的 V 已唤醒并保留许可。现在恢复执行，不再重复减信号量。";
+}else if(op.startsWith("P(")){
+const name=op.slice(2,-1);
+const old=sem[name];
+sem[name]--;
+if(sem[name]<0){
+queues[name].push(id);
+p.blocked=name;
+title=id+" 执行 "+op+"："+old+" → "+sem[name];
+explain="减后小于 0，"+id+" 阻塞，进入 "+name+" 等待队列。此处只扣一次。";
+}else{
+if(name==="mutex")holder=id;
+p.pc++;
+title=id+" 执行 "+op+"："+old+" → "+sem[name];
+explain=name==="mutex"
+?"取得互斥访问资格，接下来才能改动缓冲区。"
+:"获得一个"+(name==="empty"?"空格":"已有物品")+"许可。";
+}
+}else if(op.startsWith("V(")){
+const name=op.slice(2,-1);
+if(name==="mutex"){
+if(holder!==id)return;
+holder=null;
+}
+const old=sem[name];
+sem[name]++;
+let woke=sem[name]<=0?queues[name][0]:null;
+if(woke)wake(name);
+p.pc++;
+title=id+" 执行 "+op+"："+old+" → "+sem[name];
+explain=woke
+?"唤醒 "+woke+" 到就绪态；它还要恢复 P 操作，才能继续。"
+:name==="mutex"?"释放互斥访问资格。":"更新资源许可计数，没有进程需要唤醒。";
+}else if(op==="放入"){
+if(holder!==id||buffer.length===2)return;
+serial++;buffer.push(serial);
+p.pc++;
+title="P 放入物品 "+serial;
+explain="已持有 mutex，安全写入缓冲格。但尚未执行 V(full)，不能跳过消费者的 P(full)。";
+}else if(op==="取出"){
+if(holder!==id||!buffer.length)return;
+const item=buffer.shift();p.pc++;
+title="C 取出物品 "+item;
+explain="已持有 mutex，安全取出。还要释放 mutex 并执行 V(empty)，空格许可才更新。";
+}
+render();
+}
+function render(){
+for(const name of ["empty","full","mutex"]){
+$(name).textContent=sem[name];
+$("q"+name[0]).textContent=queues[name].length
+?"等待："+queues[name].join("、"):"无等待";
+}
+for(let i=0;i<2;i++)$("cell"+i).textContent=buffer[i]===undefined?"空":"物品"+buffer[i];
+$("owner").textContent=holder?"临界区："+holder+" 持有 mutex":
+reserved?"mutex 许可已为 "+reserved+" 保留（就绪）":"临界区：无人持有 mutex";
+for(const id of ["P","C"]){
+const p=proc[id],box=$("ops"+id);
+box.replaceChildren();
+programs[id].forEach((op,i)=>{
+const el=document.createElement("span");
+el.className="op"+(i===p.pc?" on":"");
+el.textContent=op;box.append(el);
+});
+$("round"+id).textContent="第 "+p.round+" 轮 · 指令 "+(p.pc===5?"完成":p.pc+1)+"/5";
+$("state"+id).textContent=p.blocked?"阻塞，等待 "+p.blocked:
+p.pending?"已唤醒 · 就绪，等待 P 返回":
+p.pc===5?"本轮完成":"就绪 · 待执行 "+programs[id][p.pc];
+$("card"+id).classList.toggle("active",last===id);
+$("step"+id).disabled=!!p.blocked;
+$("step"+id).textContent=p.pc===5?id+" 开始下一轮":id==="P"?"生产者下一步":"消费者下一步";
+}
+$("title").textContent=title;$("explain").textContent=explain;
+for(const name of ["empty","full","mutex"]){
+if(sem[name]<0&&queues[name].length!==-sem[name])throw Error("信号量与等待队列不一致");
+}
+}
+$("stepP").addEventListener("click",()=>act("P"));
+$("stepC").addEventListener("click",()=>act("C"));
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+</body>
+</html>

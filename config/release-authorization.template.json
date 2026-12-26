@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.0",
+  "release_id": "REPLACE_WITH_UNIQUE_RELEASE_ID",
+  "environment": "production",
+  "content": {
+    "content_version_id": "REPLACE_AFTER_PRODUCTION_STAGING",
+    "label": "REPLACE_WITH_STAGED_LABEL",
+    "workbook_sha256": "REPLACE_WITH_PRODUCTION_STAGED_WORKBOOK_SHA256",
+    "assets_sha256": "REPLACE_WITH_PRODUCTION_STAGED_ASSETS_SHA256"
+  },
+  "deployment_target": {
+    "instance_id": "lhins-fkzfrlxk",
+    "public_origin": "https://os.uplinkwolf.cn",
+    "application_path": "/"
+  },
+  "deployment_artifact": {
+    "manifest_ref": "",
+    "manifest_sha256": "",
+    "target_receipt_ref": "",
+    "target_receipt_sha256": ""
+  },
+  "gates": {
+    "consent_policy": {
+      "status": "blocked",
+      "verified_at": "",
+      "evidence_ref": "",
+      "evidence_sha256": ""
+    },
+    "authentication_rbac": {
+      "status": "blocked",
+      "verified_at": "",
+      "evidence_ref": "",
+      "evidence_sha256": ""
+    },
+    "production_qwen_models": {
+      "status": "blocked",
+      "verified_at": "",
+      "evidence_ref": "",
+      "evidence_sha256": ""
+    },
+    "database_migration": {
+      "status": "blocked",
+      "verified_at": "",
+      "evidence_ref": "",
+      "evidence_sha256": ""
+    },
+    "backup_restore": {
+      "status": "blocked",
+      "verified_at": "",
+      "evidence_ref": "",
+      "evidence_sha256": ""
+    },
+    "server_access_hardening": {
+      "status": "blocked",
+      "verified_at": "",
+      "evidence_ref": "",
+      "evidence_sha256": ""
+    },
+    "tls_renewal": {
+      "status": "blocked",
+      "verified_at": "",
+      "evidence_ref": "",
+      "evidence_sha256": ""
+    },
+    "monitoring_readiness": {
+      "status": "blocked",
+      "verified_at": "",
+      "evidence_ref": "",
+      "evidence_sha256": ""
+    },
+    "teacher_preview_acceptance": {
+      "status": "blocked",
+      "verified_at": "",
+      "evidence_ref": "",
+      "evidence_sha256": ""
+    },
+    "root_site_regression": {
+      "status": "blocked",
+      "verified_at": "",
+      "evidence_ref": "",
+      "evidence_sha256": ""
+    }
+  },
+  "authorization": {
+    "release_contract": "formal_production_v1",
+    "decision": "pending",
+    "course_id": "REPLACE_WITH_TARGET_COURSE_ID",
+    "publisher_user_id": "REPLACE_WITH_BOOTSTRAPPED_RELEASE_ACTOR_ID",
+    "approved_by": "",
+    "approved_at": "",
+    "expires_at": "",
+    "signature": {
+      "algorithm": "ed25519",
+      "key_id": "",
+      "value_base64": ""
+    }
+  }
+}

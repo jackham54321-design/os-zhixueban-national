@@ -1,9 +1,17 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import FormativeCheckpoint from "./FormativeCheckpoint.vue";
 import SaveVideoDemo from "./SaveVideoDemo.vue";
 import ProcessStateTrace from "./ProcessStateTrace.vue";
+import DispatchFigure from "./cpu/DispatchFigure.vue";
+import checkinDemoUrl from "../assets/lesson-demos/kp-02-046-checkin-r2.html?url&no-inline";
+import pvOrderDemoUrl from "../assets/lesson-demos/kp-02-020-pv-order-r2.html?url&no-inline";
+import dispatchDemoUrl from "../assets/lesson-demos/kp-03-007-dispatch-r2.html?url&no-inline";
+import bankerDemoUrl from "../assets/lesson-demos/kp-03-050-banker-r2.html?url&no-inline";
+import relocationDemoUrl from "../assets/lesson-demos/kp-04-032-relocation-r2.html?url&no-inline";
 import { editorialText } from "../editorialEmphasis";
+import { correctedFinalSource } from "../finalReviewScope";
+import { supplementalDemo } from "../supplementalDemos";
 import { motionEnabledKey, useUiOwner, readUiPreference, writeUiPreference } from "../uiPreferences";
 import { launchLessonHelp, offerAfterPractice, type LessonIntervention } from "../courseAgentContext";
 import { usePageHelp } from "../pageHelp";
@@ -22,11 +30,13 @@ import {
   type TeachingContentBlock
 } from "../api";
 
+const emit = defineEmits<{ inspectDispatch: [question: string] }>();
 const props = defineProps<{
   accessToken: string;
   blocks: TeachingContentBlock[];
   pathType: "beginner" | "final_review" | "exam_408";
   interactiveExamples?: boolean;
+  dispatchLab?: boolean;
   checkpointScope?: string;
   fusionSections?: boolean;
   checkpointContext?: CheckpointContext;
@@ -57,7 +67,41 @@ const readingMode = ref<"brief" | "detail">(props.pathType === "beginner" ? "det
 const readingRoot = ref<HTMLElement | null>(null);
 const activeRemediation = ref<{ from: string; target: string; label: string } | null>(null);
 const labOpen = ref(false);
+const dispatchOpened = ref(false);
+const originalDispatch = ref(false);
+// This supplemental lab represents one exact four-job worked example, not
+// the neighbouring quizzes or the separate three-job 408 example.
+const dispatchSource = computed(() => {
+  if (!props.dispatchLab || props.pathType !== "beginner" || !props.interactiveExamples
+    || props.blocks.some(b => stringPayload(b, "kind") === "dispatch_compare_demo")) return;
+  return props.blocks.find(b => b.source_id === "BEGIN-FULL-BLK-022-05" && b.block_type === "example"
+    && stringPayload(b, "kind") === "worked_example"
+    && b.text === "A(到达0,服务3)、B(1,6)、C(2,4)、D(3,2)，单位 ms，均非抢占。分别画三种顺序。");
+});
+function dispatchImage(block: TeachingContentBlock) {
+  return Boolean(dispatchSource.value && block.source_id === "BEGIN-FULL-BLK-022-04"
+    && stringPayload(block,"diagram_spec_id") === "DIA-BEGIN-FULL-016"
+    && imageState(block).status === "ready" && imageState(block).objectUrl);
+}
 const motionEnabled = inject(motionEnabledKey, ref(true));
+const supplementalFrames = ref<HTMLIFrameElement[]>([]);
+function sendSupplementalMotion(frame: HTMLIFrameElement): void {
+  if (frame.dataset.hostMotion !== "true") return;
+  // Sandboxed frames have an opaque origin; the child validates its parent sender.
+  frame.contentWindow?.postMessage({ type: "os-course-motion", enabled: motionEnabled.value }, "*");
+}
+function syncSupplementalMotion(event: Event): void {
+  if (event.target instanceof HTMLIFrameElement) sendSupplementalMotion(event.target);
+}
+watch(motionEnabled, () => supplementalFrames.value.forEach(sendSupplementalMotion), { flush: "post" });
+function resizeSupplementalFrame(event: MessageEvent): void {
+  const data = event.data;
+  if (!data || data.type !== "os-course-height" || typeof data.height !== "number"
+    || !Number.isFinite(data.height) || data.height < 200 || data.height > 3000) return;
+  const frame = supplementalFrames.value.find(item => item.dataset.hostMotion === "true" && item.contentWindow === event.source);
+  if (frame) frame.style.height = `${Math.ceil(data.height)}px`;
+}
+onMounted(() => window.addEventListener("message", resizeSupplementalFrame));
 const hasReadingLayers = computed(() => props.blocks.some(block => recordPayload(block).reading_layer === "brief"));
 function hashBlock(): TeachingContentBlock | undefined {
   let id: string;
@@ -73,10 +117,10 @@ function revealReadingHash(): void {
 }
 watch(() => props.blocks, () => {
   readingMode.value = props.pathType === "beginner" ? "detail" : "brief"; labOpen.value = false;
+  dispatchOpened.value = false;
+  originalDispatch.value = false;
   activeRemediation.value = null;
-  const block = hashBlock();
-  const layer = block && recordPayload(block).reading_layer;
-  if (layer === "detail" || layer === "brief") readingMode.value = layer;
+  revealReadingHash();
 }, { immediate: true });
 watch(() => props.readingHash, revealReadingHash);
 async function selectReadingMode(mode: "brief" | "detail"): Promise<void> {
@@ -297,7 +341,7 @@ const lessonEndNote = computed(() => {
 });
 
 const exampleSteps = ref<Record<string, number>>({});
-const visibleSource = (source: string | null | undefined) => source ?? "";
+const visibleSource = (source: string | null | undefined) => source ? (props.pathType === 'final_review' ? correctedFinalSource(source) : source) : '';
 const sourceReferences = computed(() => [...new Set(props.blocks.map(block => visibleSource(block.source_reference)).filter(Boolean))]);
 watch(() => props.blocks, () => { exampleSteps.value = {}; });
 
@@ -366,6 +410,10 @@ function stringPayload(
 ): string | null {
   const value = recordPayload(block)[key];
   return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function supplementalBlockDemo(block: TeachingContentBlock) {
+  return supplementalDemo(stringPayload(block, "lesson_point_id"));
 }
 
 function listItems(block: TeachingContentBlock): string[] {
@@ -537,7 +585,7 @@ const readingGroups = computed<ReadingGroup[]>(() => {
     return [
       { id: "reading-brief", title: "", number: "", layer: "brief", blocks: props.blocks.filter(block => recordPayload(block).reading_layer === "brief") },
       { id: "reading-detail", title: "", number: "", layer: "detail", blocks: props.blocks.filter(block => recordPayload(block).reading_layer === "detail") },
-      { id: "fusion-worked", title: shared.some(block => !isCheckpoint(block) && (stringListPayload(block, "steps").length || ["service_demo", "process_state_demo"].includes(stringPayload(block, "kind") ?? ""))) ? "动手推演" : "图解", number: "", layer: "shared", disclosure: true, blocks: shared.filter(block => !isCheckpoint(block)) },
+      { id: "fusion-worked", title: shared.some(block => !isCheckpoint(block) && (stringListPayload(block, "steps").length || ["service_demo", "process_state_demo", "checkin_demo", "pv_order_demo", "dispatch_compare_demo", "banker_safety_demo", "relocation_demo", "supplemental_html_demo"].includes(stringPayload(block, "kind") ?? ""))) ? "动手推演" : "图解", number: "", layer: "shared", disclosure: true, blocks: shared.filter(block => !isCheckpoint(block)) },
       { id: "fusion-basics", title: numericLabels.value.basics ?? "可选小检查", number:"", layer:"shared", disclosure:true,
         blocks: numericTasks.value.length ? shared.filter(block => isCheckpoint(block) && !isNumericCheckpoint(block)) : [] },
       { id: "fusion-selfcheck", title: numericTasks.value.length ? numericLabels.value.task_title ?? "课内练习" : "随堂检查", number: "", layer: "shared",
@@ -671,6 +719,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  window.removeEventListener("message", resizeSupplementalFrame);
   checkpointGeneration++;
   window.clearTimeout(reviewTimer);
   loadGeneration += 1;
@@ -715,6 +764,8 @@ onBeforeUnmount(() => {
       class="teaching-block"
       :class="`teaching-block-${block.block_type}`"
       data-teaching-block
+      :data-block-kind="isCheckpoint(block) ? 'checkpoint' : 'exposition'"
+      :data-dispatch-lab="dispatchSource === block || dispatchImage(block) || stringPayload(block, 'kind') === 'dispatch_compare_demo' || undefined"
       :data-block-type="block.block_type"
       v-show="!isNumericCheckpoint(block) || block.source_id === activeNumericTask?.source_id"
     >
@@ -746,6 +797,12 @@ onBeforeUnmount(() => {
       <template v-else-if="block.block_type === 'example'">
         <SaveVideoDemo v-if="stringPayload(block, 'kind') === 'service_demo'" :active="labOpen && !focused" />
         <ProcessStateTrace v-else-if="stringPayload(block, 'kind') === 'process_state_demo'" />
+        <iframe v-else-if="stringPayload(block, 'kind') === 'checkin_demo'" ref="supplementalFrames" data-host-motion="true" @load="syncSupplementalMotion" class="checkin-html-demo" :src="checkinDemoUrl" title="两个检票入口的计数推演" sandbox="allow-scripts" referrerpolicy="no-referrer" />
+        <iframe v-else-if="stringPayload(block, 'kind') === 'pv_order_demo'" ref="supplementalFrames" data-host-motion="true" @load="syncSupplementalMotion" class="pv-order-html-demo" :src="pvOrderDemoUrl" title="一个信号量的两种执行顺序" sandbox="allow-scripts" referrerpolicy="no-referrer" />
+        <iframe v-else-if="stringPayload(block, 'kind') === 'dispatch_compare_demo'" ref="supplementalFrames" data-host-motion="true" @load="syncSupplementalMotion" class="dispatch-html-demo" :src="dispatchDemoUrl" title="三种调度规则的逐次对比" sandbox="allow-scripts" referrerpolicy="no-referrer" />
+        <iframe v-else-if="stringPayload(block, 'kind') === 'banker_safety_demo'" ref="supplementalFrames" data-host-motion="true" @load="syncSupplementalMotion" class="banker-html-demo" :src="bankerDemoUrl" title="银行家算法的安全性试算" sandbox="allow-scripts" referrerpolicy="no-referrer" />
+        <iframe v-else-if="stringPayload(block, 'kind') === 'relocation_demo'" ref="supplementalFrames" data-host-motion="true" @load="syncSupplementalMotion" class="relocation-html-demo" :src="relocationDemoUrl" title="地址重定位与边界保护" sandbox="allow-scripts" referrerpolicy="no-referrer" />
+        <iframe v-else-if="stringPayload(block, 'kind') === 'supplemental_html_demo' && supplementalBlockDemo(block)" ref="supplementalFrames" class="supplemental-html-demo" :data-host-motion="supplementalBlockDemo(block)?.hostMotion || undefined" @load="syncSupplementalMotion" :src="supplementalBlockDemo(block)?.url" :title="supplementalBlockDemo(block)?.title" :style="{ '--demo-height': `${supplementalBlockDemo(block)?.desktopHeight}px`, '--demo-mobile-height': `${supplementalBlockDemo(block)?.mobileHeight}px` }" sandbox="allow-scripts" referrerpolicy="no-referrer" />
         <template v-else-if="isCheckpoint(block)">
           <h4 v-if="block.title">{{ block.title }}</h4>
           <p v-if="stringPayload(block, 'practice_role') === 'delayed_review' && !reviewDue" role="status">
@@ -832,6 +889,12 @@ onBeforeUnmount(() => {
           <p v-if="stringPayload(block, 'conclusion') && exampleComplete(block)">
             <strong>结论：</strong>{{ withoutLeadingLabel(block, "conclusion", "结论") }}
           </p>
+          <details v-if="dispatchSource === block" class="cpu-dispatch" @toggle="dispatchOpened ||= ($event.target as HTMLDetailsElement).open">
+            <summary>用这四个作业试一遍 · FCFS、SJF、HRRN</summary>
+            <iframe v-if="dispatchOpened" ref="supplementalFrames" data-host-motion="true"
+              @load="syncSupplementalMotion" class="dispatch-html-demo" :src="dispatchDemoUrl"
+              title="三种调度规则的逐次对比" sandbox="allow-scripts" referrerpolicy="no-referrer" />
+          </details>
         </template>
       </template>
 
@@ -847,9 +910,19 @@ onBeforeUnmount(() => {
         <p>{{ block.text }}</p>
       </template>
 
-      <figure v-else-if="block.block_type === 'image'">
+      <figure v-else-if="block.block_type === 'image'" :class="{ 'cpu-figure-wrap':dispatchImage(block) }">
+        <template v-if="dispatchImage(block)">
+          <DispatchFigure v-show="!originalDispatch" @inspect="emit('inspectDispatch',$event)" />
+          <div class="dispatch-figure-actions">
+            <button type="button" :aria-pressed="originalDispatch" @click="originalDispatch=!originalDispatch">
+              {{ originalDispatch ? "回到交互图" : "切换到原图" }}
+            </button>
+            <a :href="imageState(block).objectUrl!" target="_blank" rel="noopener noreferrer">查看高清原图 ↗</a>
+          </div>
+        </template>
         <a
           v-if="imageState(block).status === 'ready' && imageState(block).objectUrl"
+          v-show="!dispatchImage(block) || originalDispatch"
           :href="imageState(block).objectUrl ?? undefined"
           target="_blank"
           rel="noopener noreferrer"
@@ -949,6 +1022,9 @@ onBeforeUnmount(() => {
   </section>
 </template>
 <style scoped>
+.teaching-block[data-block-kind="checkpoint"] { --cp-accent:#2845ce; --cp-tint:#e6ebfe; --cp-line:#dfe3f0 }
+.teaching-block .teaching-checkpoint-prompt,
+.teaching-block :deep(.formative-checkpoint legend) { color:#1e233b }
 .fusion-reading-section[role="tabpanel"] { scroll-margin-top: 140px; }
 .remediation-return { display: inline-block; margin-bottom: 1rem; }
 .lesson-end-note { padding: 1rem 0; font-size: .9em; line-height: 1.8; color: var(--muted); }
@@ -958,6 +1034,19 @@ onBeforeUnmount(() => {
 .numeric-practice-history summary { cursor: pointer; }
 .numeric-practice-history ol { padding-left: 1.5rem; }
 .numeric-practice-history li { padding-block: .5rem; overflow-wrap: anywhere; }
+.supplemental-html-demo { display: block; width: 100%; height: var(--demo-height); border: 0; }
+@media (max-width: 640px) { .supplemental-html-demo { height: var(--demo-mobile-height); } }
+.checkin-html-demo { display: block; width: 100%; height: 940px; border: 0; }
+.pv-order-html-demo { display: block; width: 100%; height: 720px; border: 0; }
+.dispatch-html-demo, .relocation-html-demo { display: block; width: 100%; height: 1100px; border: 0; }
+.banker-html-demo { display: block; width: 100%; height: 900px; border: 0; }
+@media (max-width: 600px) {
+  .dispatch-html-demo, .relocation-html-demo { height: 1300px; }
+}
+@media (max-width: 640px) { .banker-html-demo { height: 1400px; } }
+@media (max-width: 600px) { .pv-order-html-demo { height: 900px; } }
+@media (max-width: 600px) { .checkin-html-demo { height: 1050px; } }
+@media (max-width: 360px) { .checkin-html-demo { height: 1210px; } }
 .teaching-input-table-wrap { max-width: 100%; overflow-x: auto; margin-block: 1rem; }
 .teaching-input-table { border-collapse: collapse; width: 100%; color: var(--ink); background: var(--panel); }
 .teaching-input-table caption { text-align: left; padding-block: .5rem; }

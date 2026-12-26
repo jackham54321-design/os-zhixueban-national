@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第42课 · FIFO与Belady异常</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{font-size:13px;color:var(--muted)}.intro{margin-bottom:12px}
+button,select{font:inherit}
+button{min-width:0;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font-weight:750;cursor:pointer;overflow-wrap:anywhere}
+button:focus-visible,select:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.modes button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.board{margin-top:12px;padding:13px;border:1.5px solid var(--line);border-radius:17px;background:white}
+.settings{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}
+.settings label{font-size:12px;font-weight:800;display:block;margin-bottom:5px}
+.settings select{display:block;width:100%;min-width:0;height:44px;padding:7px 8px;border:1.5px solid #aebbd0;border-radius:10px;background:white;color:var(--ink);font-weight:750}
+.heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:7px;margin:13px 0 8px}
+.heading strong{font-size:15px}
+.pill{background:#edf1ff;color:var(--b);padding:4px 10px;border-radius:20px;font-size:12px;font-weight:800}
+.refs{display:flex;flex-wrap:wrap;gap:5px;padding:9px;border:1px solid #dbe2ed;border-radius:11px;background:#fafbfe}
+.ref{min-width:34px;min-height:39px;padding:3px 5px;border:1px solid #cbd5e4;border-radius:8px;background:white;color:#526078;display:grid;place-items:center;font-weight:800}
+.ref small{font-size:10px;font-weight:500}
+.ref.done{background:#e8f7ef;color:var(--green);border-color:var(--green)}
+.ref.current{background:var(--b);color:white;border-color:var(--b)}
+.tracks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;align-items:start}
+.track{min-width:0;padding:11px;border:1.5px solid var(--line);border-radius:13px;background:#fff}
+.track:nth-child(1){border-top:4px solid var(--b)}
+.track:nth-child(2){border-top:4px solid var(--purple)}
+.track h2{font-size:16px;margin:0;color:var(--ink)}
+.track small{font-size:12px;color:var(--muted)}
+.frames{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:9px}
+.frame{--tone:#2f4ed1;--wash:#edf1ff;min-width:0;padding:8px 5px;border:1.5px solid var(--line);border-radius:10px;background:#f8faff;text-align:center}
+.frame.filled{border-color:var(--tone);background:var(--wash)}
+.frame small{display:block;font-size:11px}
+.frame strong{display:block;font-size:22px;color:var(--tone)}
+.queue-box{margin-top:9px;padding:8px;border:1px solid #dce3ef;border-radius:10px;background:#fafbfe}
+.queue-box b{display:block;font-size:12px;margin-bottom:5px}
+.queue{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:29px}
+.chip{--tone:#2f4ed1;--wash:#edf1ff;padding:4px 7px;border:1px solid var(--tone);border-radius:7px;background:var(--wash);color:var(--tone);font-weight:800}
+.arrow{color:#8b96a9;font-weight:850}
+.page-1,.page-5{--tone:#2f4ed1;--wash:#edf1ff}
+.page-2{--tone:#087c67;--wash:#e8f7ef}
+.page-3{--tone:#b35a13;--wash:#fff0df}
+.page-4{--tone:#7753a5;--wash:#f1eafb}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px}
+.metric{padding:7px 4px;border:1px solid var(--line);border-radius:9px;background:#f8faff;text-align:center;min-width:0}
+.metric small{display:block;font-size:11px}
+.metric strong{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+.metric:nth-child(1) strong{color:#955015}
+.metric:nth-child(2) strong{color:var(--purple)}
+.rate{font-size:12px;color:#526078;margin-top:7px}
+.last{margin-top:8px;padding:8px;border-radius:9px;background:#edf1ff;color:#34466e;font-size:12px;min-height:55px}
+.history-title{font-size:12px;font-weight:800;margin:11px 0 5px}
+.history{display:grid;gap:4px}
+.history-item{display:grid;grid-template-columns:21px 43px minmax(0,1fr);gap:5px;align-items:center;padding:5px 6px;border:1px solid #e0e5ef;border-radius:8px;background:#fafbfe;font-size:11px}
+.history-item .number{color:#526078}
+.history-item .page{font-weight:800}
+.history-item .result{color:#43516b;overflow-wrap:anywhere}
+.history-item.hit{border-left:3px solid var(--green)}
+.history-item.fault{border-left:3px solid var(--amber)}
+.history-empty{color:var(--muted);font-size:12px;padding:7px}
+.controls{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:7px;margin-top:12px}
+#next{background:var(--b);color:white}
+#status{margin-top:12px;padding:11px 13px;min-height:79px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:10px;line-height:1.65}
+@media(max-width:580px){.tracks{grid-template-columns:1fr}}
+@media(max-width:360px){
+main{padding:10px 7px}.board{padding:10px 7px}
+.track{padding:9px}
+.controls{grid-template-columns:1fr 1fr}
+#next{grid-column:1/-1;grid-row:1}
+}
+@media(max-width:260px){.settings{grid-template-columns:1fr}}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:360px){.history-item{grid-template-columns:14px 20px minmax(0,1fr);gap:4px;padding:4px;line-height:1.4}.track{padding:8px}.frames{grid-template-columns:repeat(3,minmax(0,1fr))}.frame{padding:6px 4px}.frame strong{font-size:20px}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+:is(.controls,.mode-group,.actions,.modes,.choices,.buttons,.tabs,.presets,.job,.row-actions,.operation-actions,.quick,.stepBar)>button{text-wrap:balance;min-height:44px}
+</style>
+</head>
+<body>
+<main>
+<h1>页框更多，FIFO 的缺页反而可能更多？</h1>
+<p class="intro">两条独立FIFO轨迹同步访问相同页号。默认左边3框、右边4框，所有页框初始为空。</p>
+
+<div class="modes" role="group" aria-label="引用串">
+<button id="anomaly" type="button" aria-pressed="true">经典12项引用串</button>
+<button id="short" type="button" aria-pressed="false">短串5项</button>
+</div>
+
+<section class="board">
+<div class="settings">
+<div><label for="countLeft">左轨迹页框数</label>
+<select id="countLeft">
+<option value="2">2框</option><option value="3" selected>3框</option>
+<option value="4">4框</option><option value="5">5框</option>
+</select></div>
+<div><label for="countRight">右轨迹页框数</label>
+<select id="countRight">
+<option value="2">2框</option><option value="3">3框</option>
+<option value="4" selected>4框</option><option value="5">5框</option>
+</select></div>
+</div>
+<div class="heading"><strong>引用顺序</strong><span class="pill" id="progress">已处理 0 / 12</span></div>
+<div class="refs" id="references"></div>
+
+<div class="tracks">
+<section class="track" aria-label="左侧FIFO轨迹">
+<h2 id="leftTitle">左轨迹 · 3页框</h2><small>从空框开始，先进先出</small>
+<div class="frames" id="frames3"></div>
+<div class="queue-box"><b>FIFO：最早进入 → 最晚进入</b><div class="queue" id="queue3"></div></div>
+<div class="metrics">
+<div class="metric"><small>缺页</small><strong id="faults3">0</strong></div>
+<div class="metric"><small>置换</small><strong id="replaces3">0</strong></div>
+<div class="metric"><small>命中</small><strong id="hits3">0</strong></div>
+<div class="metric"><small>缺页率</small><strong id="rate3">—</strong></div>
+</div>
+<div class="last" id="last3">尚未访问</div>
+<div class="history-title">逐次访问历史</div>
+<div class="history" id="history3"></div>
+</section>
+
+<section class="track" aria-label="右侧FIFO轨迹">
+<h2 id="rightTitle">右轨迹 · 4页框</h2><small>同一引用，同步推进</small>
+<div class="frames" id="frames4"></div>
+<div class="queue-box"><b>FIFO：最早进入 → 最晚进入</b><div class="queue" id="queue4"></div></div>
+<div class="metrics">
+<div class="metric"><small>缺页</small><strong id="faults4">0</strong></div>
+<div class="metric"><small>置换</small><strong id="replaces4">0</strong></div>
+<div class="metric"><small>命中</small><strong id="hits4">0</strong></div>
+<div class="metric"><small>缺页率</small><strong id="rate4">—</strong></div>
+</div>
+<div class="last" id="last4">尚未访问</div>
+<div class="history-title">逐次访问历史</div>
+<div class="history" id="history4"></div>
+</section>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一次引用 →</button>
+<button id="back" type="button" disabled>← 上一步</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">两条轨迹都从空页框开始</strong>
+<p id="statusText">每次点击，两边都访问同一页。命中不改变FIFO队列；首次装入不算置换。</p>
+</div>
+<p class="note">Belady异常指特定引用序列中，FIFO增加页框数反而产生更多缺页；并不是所有引用串或所有页框配置都会出现。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const sequences={
+anomaly:[1,2,3,4,1,2,5,1,2,3,4,5],
+short:[1,2,1,3,2]
+};
+let kind="anomaly",refs=[...sequences.anomaly],progress=0;
+function simulate(n){
+const frames=Array(n).fill(null),queue=[],history=[];
+let hits=0,faults=0,replacements=0;
+for(let i=0;i<progress;i++){
+const page=refs[i];
+let slot=frames.indexOf(page),type="hit",victim=null;
+if(slot>=0){hits++;}
+else{
+faults++;
+slot=frames.indexOf(null);
+if(slot>=0){type="load";frames[slot]=page;queue.push(page);}
+else{
+type="replace";replacements++;
+victim=queue.shift();
+slot=frames.indexOf(victim);
+frames[slot]=page;queue.push(page);
+}
+}
+history.push({page,slot,type,victim,frames:[...frames],queue:[...queue]});
+}
+return {frames,queue,history,hits,faults,replacements};
+}
+function makeElement(tag,cls,txt){
+const node=document.createElement(tag);
+node.className=cls;
+if(txt!==undefined)node.textContent=txt;
+return node;
+}
+function drawRefs(){
+const box=$("references");box.replaceChildren();
+refs.forEach((p,i)=>{
+const node=makeElement("span","ref"+(i<progress?" done":i===progress?" current":""));
+node.append(makeElement("b","",p),makeElement("small","",i+1));
+node.title="第"+(i+1)+"次引用页"+p;
+box.append(node);
+});
+}
+function renderTrack(suffix,framesCount,result){
+const {frames,queue,history,hits,faults,replacements}=result;
+$("faults"+suffix).textContent=faults;
+$("replaces"+suffix).textContent=replacements;
+$("hits"+suffix).textContent=hits;
+$("rate"+suffix).textContent=progress===0?"—":
+(faults/progress*100).toFixed(2).replace(/0+$/,"").replace(/\.$/,"")+"%";
+const frameBox=$("frames"+suffix);frameBox.replaceChildren();
+frames.forEach((p,f)=>{
+const card=makeElement("div","frame"+(p!==null?" filled page-"+p:""));
+card.append(makeElement("small","","F"+f),makeElement("strong","",p===null?"空":"p"+p));
+frameBox.append(card);
+});
+const qbox=$("queue"+suffix);qbox.replaceChildren();
+if(!queue.length)qbox.append(makeElement("span","", "队列空"));
+else queue.forEach((p,i)=>{
+if(i)qbox.append(makeElement("span","arrow","→"));
+qbox.append(makeElement("span","chip page-"+p,"p"+p));
+});
+const last=history[history.length-1];
+$("last"+suffix).textContent=!last?"尚未访问":
+"第"+progress+"次 p"+last.page+"："+(
+last.type==="hit"?"命中F"+last.slot+"，队列不变":
+last.type==="load"?"缺页，装入空框F"+last.slot+"（无置换）":
+"缺页，淘汰p"+last.victim+"，装入F"+last.slot
+);
+const box=$("history"+suffix);box.replaceChildren();
+if(!history.length)box.append(makeElement("p","history-empty","尚无记录"));
+for(let i=0;i<history.length;i++){
+const h=history[i];
+const item=makeElement("div","history-item "+(h.type==="hit"?"hit":"fault"));
+item.append(
+makeElement("span","number",String(i+1)),
+makeElement("span","page","p"+h.page),
+makeElement("span","result",h.type==="hit"?"命中F"+h.slot:
+h.type==="load"?"缺页→空F"+h.slot:
+"缺页：p"+h.victim+"→p"+h.page+"（F"+h.slot+"）")
+);
+box.append(item);
+}
+}
+function render(){
+drawRefs();
+const a=Number($("countLeft").value),b=Number($("countRight").value);
+const left=simulate(a),right=simulate(b);
+$("leftTitle").textContent="左轨迹 · "+a+"页框";
+$("rightTitle").textContent="右轨迹 · "+b+"页框";
+renderTrack("3",a,left);
+renderTrack("4",b,right);
+$("progress").textContent="已处理 "+progress+" / "+refs.length;
+$("next").disabled=progress===refs.length;
+$("back").disabled=progress===0;
+$("next").textContent=progress===refs.length?"已完成全部引用":"下一次引用 →";
+$("anomaly").setAttribute("aria-pressed",String(kind==="anomaly"));
+$("short").setAttribute("aria-pressed",String(kind==="short"));
+if(progress===0){
+$("statusTitle").textContent="两条FIFO轨迹准备就绪";
+$("statusText").textContent="本次左"+a+"框、右"+b+
+"框；初始都为空，下一次访问p"+refs[0]+"。";
+}else if(progress===refs.length){
+$("statusTitle").textContent="完成：左缺页"+left.faults+"，右缺页"+right.faults;
+$("statusText").textContent=
+"左置换"+left.replacements+"、右置换"+right.replacements+"。"+
+(((b>a&&right.faults>left.faults)||(a>b&&left.faults>right.faults))?
+"本次增加页框却增加缺页，出现Belady异常。":
+"本次配置没有出现“增加页框反而更多缺页”的情况。");
+}else{
+const x=left.history.at(-1),y=right.history.at(-1);
+$("statusTitle").textContent="第"+progress+"次访问p"+refs[progress-1];
+$("statusText").textContent=
+"左边"+(x.type==="hit"?"命中":"缺页")+"，右边"+
+(y.type==="hit"?"命中":"缺页")+"。当前累计缺页左"+
+left.faults+"、右"+right.faults+"；下一次请求p"+refs[progress]+"。";
+}
+}
+function reset(){progress=0;render();}
+function choose(key){kind=key;refs=[...sequences[key]];reset();}
+$("anomaly").addEventListener("click",()=>choose("anomaly"));
+$("short").addEventListener("click",()=>choose("short"));
+$("countLeft").addEventListener("change",reset);
+$("countRight").addEventListener("change",reset);
+$("next").addEventListener("click",()=>{if(progress<refs.length){progress++;render()}});
+$("back").addEventListener("click",()=>{if(progress>0){progress--;render()}});
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#faults3", "#faults4", "#replaces3", "#replaces4", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

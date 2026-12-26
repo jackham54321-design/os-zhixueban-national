@@ -1,0 +1,13 @@
+[Unit]
+Description=Check Operating Systems Course Agent deletion SLA hourly
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+RandomizedDelaySec=5min
+Persistent=true
+Unit=os-agent-deletion-queue.service
+
+[Install]
+WantedBy=timers.target
+

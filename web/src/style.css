@@ -1,6 +1,6 @@
 :root {
-  color: #18221d;
-  background: #eef0e9;
+  color: #1e233b;
+  background: #faf9f3;
   font-family:
     Inter, "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   font-synthesis: none;
@@ -15,9 +15,7 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background:
-    radial-gradient(circle at 80% 0%, rgba(205, 120, 62, 0.14), transparent 28rem),
-    linear-gradient(135deg, #f4f3ed 0%, #e9eee8 100%);
+  background: #faf9f3;
 }
 
 button,
@@ -509,7 +507,7 @@ button.danger {
 }
 
 .learning-breadcrumb a {
-  color: #315f43;
+  color: var(--accent, #2845ce);
   text-underline-offset: 3px;
 }
 
@@ -558,7 +556,7 @@ button.danger {
   gap: 28px;
   margin-top: 30px;
   padding: 24px;
-  border-left: 5px solid #315f43;
+  border-left: 5px solid var(--accent, #2845ce);
   border-radius: 0 16px 16px 0;
   color: #f7f3e9;
   background: #15231b;
@@ -654,18 +652,18 @@ button.danger {
 }
 
 .diagnosis-anchor-action:hover {
-  border-color: rgba(49, 95, 67, 0.56);
+  border-color: rgba(40, 69, 206, 0.56);
   background: #fffdf8;
 }
 
 .diagnosis-anchor-action:focus-visible {
-  outline: 2px solid rgba(49, 95, 67, 0.72);
+  outline: 2px solid rgba(40, 69, 206, 0.72);
   outline-offset: 2px;
 }
 
 .route-card-link:hover,
 .roadmap-point-card:hover {
-  border-color: rgba(49, 95, 67, 0.56);
+  border-color: rgba(40, 69, 206, 0.56);
   background: #fffdf8;
   transform: translateY(-1px);
 }
@@ -702,7 +700,7 @@ button:focus-visible {
 }
 
 .route-card-arrow {
-  color: #315f43;
+  color: var(--accent, #2845ce);
   font-size: 0.84rem;
   font-weight: 700;
   white-space: nowrap;
@@ -720,7 +718,7 @@ button:focus-visible {
 
 .record-summary {
   padding: 24px;
-  border: 1px solid rgba(49, 95, 67, 0.24);
+  border: 1px solid rgba(40, 69, 206, 0.24);
   border-radius: 16px;
   background: #f8f7f2;
 }
@@ -750,7 +748,7 @@ button:focus-visible {
 }
 
 .record-action-card {
-  border-left: 4px solid #315f43;
+  border-left: 4px solid var(--accent, #2845ce);
 }
 
 .final-action-card {
@@ -812,7 +810,7 @@ button:focus-visible {
 }
 
 .final-review-waiting {
-  color: #315f43;
+  color: var(--accent, #2845ce);
   font-weight: 700;
   line-height: 1.6;
 }
@@ -887,8 +885,8 @@ button:focus-visible {
   min-height: 52px;
   margin: -10px 0 -10px 30px;
   padding-left: 18px;
-  border-left: 2px solid #315f43;
-  color: #315f43;
+  border-left: 2px solid var(--accent, #2845ce);
+  color: var(--accent, #2845ce);
   grid-template-columns: 22px 1fr;
   gap: 8px;
   align-items: center;
@@ -915,7 +913,7 @@ button:focus-visible {
 }
 
 .macro-route-arrow {
-  border-left-color: #315f43;
+  border-left-color: var(--accent, #2845ce);
 }
 
 .roadmap-segment {
@@ -926,7 +924,7 @@ button:focus-visible {
 }
 
 .roadmap-point-card.current {
-  border-color: #315f43;
+  border-color: var(--accent, #2845ce);
   background: #edf5ea;
 }
 
@@ -1015,8 +1013,8 @@ button:focus-visible {
 
 .learning-link-primary {
   color: #f8f6ef;
-  background: #315f43;
-  border-color: #315f43;
+  background: var(--accent, #2845ce);
+  border-color: var(--accent, #2845ce);
 }
 
 .continue-panel .learning-link-primary {
@@ -1038,7 +1036,7 @@ button:focus-visible {
 }
 
 .stage-neighbors a {
-  color: #315f43;
+  color: var(--accent, #2845ce);
   line-height: 1.5;
   text-underline-offset: 3px;
 }
@@ -1054,7 +1052,7 @@ button:focus-visible {
   flex: 0 0 auto;
   padding: 8px 12px;
   border-radius: 999px;
-  color: #315f43;
+  color: var(--accent, #2845ce);
   background: #dfece0;
   font-size: 0.78rem;
   font-weight: 700;
@@ -1085,9 +1083,9 @@ button:focus-visible {
 .knowledge-point-aliases li {
   max-width: 100%;
   padding: 5px 9px;
-  border: 1px solid rgba(49, 95, 67, 0.22);
+  border: 1px solid rgba(40, 69, 206, 0.22);
   border-radius: 999px;
-  color: #315f43;
+  color: var(--accent, #2845ce);
   background: #edf4ed;
   font-size: 0.8rem;
   overflow-wrap: anywhere;
@@ -1259,7 +1257,7 @@ button:focus-visible {
 }
 
 .beginner-explanation-card {
-  border-color: rgba(49, 95, 67, 0.24);
+  border-color: rgba(40, 69, 206, 0.24);
   background: #f3f6ef;
 }
 
@@ -1379,7 +1377,7 @@ button:focus-visible {
   gap: 8px 18px;
   margin: 22px 0 0;
   padding-top: 16px;
-  border-top: 1px solid rgba(49, 95, 67, 0.16);
+  border-top: 1px solid rgba(40, 69, 206, 0.16);
   color: #65736a;
   font-size: 0.78rem;
 }
@@ -1391,7 +1389,7 @@ button:focus-visible {
 
 .knowledge-point-qa-card {
   min-width: 0;
-  border-color: rgba(49, 95, 67, 0.28);
+  border-color: rgba(40, 69, 206, 0.28);
   background: #edf4f0;
 }
 
@@ -1434,7 +1432,7 @@ button:focus-visible {
   max-width: 820px;
   margin: 0 0 18px;
   padding: 16px;
-  border: 1px solid rgba(49, 95, 67, 0.2);
+  border: 1px solid rgba(40, 69, 206, 0.2);
   border-radius: 13px;
   background: rgba(255, 255, 255, 0.62);
 }
@@ -1500,7 +1498,7 @@ button:focus-visible {
   max-width: 820px;
   margin: 0 0 18px;
   padding: 16px;
-  border: 1px solid rgba(49, 95, 67, 0.16);
+  border: 1px solid rgba(40, 69, 206, 0.16);
   border-radius: 13px;
   background: rgba(255, 255, 255, 0.58);
 }
@@ -1615,7 +1613,7 @@ button.secondary-button {
 }
 
 .qa-result {
-  border: 1px solid rgba(49, 95, 67, 0.16);
+  border: 1px solid rgba(40, 69, 206, 0.16);
   background: #fffdf8;
 }
 
@@ -1655,7 +1653,7 @@ button.secondary-button {
 
 .qa-redirect a {
   display: inline-block;
-  color: #315f43;
+  color: var(--accent, #2845ce);
   font-weight: 700;
   overflow-wrap: anywhere;
   text-underline-offset: 3px;
@@ -1680,7 +1678,7 @@ button.secondary-button {
   min-width: 0;
   gap: 5px;
   padding: 14px 16px;
-  border: 1px solid rgba(49, 95, 67, 0.14);
+  border: 1px solid rgba(40, 69, 206, 0.14);
   border-radius: 11px;
   background: rgba(255, 255, 255, 0.72);
   overflow-wrap: anywhere;
@@ -1727,7 +1725,7 @@ button.secondary-button {
   padding: 17px;
   border: 1px solid rgba(24, 34, 29, 0.14);
   border-radius: 14px;
-  color: #315f43;
+  color: var(--accent, #2845ce);
   background: #f8f7f2;
   flex-direction: column;
   justify-content: center;
@@ -2550,7 +2548,7 @@ button.secondary-button {
   width: 17px;
   height: 17px;
   margin: 2px 0 0;
-  accent-color: #315f43;
+  accent-color: var(--accent, #2845ce);
 }
 
 .system-details {
@@ -2634,7 +2632,7 @@ button.secondary-button {
 }
 
 .compact-checks b {
-  color: #315f43;
+  color: var(--accent, #2845ce);
   font-size: 0.7rem;
   white-space: nowrap;
 }
@@ -2700,7 +2698,7 @@ button.secondary-button {
   align-items: center;
   margin-top: 22px;
   padding: 16px 18px;
-  border: 1px solid rgba(49, 95, 67, 0.22);
+  border: 1px solid rgba(40, 69, 206, 0.22);
   border-radius: 14px;
   background: rgba(236, 243, 235, 0.72);
   color: #3c5145;
@@ -2754,7 +2752,7 @@ button.secondary-button {
 .exam408-chapter {
   min-width: 0;
   padding-top: 24px;
-  border-top: 2px solid #315f43;
+  border-top: 2px solid var(--accent, #2845ce);
   scroll-margin-top: 18px;
 }
 
@@ -2849,7 +2847,7 @@ button.secondary-button {
 
 .original-teaching-heading {
   padding-bottom: 20px;
-  border-bottom: 2px solid #315f43;
+  border-bottom: 2px solid var(--accent, #2845ce);
 }
 
 .original-teaching-heading h3 {
@@ -2939,8 +2937,13 @@ button.secondary-button {
 }
 
 .teaching-block-example {
-  border-left-color: #5b7d61;
-  background: #eef5ed;
+  border-left-color: var(--accent, #2845ce);
+  background: #f1f4ff;
+}
+
+.learning-page :is(.teaching-checkpoint-prompt, .past-exam-prompt, .past-exam-prompt p,
+  .exam-training-prompt, .exam-training-prompt p, .school-question-parts, [data-school-question] legend) {
+  color: var(--ink, #1e233b);
 }
 
 .teaching-checkpoint-prompt {
@@ -2954,13 +2957,13 @@ button.secondary-button {
 }
 
 .teaching-checkpoint-options strong {
-  color: #315f43;
+  color: var(--accent, #2845ce);
 }
 
 .teaching-checkpoint-answer {
   max-width: 780px;
   margin-top: 16px;
-  border: 1px solid rgba(49, 95, 67, 0.26);
+  border: 1px solid rgba(40, 69, 206, 0.26);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.72);
 }
@@ -2968,13 +2971,13 @@ button.secondary-button {
 .teaching-checkpoint-answer summary {
   padding: 12px 14px;
   cursor: pointer;
-  color: #315f43;
+  color: var(--accent, #2845ce);
   font-weight: 700;
 }
 
 .teaching-checkpoint-answer summary:focus-visible {
   border-radius: 9px;
-  outline: 3px solid rgba(198, 111, 63, 0.48);
+  outline: 3px solid #2845ce;
   outline-offset: 3px;
 }
 
@@ -3001,7 +3004,7 @@ button.secondary-button {
 }
 
 .teaching-block-summary {
-  border-left-color: #315f43;
+  border-left-color: var(--accent, #2845ce);
   background: #e8f0e8;
 }
 
@@ -3089,7 +3092,7 @@ button.secondary-button {
   flex: 0 0 auto;
   padding: 5px 9px;
   border-radius: 999px;
-  color: #315f43;
+  color: var(--accent, #2845ce);
   background: #e6efe7;
   font-size: 0.76rem;
   font-weight: 700;
@@ -3102,14 +3105,14 @@ button.secondary-button {
 .practice-review-answer {
   margin-top: 18px;
   padding: 18px;
-  border-left: 4px solid #315f43;
+  border-left: 4px solid var(--accent, #2845ce);
   border-radius: 10px;
   background: #edf4ed;
 }
 
 .practice-review-answer p:first-child {
   margin-top: 0;
-  color: #315f43;
+  color: var(--accent, #2845ce);
 }
 
 .practice-review-answer ul {
@@ -3135,7 +3138,7 @@ button.secondary-button {
 .past-exam-card {
   min-width: 0;
   padding: 28px 30px;
-  border: 1px solid rgba(49, 95, 67, 0.25);
+  border: 1px solid rgba(40, 69, 206, 0.25);
   border-radius: 18px;
   background: #fffdf8;
   box-shadow: 0 14px 34px rgba(24, 34, 29, 0.06);
@@ -3173,7 +3176,7 @@ button.secondary-button {
 .past-exam-tags li {
   padding: 5px 9px;
   border-radius: 999px;
-  color: #315f43;
+  color: var(--accent, #2845ce);
   background: #e6efe7;
   font-size: 0.78rem;
   font-weight: 700;
@@ -3234,12 +3237,12 @@ button.secondary-button {
   gap: 18px;
   margin-top: 22px;
   padding-top: 22px;
-  border-top: 2px solid rgba(49, 95, 67, 0.25);
+  border-top: 2px solid rgba(40, 69, 206, 0.25);
 }
 
 .past-exam-standard-answer {
   margin: 0;
-  color: #315f43;
+  color: var(--accent, #2845ce);
   font-size: 1.08rem;
 }
 
@@ -3279,7 +3282,7 @@ button.secondary-button {
 }
 
 .past-exam-transfer {
-  border-left-color: #315f43;
+  border-left-color: var(--accent, #2845ce);
   background: #edf4ed;
 }
 
@@ -3402,7 +3405,7 @@ button.secondary-button {
 
 .teaching-block-table caption {
   padding: 14px 16px;
-  color: #315f43;
+  color: var(--accent, #2845ce);
   background: #edf3ec;
   font-weight: 700;
   text-align: left;

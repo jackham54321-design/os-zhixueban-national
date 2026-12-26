@@ -1,0 +1,692 @@
+{
+  "stages": [
+    {
+      "source_id": "OS408-OV-STG-L01",
+      "stage_order": 1,
+      "chapter_order": 1,
+      "chapter": "操作系统概述与程序运行环境",
+      "section_title": "操作系统的职责、特征与发展",
+      "objective": "一台只有一个 CPU 核心的计算机，为什么能一边播放音乐，一边下载文件？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-OV-KP-01",
+          "name": "操作系统的职责、特征与发展",
+          "target_url": "/learn/points/OS408-OV-KP-01?courseId=readability-preview-course&stageId=OS408-OV-STG-L01&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-OV-STG-L02",
+      "stage_order": 2,
+      "chapter_order": 1,
+      "chapter": "操作系统概述与程序运行环境",
+      "section_title": "用户态、内核态与中断入口",
+      "objective": "调用 read 之后，CPU 进入内核，是否就一定换了一个进程？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-OV-KP-02",
+          "name": "用户态、内核态与中断入口",
+          "target_url": "/learn/points/OS408-OV-KP-02?courseId=readability-preview-course&stageId=OS408-OV-STG-L02&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-OV-STG-L03",
+      "stage_order": 3,
+      "chapter_order": 1,
+      "chapter": "操作系统概述与程序运行环境",
+      "section_title": "从源程序到进程地址空间",
+      "objective": "程序文件放在磁盘上，为什么执行时还能从不同的内存位置开始？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-OV-KP-03",
+          "name": "从源程序到进程地址空间",
+          "target_url": "/learn/points/OS408-OV-KP-03?courseId=readability-preview-course&stageId=OS408-OV-STG-L03&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-OV-STG-L04",
+      "stage_order": 4,
+      "chapter_order": 1,
+      "chapter": "操作系统概述与程序运行环境",
+      "section_title": "操作系统结构与隔离边界",
+      "objective": "文件系统的一处错误，为什么在不同内核结构里可能造成不同范围的影响？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-OV-KP-04",
+          "name": "操作系统结构与隔离边界",
+          "target_url": "/learn/points/OS408-OV-KP-04?courseId=readability-preview-course&stageId=OS408-OV-STG-L04&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-OV-STG-L05",
+      "stage_order": 5,
+      "chapter_order": 1,
+      "chapter": "操作系统概述与程序运行环境",
+      "section_title": "系统引导与虚拟机",
+      "objective": "操作系统尚未运行时，谁把第一段操作系统代码放进内存？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-OV-KP-05",
+          "name": "系统引导与虚拟机",
+          "target_url": "/learn/points/OS408-OV-KP-05?courseId=readability-preview-course&stageId=OS408-OV-STG-L05&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-PT-STG-L01",
+      "stage_order": 6,
+      "chapter_order": 2,
+      "chapter": "进程、线程与进程通信",
+      "section_title": "程序、进程与进程映像",
+      "objective": "把同一个程序打开两次，为什么一次退出通常不会让另一次也消失？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-PT-KP-01",
+          "name": "程序、进程与进程映像",
+          "target_url": "/learn/points/OS408-PT-KP-01?courseId=readability-preview-course&stageId=OS408-PT-STG-L01&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-PT-STG-L02",
+      "stage_order": 7,
+      "chapter_order": 2,
+      "chapter": "进程、线程与进程通信",
+      "section_title": "PCB、上下文与进程队列",
+      "objective": "CPU 离开一个进程之后，怎样记住它下次从哪里继续？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-PT-KP-02",
+          "name": "PCB、上下文与进程队列",
+          "target_url": "/learn/points/OS408-PT-KP-02?courseId=readability-preview-course&stageId=OS408-PT-STG-L02&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-PT-STG-L03",
+      "stage_order": 8,
+      "chapter_order": 2,
+      "chapter": "进程、线程与进程通信",
+      "section_title": "进程状态与转换条件",
+      "objective": "磁盘已经把数据读完了，等待它的进程为什么还可能没有继续运行？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-PT-KP-03",
+          "name": "进程状态与转换条件",
+          "target_url": "/learn/points/OS408-PT-KP-03?courseId=readability-preview-course&stageId=OS408-PT-STG-L03&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-PT-STG-L04",
+      "stage_order": 9,
+      "chapter_order": 2,
+      "chapter": "进程、线程与进程通信",
+      "section_title": "进程控制与原子性",
+      "objective": "如果唤醒恰好发生在‘检查条件’与‘真正睡眠’之间，会不会永远等不到下一次通知？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-PT-KP-04",
+          "name": "进程控制与原子性",
+          "target_url": "/learn/points/OS408-PT-KP-04?courseId=readability-preview-course&stageId=OS408-PT-STG-L04&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-PT-STG-L05",
+      "stage_order": 10,
+      "chapter_order": 2,
+      "chapter": "进程、线程与进程通信",
+      "section_title": "共享内存、消息与管道通信",
+      "objective": "两个进程已经能访问同一块内存，为什么通信仍然可能出错？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-PT-KP-05",
+          "name": "共享内存、消息与管道通信",
+          "target_url": "/learn/points/OS408-PT-KP-05?courseId=readability-preview-course&stageId=OS408-PT-STG-L05&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-PT-STG-L06",
+      "stage_order": 11,
+      "chapter_order": 2,
+      "chapter": "进程、线程与进程通信",
+      "section_title": "线程资源共享与映射模型",
+      "objective": "同一进程中的两个线程共享内存，为什么还需要各自的栈和寄存器？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-PT-KP-06",
+          "name": "线程资源共享与映射模型",
+          "target_url": "/learn/points/OS408-PT-KP-06?courseId=readability-preview-course&stageId=OS408-PT-STG-L06&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-SC-STG-L01",
+      "stage_order": 12,
+      "chapter_order": 3,
+      "chapter": "CPU调度与上下文切换",
+      "section_title": "调度层次、时机与性能指标",
+      "objective": "两个算法都在时刻 10 完成全部任务，为什么学生仍可能算出不同的平均等待时间？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-SC-KP-01",
+          "name": "调度层次、时机与性能指标",
+          "target_url": "/learn/points/OS408-SC-KP-01?courseId=readability-preview-course&stageId=OS408-SC-STG-L01&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-SC-STG-L02",
+      "stage_order": 13,
+      "chapter_order": 3,
+      "chapter": "CPU调度与上下文切换",
+      "section_title": "FCFS、SJF、SRTF 与 HRRN",
+      "objective": "短作业来了，是立刻抢走 CPU，还是等当前任务做完？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-SC-KP-02",
+          "name": "FCFS、SJF、SRTF 与 HRRN",
+          "target_url": "/learn/points/OS408-SC-KP-02?courseId=readability-preview-course&stageId=OS408-SC-STG-L02&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-SC-STG-L03",
+      "stage_order": 14,
+      "chapter_order": 3,
+      "chapter": "CPU调度与上下文切换",
+      "section_title": "时间片轮转、优先级与反馈队列",
+      "objective": "为什么缩小时间片通常改善响应，却可能降低有效计算比例？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-SC-KP-03",
+          "name": "时间片轮转、优先级与反馈队列",
+          "target_url": "/learn/points/OS408-SC-KP-03?courseId=readability-preview-course&stageId=OS408-SC-STG-L03&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-SC-STG-L04",
+      "stage_order": 15,
+      "chapter_order": 3,
+      "chapter": "CPU调度与上下文切换",
+      "section_title": "多处理机调度与切换成本",
+      "objective": "把任务迁移到空闲核心上一定更快吗？它为什么可能丢掉原本有效的缓存？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-SC-KP-04",
+          "name": "多处理机调度与切换成本",
+          "target_url": "/learn/points/OS408-SC-KP-04?courseId=readability-preview-course&stageId=OS408-SC-STG-L04&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-SD-STG-L01",
+      "stage_order": 16,
+      "chapter_order": 4,
+      "chapter": "同步、互斥与死锁",
+      "section_title": "临界区、互斥与同步条件",
+      "objective": "两个线程各执行一次 count++，最终为什么可能只增加 1？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-SD-KP-01",
+          "name": "临界区、互斥与同步条件",
+          "target_url": "/learn/points/OS408-SD-KP-01?courseId=readability-preview-course&stageId=OS408-SD-STG-L01&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-SD-STG-L02",
+      "stage_order": 17,
+      "chapter_order": 4,
+      "chapter": "同步、互斥与死锁",
+      "section_title": "信号量与 P、V 操作",
+      "objective": "一个初值为 0 的信号量，为什么适合表达‘必须等对方先完成’？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-SD-KP-02",
+          "name": "信号量与 P、V 操作",
+          "target_url": "/learn/points/OS408-SD-KP-02?courseId=readability-preview-course&stageId=OS408-SD-STG-L02&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-SD-STG-L03",
+      "stage_order": 18,
+      "chapter_order": 4,
+      "chapter": "同步、互斥与死锁",
+      "section_title": "自旋锁、管程与条件变量",
+      "objective": "条件变量被通知以后，为什么仍要用 while 重新检查条件？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-SD-KP-03",
+          "name": "自旋锁、管程与条件变量",
+          "target_url": "/learn/points/OS408-SD-KP-03?courseId=readability-preview-course&stageId=OS408-SD-STG-L03&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-SD-STG-L04",
+      "stage_order": 19,
+      "chapter_order": 4,
+      "chapter": "同步、互斥与死锁",
+      "section_title": "生产者—消费者与信号量顺序",
+      "objective": "为什么‘先拿缓冲区锁，再等空位’在缓冲区满时可能把双方都卡住？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-SD-KP-04",
+          "name": "生产者—消费者与信号量顺序",
+          "target_url": "/learn/points/OS408-SD-KP-04?courseId=readability-preview-course&stageId=OS408-SD-STG-L04&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-SD-STG-L05",
+      "stage_order": 20,
+      "chapter_order": 4,
+      "chapter": "同步、互斥与死锁",
+      "section_title": "读者写者、哲学家与公平性",
+      "objective": "一个互斥方案没有死锁，为什么某个参与者仍可能永远等不到？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-SD-KP-05",
+          "name": "读者写者、哲学家与公平性",
+          "target_url": "/learn/points/OS408-SD-KP-05?courseId=readability-preview-course&stageId=OS408-SD-STG-L05&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-SD-STG-L06",
+      "stage_order": 21,
+      "chapter_order": 4,
+      "chapter": "同步、互斥与死锁",
+      "section_title": "死锁条件、预防与其他停滞",
+      "objective": "所有进程都在忙着重试，却没有一个完成，这一定是死锁吗？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-SD-KP-06",
+          "name": "死锁条件、预防与其他停滞",
+          "target_url": "/learn/points/OS408-SD-KP-06?courseId=readability-preview-course&stageId=OS408-SD-STG-L06&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-SD-STG-L07",
+      "stage_order": 22,
+      "chapter_order": 4,
+      "chapter": "同步、互斥与死锁",
+      "section_title": "银行家算法、安全序列与检测",
+      "objective": "资源当前够分，为什么银行家算法仍可能拒绝这次请求？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-SD-KP-07",
+          "name": "银行家算法、安全序列与检测",
+          "target_url": "/learn/points/OS408-SD-KP-07?courseId=readability-preview-course&stageId=OS408-SD-STG-L07&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-MM-STG-L01",
+      "stage_order": 23,
+      "chapter_order": 5,
+      "chapter": "内存管理与虚拟内存",
+      "section_title": "重定位、连续分配与碎片",
+      "objective": "总空闲内存明明够，为什么一个新进程仍可能装不进去？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-MM-KP-01",
+          "name": "重定位、连续分配与碎片",
+          "target_url": "/learn/points/OS408-MM-KP-01?courseId=readability-preview-course&stageId=OS408-MM-STG-L01&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-MM-STG-L02",
+      "stage_order": 24,
+      "chapter_order": 5,
+      "chapter": "内存管理与虚拟内存",
+      "section_title": "分页、TLB 与有效访存时间",
+      "objective": "TLB 没找到映射，是否就要花几毫秒去读磁盘？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-MM-KP-02",
+          "name": "分页、TLB 与有效访存时间",
+          "target_url": "/learn/points/OS408-MM-KP-02?courseId=readability-preview-course&stageId=OS408-MM-STG-L02&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-MM-STG-L03",
+      "stage_order": 25,
+      "chapter_order": 5,
+      "chapter": "内存管理与虚拟内存",
+      "section_title": "多级页表、共享与存储保护",
+      "objective": "32 位地址空间可以很大，但只使用其中少数页面时，页表必须全部建好吗？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-MM-KP-03",
+          "name": "多级页表、共享与存储保护",
+          "target_url": "/learn/points/OS408-MM-KP-03?courseId=readability-preview-course&stageId=OS408-MM-STG-L03&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-MM-STG-L04",
+      "stage_order": 26,
+      "chapter_order": 5,
+      "chapter": "内存管理与虚拟内存",
+      "section_title": "分段、段页式与地址检查",
+      "objective": "分页按固定长度切开程序，分段为什么还要表达代码段、数据段这些逻辑意义？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-MM-KP-04",
+          "name": "分段、段页式与地址检查",
+          "target_url": "/learn/points/OS408-MM-KP-04?courseId=readability-preview-course&stageId=OS408-MM-STG-L04&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-MM-STG-L05",
+      "stage_order": 27,
+      "chapter_order": 5,
+      "chapter": "内存管理与虚拟内存",
+      "section_title": "请求分页、缺页处理与页框分配",
+      "objective": "程序访问了一页尚未装入的合法数据，为什么可以处理异常后继续执行同一条指令？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-MM-KP-05",
+          "name": "请求分页、缺页处理与页框分配",
+          "target_url": "/learn/points/OS408-MM-KP-05?courseId=readability-preview-course&stageId=OS408-MM-STG-L05&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-MM-STG-L06",
+      "stage_order": 28,
+      "chapter_order": 5,
+      "chapter": "内存管理与虚拟内存",
+      "section_title": "页面置换、工作集与颠簸",
+      "objective": "给进程更多页框一定会减少缺页吗？CPU 利用率下降又为什么可能不该继续增加并发进程？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-MM-KP-06",
+          "name": "页面置换、工作集与颠簸",
+          "target_url": "/learn/points/OS408-MM-KP-06?courseId=readability-preview-course&stageId=OS408-MM-STG-L06&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-FS-STG-L01",
+      "stage_order": 29,
+      "chapter_order": 6,
+      "chapter": "文件与文件系统",
+      "section_title": "文件抽象、操作与打开文件表",
+      "objective": "open 已经打开了文件，后续 read 为什么还需要一个文件描述符？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-FS-KP-01",
+          "name": "文件抽象、操作与打开文件表",
+          "target_url": "/learn/points/OS408-FS-KP-01?courseId=readability-preview-course&stageId=OS408-FS-STG-L01&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-FS-STG-L02",
+      "stage_order": 30,
+      "chapter_order": 6,
+      "chapter": "文件与文件系统",
+      "section_title": "文件分配方式与索引寻址",
+      "objective": "知道文件内第几个字节之后，还差哪一步才能找到真正的数据块？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-FS-KP-02",
+          "name": "文件分配方式与索引寻址",
+          "target_url": "/learn/points/OS408-FS-KP-02?courseId=readability-preview-course&stageId=OS408-FS-STG-L02&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-FS-STG-L03",
+      "stage_order": 31,
+      "chapter_order": 6,
+      "chapter": "文件与文件系统",
+      "section_title": "目录、路径解析与查找成本",
+      "objective": "路径 /home/student/a.txt 为什么不是一个能直接交给磁盘的物理地址？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-FS-KP-03",
+          "name": "目录、路径解析与查找成本",
+          "target_url": "/learn/points/OS408-FS-KP-03?courseId=readability-preview-course&stageId=OS408-FS-STG-L03&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-FS-STG-L04",
+      "stage_order": 32,
+      "chapter_order": 6,
+      "chapter": "文件与文件系统",
+      "section_title": "硬链接、符号链接与访问保护",
+      "objective": "删掉一个文件名，为什么另一处还能读到同一份文件内容？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-FS-KP-04",
+          "name": "硬链接、符号链接与访问保护",
+          "target_url": "/learn/points/OS408-FS-KP-04?courseId=readability-preview-course&stageId=OS408-FS-STG-L04&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-FS-STG-L05",
+      "stage_order": 33,
+      "chapter_order": 6,
+      "chapter": "文件与文件系统",
+      "section_title": "文件系统布局、VFS 与挂载",
+      "objective": "应用都调用 read，为什么底下可以是不同格式的本地文件系统，甚至网络文件系统？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-FS-KP-05",
+          "name": "文件系统布局、VFS 与挂载",
+          "target_url": "/learn/points/OS408-FS-KP-05?courseId=readability-preview-course&stageId=OS408-FS-STG-L05&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-FS-STG-L06",
+      "stage_order": 34,
+      "chapter_order": 6,
+      "chapter": "文件与文件系统",
+      "section_title": "空闲空间与文件系统一致性",
+      "objective": "新文件已经占了一个数据块，如果机器在更新位图之前断电，会留下什么矛盾？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-FS-KP-06",
+          "name": "空闲空间与文件系统一致性",
+          "target_url": "/learn/points/OS408-FS-KP-06?courseId=readability-preview-course&stageId=OS408-FS-STG-L06&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-IO-STG-L01",
+      "stage_order": 35,
+      "chapter_order": 7,
+      "chapter": "输入输出与设备管理",
+      "section_title": "I/O 设备、控制器与软件分层",
+      "objective": "CPU 发出读取请求后，是操作系统亲自搬动磁头，还是某个硬件部件接着执行？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-IO-KP-01",
+          "name": "I/O 设备、控制器与软件分层",
+          "target_url": "/learn/points/OS408-IO-KP-01?courseId=readability-preview-course&stageId=OS408-IO-STG-L01&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-IO-STG-L02",
+      "stage_order": 36,
+      "chapter_order": 7,
+      "chapter": "输入输出与设备管理",
+      "section_title": "程序查询、中断驱动与 DMA",
+      "objective": "DMA 不让 CPU 逐字搬数据，是否就意味着 CPU 完全不参与 I/O？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-IO-KP-02",
+          "name": "程序查询、中断驱动与 DMA",
+          "target_url": "/learn/points/OS408-IO-KP-02?courseId=readability-preview-course&stageId=OS408-IO-STG-L02&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-IO-STG-L03",
+      "stage_order": 37,
+      "chapter_order": 7,
+      "chapter": "输入输出与设备管理",
+      "section_title": "设备独立性、驱动与完成路径",
+      "objective": "换了一种磁盘，应用通常不用重写；这份稳定性来自哪一层？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-IO-KP-03",
+          "name": "设备独立性、驱动与完成路径",
+          "target_url": "/learn/points/OS408-IO-KP-03?courseId=readability-preview-course&stageId=OS408-IO-STG-L03&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-IO-STG-L04",
+      "stage_order": 38,
+      "chapter_order": 7,
+      "chapter": "输入输出与设备管理",
+      "section_title": "单缓冲、双缓冲与重叠计算",
+      "objective": "加第二块缓冲区为什么可能提高吞吐量，却不能让第一块数据瞬间处理完？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-IO-KP-04",
+          "name": "单缓冲、双缓冲与重叠计算",
+          "target_url": "/learn/points/OS408-IO-KP-04?courseId=readability-preview-course&stageId=OS408-IO-STG-L04&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-IO-STG-L05",
+      "stage_order": 39,
+      "chapter_order": 7,
+      "chapter": "输入输出与设备管理",
+      "section_title": "设备分配与 SPOOLing",
+      "objective": "多名用户都显示‘打印已提交’，为什么打印机仍然只能依次打印？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-IO-KP-05",
+          "name": "设备分配与 SPOOLing",
+          "target_url": "/learn/points/OS408-IO-KP-05?courseId=readability-preview-course&stageId=OS408-IO-STG-L05&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-ST-STG-L01",
+      "stage_order": 40,
+      "chapter_order": 8,
+      "chapter": "外存管理与跨层综合应用",
+      "section_title": "磁盘访问时间与调度算法",
+      "objective": "磁头已经到了正确磁道，为什么数据仍可能要等一段时间才转到磁头下面？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-ST-KP-01",
+          "name": "磁盘访问时间与调度算法",
+          "target_url": "/learn/points/OS408-ST-KP-01?courseId=readability-preview-course&stageId=OS408-ST-STG-L01&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-ST-STG-L02",
+      "stage_order": 41,
+      "chapter_order": 8,
+      "chapter": "外存管理与跨层综合应用",
+      "section_title": "SSD、FTL 与写放大",
+      "objective": "固态硬盘没有磁头，为什么小小的一次更新仍可能在内部搬动很多数据？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-ST-KP-02",
+          "name": "SSD、FTL 与写放大",
+          "target_url": "/learn/points/OS408-ST-KP-02?courseId=readability-preview-course&stageId=OS408-ST-STG-L02&pathType=exam_408"
+        }
+      ]
+    },
+    {
+      "source_id": "OS408-ST-STG-L03",
+      "stage_order": 42,
+      "chapter_order": 8,
+      "chapter": "外存管理与跨层综合应用",
+      "section_title": "一次文件读取的跨层路径",
+      "objective": "页缓存命中、TLB 命中和磁盘缓存命中，为什么不能统称为‘都不用访问内存’？",
+      "question_count": 4,
+      "points": [
+        {
+          "source_id": "OS408-ST-KP-03",
+          "name": "一次文件读取的跨层路径",
+          "target_url": "/learn/points/OS408-ST-KP-03?courseId=readability-preview-course&stageId=OS408-ST-STG-L03&pathType=exam_408"
+        }
+      ]
+    }
+  ],
+  "past_exam_index": [
+    {
+      "year": 2026,
+      "source_url": "https://csgraduates.com/study_methods/408quiz/2026/",
+      "available_count": 0,
+      "questions": [
+        {
+          "number": 45,
+          "question_type": "comprehensive",
+          "source_url": "https://csgraduates.com/study_methods/408quiz/2026/#45",
+          "source_id": null,
+          "learning_url": null
+        }
+      ]
+    }
+  ]
+}

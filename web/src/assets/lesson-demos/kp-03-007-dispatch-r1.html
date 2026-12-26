@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第22课｜调度算法对比</title>
+<style>
+:root{
+  --blue:#2f4ed1;
+  --ink:#20283b;
+  --muted:#596579;
+  --line:#cfd7e6;
+  --soft:#f3f6ff;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:#fff;
+  color:var(--ink);
+  font:15px/1.5 system-ui,-apple-system,
+  "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  max-width:850px;
+  margin:auto;
+  padding:14px 12px 20px;
+}
+h1{
+  font-size:clamp(20px,4.5vw,27px);
+  line-height:1.3;
+  margin:0 0 6px;
+}
+.intro{
+  margin:0 0 12px;
+  font-size:14px;
+  color:var(--muted);
+}
+.tasks{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:6px;
+  margin-bottom:13px;
+}
+.task{
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:8px 4px;
+  text-align:center;
+  background:#fff;
+}
+.task b{
+  display:block;
+  color:var(--blue);
+  font-size:18px;
+}
+.task span{
+  display:block;
+  color:var(--muted);
+  font-size:12px;
+}
+button{
+  font:inherit;
+  font-weight:700;
+  cursor:pointer;
+  min-height:44px;
+  border-radius:10px;
+}
+button:focus-visible{
+  outline:3px solid #9aabff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.5;
+  cursor:default;
+}
+.modes{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:7px;
+  margin-bottom:12px;
+}
+.modes button{
+  border:1.5px solid var(--line);
+  background:#fff;
+  color:var(--ink);
+  padding:8px 3px;
+  line-height:1.3;
+  font-size:14px;
+}
+.modes button[aria-pressed=true]{
+  background:var(--blue);
+  color:white;
+  border-color:var(--blue);
+}
+.panel{
+  border:1px solid var(--line);
+  border-radius:15px;
+  padding:13px;
+}
+.heading{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-bottom:9px;
+}
+.heading strong{font-size:17px}
+.pill{
+  color:var(--blue);
+  background:var(--soft);
+  border-radius:20px;
+  padding:4px 9px;
+  font-size:12px;
+  font-weight:700;
+}
+.section-title{
+  font-size:13px;
+  font-weight:800;
+  margin:10px 0 6px;
+}
+.candidates{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:6px;
+}
+.candidate{
+  min-width:0;
+  min-height:66px;
+  border:1.5px solid var(--line);
+  border-radius:9px;
+  padding:6px 4px;
+  background:#fff;
+  text-align:center;
+}
+.candidate strong{
+  display:block;
+  font-size:17px;
+}
+.candidate span{
+  display:block;
+  color:var(--muted);
+  font-size:12px;
+  overflow-wrap:anywhere;
+}
+.candidate.winner{
+  border-color:var(--blue);
+  background:#edf1ff;
+}
+.candidate.winner strong,
+.candidate.winner span{
+  color:var(--blue);
+}
+.placeholder{
+  color:var(--muted);
+  background:#f6f8fb;
+  border-radius:9px;
+  padding:13px;
+  font-size:13px;
+}
+.reason{
+  margin-top:10px;
+  border-left:4px solid var(--blue);
+  border-radius:0 8px 8px 0;
+  background:var(--soft);
+  padding:9px 11px;
+  min-height:65px;
+}
+.reason strong{
+  display:block;
+  font-size:15px;
+}
+.reason p{
+  margin:2px 0 0;
+  font-size:13px;
+  color:#46536b;
+}
+.timeline{
+  margin-top:13px;
+  border-top:1px solid var(--line);
+  padding-top:10px;
+}
+.timeline-head{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-bottom:9px;
+}
+.timeline-head strong{font-size:14px}
+#finish{
+  color:var(--blue);
+  font-weight:750;
+  font-size:13px;
+}
+.chart{
+  position:relative;
+  padding-bottom:25px;
+}
+.bar{
+  display:flex;
+  width:100%;
+  height:42px;
+  border:1.5px solid var(--ink);
+  border-radius:8px;
+  overflow:hidden;
+  background:#f0f2f7;
+}
+.segment{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-width:0;
+  color:white;
+  font-weight:800;
+  font-size:16px;
+  border-right:1px solid rgba(255,255,255,.8);
+}
+.segment.a{background:#2f4ed1}
+.segment.b{background:#16845c}
+.segment.c{background:#9261bd}
+.segment.d{background:#ba7030}
+.empty{
+  flex:1;
+  background:repeating-linear-gradient(
+    135deg,#f0f2f7,#f0f2f7 6px,
+    #e7ebf3 6px,#e7ebf3 12px
+  );
+}
+.tick{
+  position:absolute;
+  top:45px;
+  font-size:12px;
+  font-weight:700;
+  color:#44516b;
+  transform:translateX(-50%);
+  font-variant-numeric:tabular-nums;
+}
+.tick.first{transform:none}
+.tick.last{transform:translateX(-100%)}
+.controls{
+  display:flex;
+  gap:9px;
+  margin-top:10px;
+}
+.controls button{padding:9px 14px}
+#next{
+  flex:1;
+  background:var(--blue);
+  color:#fff;
+  border:1px solid var(--blue);
+}
+#reset{
+  background:#fff;
+  border:1px solid var(--line);
+  color:var(--ink);
+}
+.result{
+  margin-top:11px;
+  padding:10px;
+  border-radius:10px;
+  background:#f3f8f5;
+  border:1px solid #b8d9c8;
+}
+.result[hidden]{display:none}
+.result strong{
+  display:block;
+  color:#17694b;
+}
+.result p{
+  margin:3px 0 0;
+  font-size:13px;
+}
+.compare{
+  margin-top:14px;
+}
+.compare h2{
+  font-size:16px;
+  margin:0 0 8px;
+}
+.compare-grid{
+  display:grid;
+  gap:6px;
+}
+.compare-row{
+  display:grid;
+  grid-template-columns:75px minmax(0,1fr);
+  align-items:center;
+  gap:8px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  padding:8px 10px;
+  font-size:13px;
+}
+.compare-row.selected{
+  border-color:var(--blue);
+  background:#f7f9ff;
+}
+.compare-row strong{
+  color:var(--blue);
+  font-size:14px;
+}
+.compare-row span{
+  color:#526078;
+  overflow-wrap:anywhere;
+}
+.note{
+  margin:8px 0 0;
+  font-size:12px;
+  color:var(--muted);
+}
+@media(max-width:390px){
+  main{padding:9px 6px 14px}
+  .panel{padding:10px 8px}
+  .tasks{gap:4px}
+  .task{padding:6px 2px}
+  .task b{font-size:16px}
+  .task span{font-size:11px}
+  .modes{gap:4px}
+  .modes button{
+    font-size:12px;
+    padding:6px 2px;
+  }
+  .candidates{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .candidate{
+    min-height:58px;
+    padding:5px 3px;
+  }
+  .heading strong{font-size:15px}
+  .reason{min-height:76px}
+  .compare-row{
+    grid-template-columns:60px minmax(0,1fr);
+    gap:5px;
+    padding:7px;
+    font-size:12px;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    transition:none!important;
+    animation:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>换个调度规则，谁先完成？</h1>
+
+<p class="intro">
+  单 CPU，非抢占，无 I/O，忽略切换开销；时间单位为 ms。
+  四个任务排队，看看不同算法会怎么选。
+</p>
+
+<div class="tasks" aria-label="固定任务">
+  <div class="task">
+    <b>A</b>
+    <span>到达 0</span>
+    <span>服务 3</span>
+  </div>
+  <div class="task">
+    <b>B</b>
+    <span>到达 1</span>
+    <span>服务 6</span>
+  </div>
+  <div class="task">
+    <b>C</b>
+    <span>到达 2</span>
+    <span>服务 4</span>
+  </div>
+  <div class="task">
+    <b>D</b>
+    <span>到达 3</span>
+    <span>服务 2</span>
+  </div>
+</div>
+
+<div class="modes" role="group" aria-label="选择调度算法">
+  <button id="fcfs" type="button" aria-pressed="true">
+    FCFS
+  </button>
+  <button id="sjf" type="button" aria-pressed="false">
+    SJF
+  </button>
+  <button id="hrrn" type="button" aria-pressed="false">
+    HRRN<br>高响应比
+  </button>
+</div>
+
+<section class="panel" aria-label="逐次调度演示">
+
+  <div class="heading">
+    <strong id="decisionTime">准备第一次调度</strong>
+    <span class="pill" id="progress">0 / 4 次</span>
+  </div>
+
+  <div class="section-title">此刻已到达的候选任务</div>
+  <div id="candidates" class="candidates">
+    <div class="placeholder">点击下一次调度，查看候选。</div>
+  </div>
+
+  <div class="reason" aria-live="polite" aria-atomic="true">
+    <strong id="reasonTitle">先猜一猜：谁会被选中？</strong>
+    <p id="reasonText">
+      每次只从已经到达、尚未完成的任务中选择。
+    </p>
+  </div>
+
+  <div class="timeline">
+    <div class="timeline-head">
+      <strong>甘特图 · 已执行部分</strong>
+      <span id="finish">当前时刻 t = 0</span>
+    </div>
+
+    <div class="chart" aria-label="甘特图">
+      <div class="bar" id="bar">
+        <div class="empty"></div>
+      </div>
+      <div id="ticks">
+        <span class="tick first" style="left:0%">0</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="reset" type="button">重来</button>
+    <button id="next" type="button">下一次调度 →</button>
+  </div>
+
+  <div class="result" id="result" hidden aria-live="polite">
+    <strong id="resultTitle"></strong>
+    <p id="resultText"></p>
+  </div>
+
+</section>
+
+<section class="compare" aria-label="算法结果对比">
+  <h2>三种算法的完成情况</h2>
+  <div class="compare-grid">
+    <div class="compare-row" id="row-fcfs">
+      <strong>FCFS</strong>
+      <span id="sum-fcfs">尚未推演</span>
+    </div>
+    <div class="compare-row" id="row-sjf">
+      <strong>SJF</strong>
+      <span id="sum-sjf">尚未推演</span>
+    </div>
+    <div class="compare-row" id="row-hrrn">
+      <strong>HRRN</strong>
+      <span id="sum-hrrn">尚未推演</span>
+    </div>
+  </div>
+  <p class="note">
+    周转时间 = 完成时刻 − 到达时刻。
+    切换算法后可对照已推演结果；并列时先到先选，同到按字母。
+  </p>
+</section>
+
+</main>
+
+<script>
+(function(){
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+const jobs = [
+  {id:"A",arrival:0,service:3},
+  {id:"B",arrival:1,service:6},
+  {id:"C",arrival:2,service:4},
+  {id:"D",arrival:3,service:2}
+];
+
+const total = jobs.reduce((sum,j)=>sum+j.service,0);
+const algorithms = ["fcfs","sjf","hrrn"];
+
+let mode = "fcfs";
+let now = 0;
+let completed = [];
+let lastDecision = null;
+
+// 仅保存本次页面运行期间已经完成的推演结果。
+const comparisons = {};
+
+function responseRatio(job,time){
+  return (time-job.arrival+job.service)/job.service;
+}
+
+function tieBreak(a,b){
+  return a.arrival-b.arrival ||
+    a.id.localeCompare(b.id);
+}
+
+function compareJobs(a,b,time){
+  let difference=0;
+
+  if(mode==="fcfs"){
+    difference=a.arrival-b.arrival;
+  }
+
+  if(mode==="sjf"){
+    difference=a.service-b.service;
+  }
+
+  if(mode==="hrrn"){
+    // 交叉相乘，避免响应比比较时的浮点误差。
+    const na=time-a.arrival+a.service;
+    const nb=time-b.arrival+b.service;
+    difference=nb*a.service-na*b.service;
+  }
+
+  return difference || tieBreak(a,b);
+}
+
+function candidateInfo(job,time){
+  if(mode==="fcfs"){
+    return "到达 "+job.arrival;
+  }
+  if(mode==="sjf"){
+    return "服务 "+job.service;
+  }
+
+  const wait=time-job.arrival;
+  const numerator=wait+job.service;
+  const denominator=job.service;
+
+  if(wait===0){
+    return "等0 · 比值1";
+  }
+
+  const exact=numerator/denominator;
+  const ratio=Number.isInteger(exact)
+    ? String(exact)
+    : exact.toFixed(2).replace(/0+$/,"").replace(/\.$/,"");
+
+  return "等"+wait+" · "+
+    numerator+"/"+denominator+" ≈"+ratio;
+}
+
+function getReason(choice,candidates,time){
+  if(candidates.length===1){
+    return "当前已到达且尚未完成的任务只有 "+choice.id+"，直接选它。";
+  }
+
+  if(mode==="fcfs"){
+    return choice.id+" 到达最早（t="+
+      choice.arrival+"），先来先服务。";
+  }
+
+  if(mode==="sjf"){
+    return choice.id+" 的服务时间最短（"+
+      choice.service+"），所以选它。";
+  }
+
+  const wait=time-choice.arrival;
+  const top=responseRatio(choice,time);
+
+  return choice.id+" 的响应比最高："+ 
+    "("+wait+"+"+choice.service+")/"+
+    choice.service+" = "+
+    Number(top.toFixed(3))+"。";
+}
+
+function dispatch(){
+  if(completed.length===jobs.length)return;
+
+  // 只允许已到达且未完成的任务成为候选。
+  let candidates=jobs.filter(j=>
+    j.arrival<=now &&
+    !completed.some(x=>x.id===j.id)
+  );
+
+  // 通用空闲处理；本题实际不会出现 CPU 空闲。
+  if(candidates.length===0){
+    const future=jobs.filter(j=>
+      !completed.some(x=>x.id===j.id)
+    );
+    now=Math.min(...future.map(j=>j.arrival));
+    candidates=future.filter(j=>j.arrival<=now);
+  }
+
+  const decisionTime=now;
+  const sorted=[...candidates].sort(
+    (a,b)=>compareJobs(a,b,decisionTime)
+  );
+  const selected=sorted[0];
+
+  const start=now;
+  const end=start+selected.service;
+
+  lastDecision={
+    time:decisionTime,
+    candidates:[...candidates],
+    selected,
+    reason:getReason(selected,candidates,decisionTime),
+    start,
+    end
+  };
+
+  completed.push({
+    ...selected,
+    start,
+    end,
+    turnaround:end-selected.arrival
+  });
+
+  now=end;
+
+  if(completed.length===jobs.length){
+    const average=completed.reduce(
+      (sum,j)=>sum+j.turnaround,0
+    )/jobs.length;
+
+    const finishes={};
+    for(const j of completed){
+      finishes[j.id]=j.end;
+    }
+
+    comparisons[mode]={
+      average,
+      finishes,
+      sequence:completed.map(j=>j.id).join("→")
+    };
+  }
+
+  render();
+}
+
+function createCandidate(job){
+  const div=document.createElement("div");
+  div.className="candidate";
+
+  if(job.id===lastDecision.selected.id){
+    div.classList.add("winner");
+  }
+
+  const name=document.createElement("strong");
+  name.textContent=job.id;
+
+  const detail=document.createElement("span");
+  detail.textContent=candidateInfo(job,lastDecision.time);
+
+  div.append(name,detail);
+  return div;
+}
+
+function renderCandidates(){
+  const container=$("candidates");
+  container.replaceChildren();
+
+  if(!lastDecision){
+    const empty=document.createElement("div");
+    empty.className="placeholder";
+    empty.textContent="点击“下一次调度”，查看当前候选与选择依据。";
+    empty.style.gridColumn="1 / -1";
+    container.appendChild(empty);
+    return;
+  }
+
+  const items=[...lastDecision.candidates]
+    .sort((a,b)=>a.id.localeCompare(b.id));
+
+  for(const job of items){
+    container.appendChild(createCandidate(job));
+  }
+}
+
+function renderGantt(){
+  const bar=$("bar");
+  const ticks=$("ticks");
+
+  bar.replaceChildren();
+  ticks.replaceChildren();
+
+  for(const job of completed){
+    const segment=document.createElement("div");
+
+    segment.className="segment "+job.id.toLowerCase();
+    segment.style.width=(job.service/total*100)+"%";
+    segment.textContent=job.id;
+    segment.title=job.id+": "+job.start+"—"+job.end;
+
+    bar.appendChild(segment);
+  }
+
+  if(now<total){
+    const empty=document.createElement("div");
+    empty.className="empty";
+    bar.appendChild(empty);
+  }
+
+  const boundaries=[0,...completed.map(j=>j.end)];
+
+  for(const value of boundaries){
+    const tick=document.createElement("span");
+    tick.className="tick";
+
+    if(value===0)tick.classList.add("first");
+    if(value===total)tick.classList.add("last");
+
+    tick.style.left=(value/total*100)+"%";
+    tick.textContent=value;
+
+    ticks.appendChild(tick);
+  }
+}
+
+function renderComparison(){
+  for(const algorithm of algorithms){
+    const row=$("row-"+algorithm);
+    const value=$("sum-"+algorithm);
+    const result=comparisons[algorithm];
+
+    row.classList.toggle("selected",algorithm===mode);
+
+    if(!result){
+      value.textContent="尚未推演";
+      continue;
+    }
+
+    const f=result.finishes;
+    value.textContent=
+      "结束：A"+f.A+" / B"+f.B+
+      " / C"+f.C+" / D"+f.D+
+      "；平均周转 "+result.average;
+  }
+}
+
+function render(){
+  for(const algorithm of algorithms){
+    $(algorithm).setAttribute(
+      "aria-pressed",String(mode===algorithm)
+    );
+  }
+
+  $("progress").textContent=completed.length+" / 4 次";
+
+  if(lastDecision){
+    $("decisionTime").textContent=
+      "第"+completed.length+
+      "次决策 · t = "+lastDecision.time;
+
+    $("reasonTitle").textContent=
+      "选中 "+lastDecision.selected.id+
+      "：运行 "+lastDecision.selected.service+" 单位时间";
+
+    $("reasonText").textContent=lastDecision.reason;
+
+    $("finish").textContent=
+      "本次完成 t = "+lastDecision.end;
+  }else{
+    $("decisionTime").textContent="准备第一次调度";
+    $("reasonTitle").textContent="先猜一猜：谁会被选中？";
+    $("reasonText").textContent=
+      "先看谁已经到达，再按当前算法选择。";
+    $("finish").textContent="当前时刻 t = 0";
+  }
+
+  renderCandidates();
+  renderGantt();
+  renderComparison();
+
+  const finished=completed.length===jobs.length;
+  $("next").disabled=finished;
+  $("next").textContent=
+    finished?"全部完成":"下一次调度 →";
+
+  $("result").hidden=!finished;
+
+  if(finished){
+    const turnarounds={};
+
+    for(const job of completed){
+      turnarounds[job.id]=job.turnaround;
+    }
+
+    const average=comparisons[mode].average;
+
+    $("resultTitle").textContent=
+      "调度结束 · 平均周转时间 "+average;
+
+    $("resultText").textContent=
+      "执行顺序："+completed.map(j=>j.id).join("→")+
+      "。周转时间：A="+turnarounds.A+
+      "，B="+turnarounds.B+
+      "，C="+turnarounds.C+
+      "，D="+turnarounds.D+"。";
+  }
+}
+
+function reset(){
+  now=0;
+  completed=[];
+  lastDecision=null;
+  render();
+}
+
+function choose(algorithm){
+  mode=algorithm;
+  reset();
+}
+
+$("next").addEventListener("click",dispatch);
+$("reset").addEventListener("click",reset);
+
+for(const algorithm of algorithms){
+  $(algorithm).addEventListener("click",()=>{
+    choose(algorithm);
+  });
+}
+
+render();
+
+})();
+</script>
+</body>
+</html>

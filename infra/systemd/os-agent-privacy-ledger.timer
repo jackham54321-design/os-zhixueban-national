@@ -1,0 +1,12 @@
+[Unit]
+Description=Export privacy tombstones every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+Persistent=true
+Unit=os-agent-privacy-ledger.service
+
+[Install]
+WantedBy=timers.target

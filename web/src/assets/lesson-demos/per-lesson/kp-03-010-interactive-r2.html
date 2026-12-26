@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第20课｜抢占与非抢占</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff;--green:#16845c}
+*{box-sizing:border-box}
+body{margin:0;background:white;color:var(--ink);font:14px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:800px;margin:auto;padding:12px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 6px}
+p{margin:0}.intro,.note{font-size:13px;color:#596579;margin-bottom:11px}
+button{font:inherit;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);padding:8px 5px}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.modes button[aria-pressed=true],#next{background:var(--b);color:white;border-color:var(--b)}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:11px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{border:1.5px solid var(--line);border-radius:10px;padding:9px}
+.card.active{border-color:var(--b);background:var(--soft)}
+.card b{display:block;font-size:17px;color:var(--b)}
+.card small{display:block;font-size:12px;color:#596579}
+.card strong{display:block;font-size:20px;margin:5px 0}
+.bar{height:8px;background:#e5e9f2;border-radius:8px;overflow:hidden}
+.fill{height:100%;width:0;background:var(--b)}
+#fillB{background:var(--green)}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.metric{border:1px solid var(--line);border-radius:9px;padding:7px 4px;text-align:center}
+.metric small{display:block;font-size:11px;color:#596579}
+.metric strong{display:block;font-size:17px;overflow-wrap:anywhere}
+h2{font-size:14px;margin:13px 0 7px}
+.timeline{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px}
+.unit{height:36px;border-radius:6px;background:#edf0f6;display:grid;place-items:center;font-weight:800;color:white}
+.unit.a{background:var(--b)}
+.unit.b{background:var(--green)}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:#596579;margin-top:4px}
+#status{margin-top:12px;border-left:4px solid var(--b);border-radius:0 9px 9px 0;background:var(--soft);padding:10px;min-height:82px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin-top:3px}
+.controls{display:flex;gap:8px;margin-top:11px}
+#next{flex:1}
+#reset{padding:8px 13px}
+.note{margin-top:10px}
+@media(max-width:290px){main{padding:8px 5px}.board{padding:9px 6px}.card{padding:7px 5px}.metric{padding:7px 2px}.metric strong{font-size:14px}.modes button{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+<style data-visual-revision="first30-r1">
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+/* file: lesson-20.css */
+#cardA{--tone:#2f4ed1;--wash:#edf1ff}
+#cardB{--tone:#087c67;--wash:#e8f7f0}
+.cards .card{
+  border:1.5px solid var(--line);
+  border-radius:13px;
+  background:white;
+}
+.cards .card b{color:var(--tone)}
+.cards .card.active{
+  border-color:var(--tone);
+  background:var(--wash);
+}
+.cards .card strong{font-variant-numeric:tabular-nums}
+.bar{height:9px;background:#e5eaf1}
+.fill{
+  background:var(--tone)!important;
+  transition:width 280ms ease-out;
+}
+.metrics .metric{
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:#fff;
+}
+.metrics .metric:nth-child(1){
+  border-top:3px solid #2f4ed1;
+}
+.metrics .metric:nth-child(2){
+  border-top:3px solid #087c67;
+}
+.metrics .metric:nth-child(3){
+  border-top:3px solid #b35a13;
+}
+#clock{color:#2f4ed1}
+#cpu{color:#087c67}
+#ready{color:#955015}
+.timeline{gap:3px}
+.unit{
+  min-width:0;
+  height:40px;
+  border:1px solid #dce2eb;
+  border-radius:7px;
+  color:#536078;
+}
+.unit.a{
+  background:#2f4ed1;
+  border-color:#2f4ed1;
+  color:white;
+}
+.unit.b{
+  background:#087c67;
+  border-color:#087c67;
+  color:white;
+}
+#status{background:#f1f4ff}
+@media(max-width:300px){
+  .cards{grid-template-columns:1fr}
+  .metrics{grid-template-columns:1fr}
+  .metric{padding:6px}
+  .metric strong{font-size:16px}
+  .unit{height:34px}
+  .timeline{gap:2px}
+}
+
+</style>
+</head>
+<body>
+<main>
+<h1>高优先级来了，要立刻换人吗？</h1>
+<p class="intro">单 CPU，无 I/O，忽略切换开销。A 在 t=0 到达，需 6 单位、优先级 1；B 在 t=2 到达，需 2 单位、优先级 2。数字越大，优先级越高。</p>
+
+<div class="modes" role="group" aria-label="选择优先级调度方式">
+<button id="preempt" aria-pressed="true">抢占式优先级</button>
+<button id="nonpreempt" aria-pressed="false">非抢占式优先级</button>
+</div>
+
+<section class="board">
+<div class="cards">
+<div class="card" id="cardA">
+<b>任务 A</b><small>到达 0 · 优先级 1</small>
+<strong id="remainA">剩余 6</strong>
+<div class="bar"><div class="fill" id="fillA"></div></div>
+</div>
+<div class="card" id="cardB">
+<b>任务 B</b><small>到达 2 · 优先级 2</small>
+<strong id="remainB">未到达</strong>
+<div class="bar"><div class="fill" id="fillB"></div></div>
+</div>
+</div>
+
+<div class="metrics">
+<div class="metric"><small>当前时刻</small><strong id="clock">t=0</strong></div>
+<div class="metric"><small>CPU</small><strong id="cpu">A</strong></div>
+<div class="metric"><small>就绪队列</small><strong id="ready">空</strong></div>
+</div>
+
+<h2>逐单位执行时间线</h2>
+<div class="timeline" id="timeline"></div>
+<div class="ticks"><span>t=0</span><span>t=2</span><span>t=4</span><span>t=6</span><span>t=8</span></div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">A 已经开始运行</strong>
+<p id="explain">先让时间走到 t=2，看看 B 到达后会发生什么。</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">走 1 单位 →</button>
+</div>
+</section>
+<p class="note">这里比较的是优先级调度是否允许抢占，不是因为 B 的服务时间更短才选它。首次响应时间 = 首次获得 CPU 时刻 − 到达时刻。</p>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let policy,time,left,current,history,firstB,title,explain;
+
+function chooseCPU(){
+if(time>=8)return null;
+const eligible=[];
+if(left.A>0)eligible.push("A");
+if(time>=2&&left.B>0)eligible.push("B");
+if(!eligible.length)return null;
+if(current&&eligible.includes(current)){
+if(policy==="preempt"&&current==="A"&&eligible.includes("B"))return "B";
+return current;
+}
+return eligible.includes("B")?"B":"A";
+}
+function reset(){
+time=0;left={A:6,B:2};current="A";
+history=[];firstB=null;
+title="A 已经开始运行";
+explain="先让时间走到 t=2，看看 B 到达后会发生什么。";
+render();
+}
+function advance(){
+if(time===8)return;
+const running=current;
+if(running==="B"&&firstB===null)firstB=time;
+left[running]--;
+history.push(running);
+const start=time;
+time++;
+const old=current;
+if(left[old]===0)current=null;
+current=chooseCPU();
+
+if(time===2){
+if(policy==="preempt"){
+title="t=2：B 到达并抢占 A";
+explain="B 的优先级 2 高于 A 的 1，A 尚余 4 单位，转回就绪；CPU 改为 B。";
+}else{
+title="t=2：B 到达，但 A 不让出 CPU";
+explain="B 已就绪、优先级更高，但非抢占方式允许 A 继续运行到完成。";
+}
+}else if(time===4&&policy==="preempt"){
+title="B 完成，A 恢复运行";
+explain="B 在 t=2～4 执行完毕，CPU 返回剩余 4 单位的 A。";
+}else if(time===6&&policy==="nonpreempt"){
+title="A 完成，终于轮到 B";
+explain="A 连续运行 0～6。B 虽在 t=2 到达，也要等到 t=6 才首次得到 CPU。";
+}else if(time===8){
+title="两项任务全部完成：t=8";
+explain="B 的首次响应时间为 "+(firstB-2)+
+"。本次顺序："+(policy==="preempt"?"A 0～2 / B 2～4 / A 4～8":"A 0～6 / B 6～8")+"。";
+}else{
+title="刚执行："+running+"，t="+start+"～"+time;
+explain="这一单位 CPU 只运行 "+running+"；另一已到达任务只能在就绪队列中等待。";
+}
+render();
+}
+function render(){
+$("preempt").setAttribute("aria-pressed",String(policy==="preempt"));
+$("nonpreempt").setAttribute("aria-pressed",String(policy==="nonpreempt"));
+$("clock").textContent="t="+time;
+$("cpu").textContent=current||"空闲";
+const ready=[];
+if(current!=="A"&&left.A>0)ready.push("A");
+if(time>=2&&current!=="B"&&left.B>0)ready.push("B");
+$("ready").textContent=ready.length?ready.join("、"):"空";
+$("remainA").textContent="剩余 "+left.A;
+$("remainB").textContent=time<2?"未到达":"剩余 "+left.B;
+$("fillA").style.width=((6-left.A)/6*100)+"%";
+$("fillB").style.width=((2-left.B)/2*100)+"%";
+$("cardA").classList.toggle("active",current==="A");
+$("cardB").classList.toggle("active",current==="B");
+const bar=$("timeline");bar.replaceChildren();
+for(let i=0;i<8;i++){
+const cell=document.createElement("span");
+const id=history[i];
+cell.className="unit"+(id?" "+id.toLowerCase():"");
+cell.textContent=id||"";
+cell.title="t="+i+"～"+(i+1)+(id?"："+id:"：尚未执行");
+bar.append(cell);
+}
+$("title").textContent=title;$("explain").textContent=explain;
+$("next").disabled=time===8;
+$("next").textContent=time===8?"演示结束":"走 1 单位 →";
+}
+policy="preempt";
+$("preempt").addEventListener("click",()=>{policy="preempt";reset()});
+$("nonpreempt").addEventListener("click",()=>{policy="nonpreempt";reset()});
+$("next").addEventListener("click",advance);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script data-visual-revision="first30-r1">
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"lesson": 20, "watch": ["#clock", "#cpu", "#ready", "#remainA", "#remainB"], "meters": ["#fillA", "#fillB"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

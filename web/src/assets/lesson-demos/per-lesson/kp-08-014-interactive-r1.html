@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第63课 · 磁盘缓存、预读与RAID</title>
+<style>
+:root{
+  --b:#2f4ed1;--ink:#243047;--muted:#526078;
+  --line:#cbd3df;--soft:#f1f4ff;--cream:#faf9f4;
+  --green:#087c67;--amber:#b35a13;--purple:#7753a5
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{
+  color:var(--ink);font:14px/1.55 system-ui,-apple-system,
+  "PingFang SC","Microsoft YaHei",sans-serif
+}
+main{width:100%;max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{margin:0 0 7px;font-size:clamp(21px,4vw,27px);line-height:1.35}
+p{margin:0}
+.intro,.note{font-size:13px;line-height:1.65;color:var(--muted)}
+.intro{margin-bottom:12px}
+button,input,select{font:inherit}
+button{
+  min-width:0;min-height:44px;padding:8px 9px;
+  border:1.5px solid var(--line);border-radius:11px;
+  background:white;color:var(--ink);font-weight:750;
+  cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation
+}
+button:focus-visible,input:focus-visible,select:focus-visible,
+.history:focus-visible{
+  outline:3px solid #8fa5ff;outline-offset:3px
+}
+button:disabled{opacity:.52;cursor:default}
+[hidden]{display:none!important}
+.tabs,.presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.tabs button[aria-pressed=true]{
+  background:var(--b);border-color:var(--b);color:white
+}
+.board{
+  margin-top:12px;padding:13px;
+  border:1.5px solid var(--line);border-radius:17px;
+  background:white;box-shadow:0 3px 0 rgba(36,48,71,.05)
+}
+.heading{
+  display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:7px;margin:0 0 9px
+}
+.heading strong{font-size:15px}
+.pill{
+  padding:4px 10px;border-radius:20px;
+  background:#edf1ff;color:var(--b);font-size:12px;font-weight:800
+}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.field{min-width:0}
+.field label{
+  display:block;font-size:12px;font-weight:800;margin-bottom:5px
+}
+.field input,.field select{
+  display:block;width:100%;min-width:0;min-height:44px;
+  padding:8px;border:1.5px solid #aebbd0;
+  border-radius:10px;background:#fff;color:var(--ink);font-weight:750
+}
+.field input[aria-invalid=true]{
+  border-color:#b8403a;background:#fff7f4
+}
+.presets{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px}
+.presets button{font-size:12px;padding-inline:5px}
+.ref-list{display:flex;flex-wrap:wrap;gap:5px}
+.ref{
+  min-width:35px;min-height:40px;padding:4px 6px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  border:1.5px solid #d3dce9;border-radius:9px;background:white;
+  color:#526078;font-weight:850;line-height:1.25
+}
+.ref small{font-size:10px;color:inherit;font-weight:500}
+.ref.done{background:#e8f7ef;border-color:var(--green);color:var(--green)}
+.ref.current{background:var(--b);border-color:var(--b);color:white}
+.blocks{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+.block{
+  min-width:0;padding:8px 2px;text-align:center;
+  border:1.5px solid #d0d9e5;border-radius:10px;background:#f8faff
+}
+.block strong{display:block;font-size:18px}
+.block small{display:block;font-size:10px;color:var(--muted)}
+.block.loaded{background:#e8f7ef;border-color:#87c2a7}
+.block.loaded strong{color:var(--green)}
+.block.fresh{background:#edf1ff;border-color:var(--b)}
+.block.fresh strong{color:var(--b)}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.metric{
+  min-width:0;padding:9px 4px;text-align:center;
+  border:1px solid var(--line);border-radius:10px;background:#f8faff
+}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--green)}
+.metric:nth-child(3){border-top:3px solid var(--amber)}
+.metric:nth-child(4){border-top:3px solid var(--purple)}
+.metric small{display:block;color:var(--muted);font-size:11px}
+.metric strong{
+  display:block;font-size:clamp(16px,3vw,21px);
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+#cacheDiskReads{color:var(--amber)}
+#cacheBlocksRead{color:var(--purple)}
+.meter{margin-top:10px;height:9px;border-radius:9px;background:#e7ebf5;overflow:hidden}
+#cacheFill{height:100%;width:0;background:var(--b);transition:width 220ms}
+.detail{
+  margin-top:10px;padding:9px 10px;
+  border:1px solid #dce3ed;border-radius:10px;background:#f8faff
+}
+.detail small{display:block;color:var(--muted);font-size:11px}
+.detail strong{display:block;margin-top:3px;font-size:14px;overflow-wrap:anywhere}
+.history{
+  max-height:180px;overflow-y:auto;
+  border:1px solid #dce3ed;border-radius:10px;
+  background:#fafbff;padding:6px;scrollbar-gutter:stable
+}
+.history-row{
+  display:grid;grid-template-columns:27px minmax(0,1fr) auto;
+  gap:5px;align-items:center;padding:6px;
+  border-bottom:1px solid #e2e6ef;font-size:12px
+}
+.history-row:last-child{border-bottom:0}
+.history-row.hit{border-left:3px solid var(--green)}
+.history-row.miss{border-left:3px solid var(--amber)}
+.history-row strong{overflow-wrap:anywhere}
+.history-row small{font-size:11px;color:var(--muted)}
+.history-empty{color:var(--muted);font-size:12px;padding:7px}
+.raid-disks{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:7px;margin-top:9px
+}
+.disk{
+  min-width:0;border:1.5px solid #8fc5ac;border-radius:11px;
+  padding:9px 5px;background:#eaf8f0;text-align:center
+}
+.disk.failed{border-color:#b35a13;background:#fff0df}
+.disk b{display:block;color:var(--green);font-size:14px}
+.disk.failed b{color:#995015}
+.disk strong{display:block;font-size:13px;margin:5px 0}
+.disk small{display:block;color:var(--muted);font-size:11px}
+#raidHealth{font-weight:850}
+.health-good{color:var(--green)}
+.health-bad{color:#a34818}
+.health-risk{color:var(--purple)}
+.notice{
+  margin-top:10px;padding:9px 10px;
+  border:1px solid #d9cdea;border-radius:10px;background:#faf7fd
+}
+.notice strong{display:block;font-size:13px;color:var(--purple)}
+.notice p{font-size:12px;color:#554968;margin-top:4px}
+.controls{display:flex;gap:8px;margin-top:12px}
+#next{flex:1;background:var(--b);border-color:var(--b);color:white}
+#status{
+  margin-top:11px;padding:11px 13px;min-height:78px;
+  border-left:4px solid var(--b);border-radius:0 10px 10px 0;
+  background:var(--soft)
+}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:9px}
+@media(max-width:500px){
+  .raid-disks{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .blocks{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:390px){
+  main{padding:9px 6px}.board{padding:10px 7px}
+  .metrics{grid-template-columns:1fr 1fr}
+  .raid-disks{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .presets{grid-template-columns:1fr}
+}
+@media(max-width:260px){
+  .fields,.tabs{grid-template-columns:1fr}
+  .history-row{grid-template-columns:20px minmax(0,1fr) auto;gap:3px}
+  .metric strong{font-size:18px}
+}
+html.no-motion #cacheFill{transition:none!important}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important}
+}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+button,#reset{min-width:44px!important}
+</style>
+</head>
+<body>
+<main>
+<h1>少等磁盘，还是防止磁盘损坏？</h1>
+<p class="intro">缓存与预读减少某些访问模式下的读盘请求；RAID则通过不同的数据组织方式应对磁盘故障。切换实验，分别操作。</p>
+
+<div class="tabs" role="group" aria-label="选择实验">
+<button id="cacheTab" type="button" aria-pressed="true">少等磁盘 · 缓存预读</button>
+<button id="raidTab" type="button" aria-pressed="false">磁盘坏了 · RAID</button>
+</div>
+
+<section class="board">
+<section id="cachePanel" aria-label="缓存与预读实验">
+<div class="heading">
+<strong>内存缓存8块 · 初始为空</strong>
+<span class="pill" id="cacheProgress">0 / 4 次请求</span>
+</div>
+
+<div class="fields">
+<div class="field">
+<label for="sequenceInput">请求块号（1～8，最多12项）</label>
+<input id="sequenceInput" type="text" value="1,2,3,4" autocomplete="off" spellcheck="false">
+</div>
+<div class="field">
+<label for="prefetch">未命中时是否预读后一块</label>
+<select id="prefetch">
+<option value="off">关闭预读</option>
+<option value="on">开启预读</option>
+</select>
+</div>
+</div>
+
+<div class="presets" role="group" aria-label="预设请求串">
+<button type="button" data-preset="sequential">连续 · 1,2,3,4</button>
+<button type="button" data-preset="scattered">分散 · 1,5,3,7</button>
+<button type="button" data-preset="repeated">重复 · 1,1,2,2</button>
+</div>
+
+<div class="heading" style="margin-top:13px">
+<strong>按顺序发出的读取请求</strong>
+</div>
+<div class="ref-list" id="references"></div>
+
+<div class="heading" style="margin-top:13px">
+<strong>缓存中实际驻留的块</strong><span class="pill">容量足够 · 不做替换</span>
+</div>
+<div class="blocks" id="cacheBlocks"></div>
+
+<div class="heading" style="margin-top:13px">
+<strong>访问与读盘统计</strong>
+</div>
+<div class="metrics">
+<div class="metric"><small>缓存命中</small><strong id="cacheHits">0</strong></div>
+<div class="metric"><small>累计读盘请求次数</small><strong id="cacheDiskReads">0</strong></div>
+<div class="metric"><small>从磁盘读入的块数</small><strong id="cacheBlocksRead">0</strong></div>
+<div class="metric"><small>缓存驻留块数</small><strong id="cacheResident">0</strong></div>
+</div>
+<div class="meter" aria-label="已处理的请求比例"><div id="cacheFill"></div></div>
+
+<div class="detail">
+<small>刚才的实际动作</small>
+<strong id="cacheLast">尚未读取请求</strong>
+<small id="cacheReason">缓存尚无数据。</small>
+</div>
+
+<div class="heading" style="margin-top:12px">
+<strong>逐次访问记录</strong><span class="pill">可键盘滚动</span>
+</div>
+<div id="cacheHistory" class="history" tabindex="0" aria-label="缓存请求完整历史"></div>
+
+<p class="note">
+本例一次未命中的简化读盘请求，可同时载入目标块及相邻下一块；读盘请求次数与实际读入块数是两个不同指标。预读只在未命中时触发，块8之后不会凭空出现块9。
+</p>
+</section>
+
+<section id="raidPanel" aria-label="RAID磁盘冗余实验" hidden>
+<div class="heading">
+<strong>选择RAID组织方式</strong>
+<span class="pill" id="raidLevel">RAID 0</span>
+</div>
+<div class="field">
+<label for="raidSelect">RAID等级</label>
+<select id="raidSelect">
+<option value="0">RAID 0 · 条带化</option>
+<option value="1">RAID 1 · 两盘镜像</option>
+<option value="5">RAID 5 · 分布式奇偶校验</option>
+</select>
+</div>
+
+<div class="heading" style="margin-top:13px">
+<strong>点击磁盘，切换健康或故障</strong>
+</div>
+<div class="raid-disks" id="raidDisks"></div>
+
+<div class="metrics" style="margin-top:12px">
+<div class="metric"><small>物理磁盘数</small><strong id="raidDiskCount">5</strong></div>
+<div class="metric"><small>设计可用容量</small><strong id="raidCapacity">10 TB</strong></div>
+<div class="metric"><small>故障盘数</small><strong id="raidFaultCount">0</strong></div>
+<div class="metric"><small>读取尝试数</small><strong id="raidAttempts">0</strong></div>
+</div>
+
+<div class="detail">
+<small>当前阵列可用性</small>
+<strong id="raidHealth" class="health-good">全部健康 · 可读取</strong>
+<small id="raidReason">条带化没有冗余；任意一盘损坏就可能导致完整数据不可用。</small>
+</div>
+
+<div class="notice">
+<strong>当前数据组织方式</strong>
+<p id="raidExplanation">
+5盘×2TB，设计可用容量10TB。没有校验或镜像冗余。
+</p>
+</div>
+<div class="detail">
+<small>最近一次读取请求</small>
+<strong id="raidLast">尚未尝试</strong>
+</div>
+
+<p class="note">
+故障不会让设计容量每次线性减少2TB。RAID 5的校验信息分布在各盘，不存在固定的专用校验盘。RAID冗余不能替代独立备份，例如误删可能同步到冗余副本。SSD没有机械寻道与旋转等待，但访问仍有成本。
+</p>
+</section>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">读取下一个块 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">缓存初始为空</strong>
+<p id="statusText">下一次读取块1。若未命中，需从磁盘读取并放入内存缓存。</p>
+</div>
+</section>
+</main>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const examples={
+sequential:[1,2,3,4],
+scattered:[1,5,3,7],
+repeated:[1,1,2,2]
+};
+let tab="cache",cache,raid;
+
+function parseRequests(){
+const raw=$("sequenceInput").value.trim();
+if(!raw)return {ok:false,error:"请求串不能为空。"};
+const tokens=raw.split(/[,，]/);
+if(tokens.length>12)return {ok:false,error:"请求最多12项。"};
+const list=[];
+for(let i=0;i<tokens.length;i++){
+const s=tokens[i].trim();
+if(!/^[1-8]$/.test(s)){
+return {ok:false,error:"第"+(i+1)+"项无效：只能填写1～8的整数，不能有空项。"};
+}
+list.push(Number(s));
+}
+return {ok:true,list};
+}
+function element(tag,cls,value){
+const e=document.createElement(tag);
+e.className=cls;
+if(value!==undefined)e.textContent=String(value);
+return e;
+}
+function resetCache(){
+cache={
+position:0,resident:new Set(),hits:0,reads:0,
+blocks:0,last:null,history:[]
+};
+render();
+}
+function resetRaid(){
+const level=$("raidSelect").value;
+raid={level,failed:new Set(),attempts:0,last:"尚未尝试"};
+render();
+}
+function config(){
+const level=raid.level;
+return level==="1"
+?{count:2,capacity:2,name:"RAID 1"}
+:level==="5"
+?{count:5,capacity:8,name:"RAID 5"}
+:{count:5,capacity:10,name:"RAID 0"};
+}
+function raidCondition(){
+const faults=raid.failed.size;
+if(raid.level==="0"){
+return faults===0
+?{ok:true,state:"全部健康 · 可读取",
+reason:"RAID 0没有冗余，当前全部磁盘健康。"}
+:{ok:false,state:"数据不可用",
+reason:"条带数据分布在5个磁盘上；本模型中只要有一盘故障，完整数据就不能可靠读取。"};
+}
+if(raid.level==="1"){
+return faults<2
+?{ok:true,state:faults?"单盘故障 · 镜像仍可读取":"镜像完整 · 可读取",
+reason:faults?"另一块镜像盘仍保存完整数据。":"两块磁盘保存相同数据。"}
+:{ok:false,state:"两盘均故障 · 不可读取",
+reason:"两块镜像盘都故障，没有可读取的完整副本。"};
+}
+return faults<=1
+?{ok:true,state:faults?"单盘故障 · 冗余仍可读取":"阵列健康 · 可读取",
+reason:faults?"剩余数据与分布式校验允许容忍任意一盘故障。":"校验信息轮换分布在多个磁盘上。"}
+:{ok:false,state:"超过单盘容错能力 · 不保证可用",
+reason:"RAID 5只保证容忍任意一盘故障。两盘以上故障时，无法保证完整数据可恢复或读取。"};
+}
+function doCacheNext(){
+const parsed=parseRequests();
+if(!parsed.ok||cache.position>=parsed.list.length)return;
+const requested=parsed.list[cache.position];
+const hit=cache.resident.has(requested);
+let loaded=[];
+if(hit){
+cache.hits++;
+}else{
+loaded=[requested];
+if($("prefetch").value==="on"&&requested<8&&!cache.resident.has(requested+1)){
+loaded.push(requested+1);
+}
+for(const number of loaded)cache.resident.add(number);
+cache.reads++;
+cache.blocks+=loaded.length;
+}
+cache.position++;
+cache.last={requested,hit,loaded};
+cache.history.push(cache.last);
+render();
+}
+function doRaidNext(){
+const condition=raidCondition();
+raid.attempts++;
+raid.last=condition.ok
+?"第"+raid.attempts+"次读取成功：阵列在当前故障条件下仍可提供数据。"
+:"第"+raid.attempts+"次读取无法可靠完成："+condition.state+"。";
+render();
+}
+function drawCache(parsed){
+const references=$("references"),blocks=$("cacheBlocks");
+const history=$("cacheHistory");
+references.replaceChildren();blocks.replaceChildren();history.replaceChildren();
+if(!parsed.ok){
+element("span","history-empty","输入无效");
+references.append(element("span","history-empty","无有效请求"));
+history.append(element("div","history-empty","无有效历史"));
+return;
+}
+parsed.list.forEach((value,i)=>{
+const node=element("span","ref"+(i<cache.position?" done":i===cache.position?" current":""));
+node.append(element("b","",value),element("small","",i+1));
+node.setAttribute("aria-label","第"+(i+1)+"次访问块"+value);
+references.append(node);
+});
+const newest=cache.last?cache.last.loaded:[];
+for(let number=1;number<=8;number++){
+const present=cache.resident.has(number);
+const node=element("div","block"+(present?" loaded":"")+
+(newest.includes(number)?" fresh":""));
+node.append(element("strong","",number));
+node.append(element("small","",present?"在缓存":"不在缓存"));
+blocks.append(node);
+}
+if(cache.history.length===0){
+history.append(element("div","history-empty","尚未访问"));
+}else{
+cache.history.forEach((entry,i)=>{
+const line=element("div","history-row "+(entry.hit?"hit":"miss"));
+line.append(element("small","",i+1));
+line.append(element("strong","",
+"块"+entry.requested+" · "+(entry.hit?"命中":"未命中")));
+line.append(element("small","",
+entry.hit?"读盘0":"读盘1次 / "+entry.loaded.length+"块"));
+history.append(line);
+});
+}
+}
+function renderCache(){
+const parsed=parseRequests();
+$("sequenceInput").setAttribute("aria-invalid",String(!parsed.ok));
+if(!parsed.ok){
+cache.position=0;cache.resident.clear();
+cache.hits=0;cache.reads=0;cache.blocks=0;
+cache.last=null;cache.history=[];
+}
+drawCache(parsed);
+$("cacheProgress").textContent=parsed.ok?
+cache.position+" / "+parsed.list.length+" 次请求":"输入无效";
+$("cacheHits").textContent=parsed.ok?cache.hits:"—";
+$("cacheDiskReads").textContent=parsed.ok?cache.reads:"—";
+$("cacheBlocksRead").textContent=parsed.ok?cache.blocks:"—";
+$("cacheResident").textContent=parsed.ok?cache.resident.size:"—";
+$("cacheFill").style.width=parsed.ok?
+(cache.position/parsed.list.length*100)+"%":"0%";
+$("cacheLast").textContent=parsed.ok&&cache.last?
+"块"+cache.last.requested+" · "+(cache.last.hit?"命中":"未命中"):"—";
+$("cacheReason").textContent=!parsed.ok?parsed.error:
+!cache.last?"缓存仍为空，等待读取。":
+cache.last.hit?"该块已经驻留内存，没有新增读盘请求。":
+"本次从磁盘读入："+cache.last.loaded.map(n=>"块"+n).join("、")+
+"；读盘请求次数增加1，而读入块数增加"+cache.last.loaded.length+"。";
+if(!parsed.ok){
+setStatus("输入无效",parsed.error+" 已清除旧缓存及统计，修正后重新开始。");
+}else if(cache.position===0){
+setStatus("缓存初始为空","下一次读取块"+parsed.list[0]+
+"。预读只在未命中时尝试载入紧随的块。");
+}else{
+const last=cache.last;
+setStatus("第"+cache.position+"次读取块"+last.requested+
+(last.hit?"命中":"未命中"),
+last.hit?"命中时不触发预读，磁盘读取次数保持不变。":
+"本次读入"+last.loaded.length+"个块；累计读盘请求"+
+cache.reads+"次，累计载入"+cache.blocks+"块。");
+}
+$("next").disabled=!parsed.ok||cache.position>=parsed.list.length;
+$("next").textContent=!parsed.ok?"请修正输入":
+cache.position===parsed.list.length?"读取完成":"读取下一个块 →";
+}
+function drawRaid(){
+const cfg=config(),root=$("raidDisks");
+const focusIndex=root.contains(document.activeElement)?Array.from(root.querySelectorAll("button")).indexOf(document.activeElement):-1;
+root.replaceChildren();
+for(let i=0;i<cfg.count;i++){
+const failed=raid.failed.has(i);
+const btn=element("button","disk"+(failed?" failed":""));
+btn.type="button";
+btn.setAttribute("aria-pressed",String(failed));
+btn.setAttribute("aria-label",
+"磁盘"+(i+1)+"，"+(failed?"故障":"健康")+"，点击切换状态");
+btn.append(
+element("b","","磁盘"+(i+1)),
+element("strong","",failed?"故障":"健康"),
+element("small","","2 TB")
+);
+btn.addEventListener("click",()=>{
+if(failed)raid.failed.delete(i);
+else raid.failed.add(i);
+raid.attempts=0;
+raid.last="故障配置已变化，请重新尝试读取";
+render();
+});
+root.append(btn);
+}
+if(focusIndex>=0)root.querySelectorAll("button")[focusIndex]?.focus({preventScroll:true});
+}
+function renderRaid(){
+const cfg=config(),condition=raidCondition();
+drawRaid();
+$("raidLevel").textContent=cfg.name;
+$("raidDiskCount").textContent=cfg.count;
+$("raidCapacity").textContent=cfg.capacity+" TB";
+$("raidFaultCount").textContent=raid.failed.size;
+$("raidAttempts").textContent=raid.attempts;
+$("raidHealth").textContent=condition.state;
+$("raidHealth").className=condition.ok?"health-good":
+raid.level==="5"?"health-risk":"health-bad";
+$("raidReason").textContent=condition.reason;
+$("raidLast").textContent=raid.last;
+$("raidExplanation").textContent=raid.level==="0"?
+"5盘×2TB=10TB设计容量；数据条带分散存放，不提供故障冗余。":
+raid.level==="1"?
+"两块2TB盘互为镜像，设计可用容量2TB；任意一盘故障仍有完整副本。":
+"5盘×2TB，设计可用容量(5−1)×2=8TB。校验信息分布于各磁盘，等效消耗一盘容量，而非固定占用某一盘。";
+$("next").disabled=false;
+$("next").textContent="尝试读取一次 →";
+setStatus(condition.state,condition.reason+
+" 点击“尝试读取一次”，根据当前故障状态验证是否还能可靠提供数据。");
+}
+function setStatus(title,detail){
+$("statusTitle").textContent=title;
+$("statusText").textContent=detail;
+}
+function render(){
+const cacheMode=tab==="cache";
+$("cachePanel").hidden=!cacheMode;
+$("raidPanel").hidden=cacheMode;
+$("cacheTab").setAttribute("aria-pressed",String(cacheMode));
+$("raidTab").setAttribute("aria-pressed",String(!cacheMode));
+if(cacheMode)renderCache();
+else renderRaid();
+}
+$("cacheTab").addEventListener("click",()=>{tab="cache";render();});
+$("raidTab").addEventListener("click",()=>{tab="raid";render();});
+$("sequenceInput").addEventListener("input",resetCache);
+$("prefetch").addEventListener("change",resetCache);
+document.querySelectorAll("[data-preset]").forEach(b=>b.addEventListener("click",()=>{
+$("sequenceInput").value=examples[b.dataset.preset].join(",");
+resetCache();
+}));
+$("raidSelect").addEventListener("change",resetRaid);
+$("next").addEventListener("click",()=>tab==="cache"?doCacheNext():doRaidNext());
+$("reset").addEventListener("click",()=>tab==="cache"?resetCache():resetRaid());
+cache={position:0,resident:new Set(),hits:0,reads:0,blocks:0,last:null,history:[]};
+raid={level:"0",failed:new Set(),attempts:0,last:"尚未尝试"};
+render();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#cacheProgress", "#cacheHits", "#cacheDiskReads", "#cacheBlocksRead", "#cacheResident", "#cacheLast", "#raidCapacity", "#raidFaultCount", "#raidHealth", "#raidLast", "#statusTitle"], "meters": ["#cacheFill"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

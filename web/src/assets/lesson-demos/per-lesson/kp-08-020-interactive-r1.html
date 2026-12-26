@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第64课 · 新值日志与随影恢复</title>
+<style>
+:root{
+  --b:#2f4ed1;--ink:#243047;--muted:#526078;
+  --line:#cbd3df;--soft:#f1f4ff;--cream:#faf9f4;
+  --green:#087c67;--amber:#b35a13;--purple:#7753a5
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+  "PingFang SC","Microsoft YaHei",sans-serif
+}
+main{
+  width:100%;max-width:850px;margin:auto;
+  padding:14px 10px;overflow-wrap:anywhere
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;margin:0 0 7px
+}
+p{margin:0}
+.intro,.note{
+  font-size:13px;line-height:1.65;color:var(--muted)
+}
+.intro{margin-bottom:12px}
+button,input,select{font:inherit}
+button{
+  min-width:0;min-height:44px;padding:8px 10px;
+  border:1.5px solid var(--line);border-radius:11px;
+  background:white;color:var(--ink);font-weight:750;
+  cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation
+}
+button:focus-visible,input:focus-visible,select:focus-visible,
+.steps:focus-visible{
+  outline:3px solid #8fa5ff;outline-offset:3px
+}
+button:disabled{opacity:.52;cursor:default}
+[hidden]{display:none!important}
+.board{
+  padding:13px;border:1.5px solid var(--line);
+  border-radius:17px;background:white;
+  box-shadow:0 3px 0 rgba(36,48,71,.05)
+}
+.fields{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px
+}
+.field{min-width:0}
+.field label{
+  display:block;font-size:12px;font-weight:800;margin-bottom:5px
+}
+.field input,.field select{
+  display:block;width:100%;min-width:0;min-height:44px;
+  padding:8px;border:1.5px solid #aebbd0;
+  border-radius:10px;background:white;color:var(--ink);
+  font-weight:750
+}
+.field input[aria-invalid=true]{
+  border-color:#ad4039;background:#fff6f3
+}
+.heading{
+  display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:7px;margin:13px 0 8px
+}
+.heading strong{font-size:15px}
+.pill{
+  padding:4px 10px;border-radius:20px;
+  background:#edf1ff;color:var(--b);
+  font-size:12px;font-weight:800
+}
+.transfer{
+  display:flex;flex-wrap:wrap;align-items:center;
+  justify-content:center;gap:8px;padding:10px;
+  border:1px solid #dbe2ee;border-radius:11px;background:#f8faff
+}
+.transfer b{font-size:17px;color:var(--b)}
+.transfer span{font-weight:850;color:var(--purple)}
+.metrics{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:7px
+}
+.metric{
+  min-width:0;padding:10px 5px;text-align:center;
+  border:1px solid var(--line);border-radius:11px;background:#f8faff
+}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--green)}
+.metric:nth-child(3){border-top:3px solid var(--purple)}
+.metric small{display:block;color:var(--muted);font-size:11px}
+.metric strong{
+  display:block;font-size:clamp(19px,4vw,26px);
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+#effectiveTotal{color:var(--purple)}
+.state-info{
+  margin-top:9px;padding:9px 10px;
+  border:1px solid #dce3ef;border-radius:10px;background:#fafbff
+}
+.state-info strong{display:block;color:var(--b);font-size:13px}
+.state-info p{font-size:12px;color:#526078;margin-top:4px}
+.disk-card{
+  padding:10px;border:1.5px solid #b7c9ea;
+  border-radius:12px;background:#f7f9ff
+}
+.disk-card.warning{
+  border-color:var(--amber);background:#fff7ec
+}
+.card-head{
+  display:flex;align-items:center;justify-content:space-between;
+  flex-wrap:wrap;gap:6px
+}
+.card-head b{font-size:14px}
+.card-head small{font-size:11px;color:var(--muted)}
+.disk-values{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:6px;margin-top:8px
+}
+.disk-value{
+  min-width:0;padding:9px 5px;text-align:center;
+  border:1px solid var(--line);border-radius:9px;background:white
+}
+.disk-value small{display:block;font-size:11px;color:var(--muted)}
+.disk-value strong{
+  display:block;margin-top:3px;font-size:21px;
+  font-variant-numeric:tabular-nums
+}
+#diskTotal{color:var(--b)}
+.disk-card.warning #diskTotal{color:#955015}
+.log-box,.shadow-box{
+  margin-top:10px;padding:11px;
+  border:1.5px solid #d0c1e5;border-radius:12px;background:#faf7fd
+}
+.shadow-box{border-color:#a7cdb9;background:#f5fbf7}
+.log-box>strong,.shadow-box>strong{
+  display:block;font-size:14px;
+  color:var(--purple)
+}
+.shadow-box>strong{color:var(--green)}
+.entry-grid{
+  display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px
+}
+.entry{
+  min-width:0;padding:9px;
+  border:1px solid #dcd4e9;border-radius:10px;background:white
+}
+.entry small{
+  display:block;font-size:12px;color:var(--muted)
+}
+.entry strong{
+  display:block;margin-top:5px;
+  color:var(--purple);font-size:20px;
+  font-variant-numeric:tabular-nums
+}
+.shadow-box .entry strong{color:var(--green)}
+.entry-note{
+  margin-top:8px;font-size:12px;color:#5b4d71;line-height:1.6
+}
+.shadow-box .entry-note{color:#426a59}
+.condition{
+  margin-top:9px;padding:9px;
+  border:1px solid #cfc1e3;border-radius:9px;background:white
+}
+.condition small{display:block;font-size:11px;color:var(--muted)}
+.condition strong{
+  display:block;margin-top:4px;
+  color:var(--purple);font-size:14px;overflow-wrap:anywhere
+}
+.shadow-box .condition strong{color:var(--green)}
+.steps{
+  max-height:180px;overflow-y:auto;
+  padding:6px;border:1px solid #dce3ed;
+  border-radius:11px;background:#fafbfe;
+  scrollbar-gutter:stable
+}
+.step{
+  display:grid;grid-template-columns:24px minmax(0,1fr);
+  align-items:center;gap:7px;
+  padding:7px 8px;border:1px solid #e1e5ed;
+  border-radius:8px;background:white;margin-bottom:5px
+}
+.step:last-child{margin-bottom:0}
+.step span{
+  display:grid;place-items:center;
+  width:24px;height:24px;border-radius:50%;
+  background:#edf1ff;color:var(--b);font-size:12px;font-weight:850
+}
+.step strong{font-size:12px;overflow-wrap:anywhere}
+.step.done{border-color:#a6d0bd;background:#edf9f1}
+.step.done span{background:var(--green);color:white}
+.step.current{border-color:var(--b);background:#edf1ff}
+.meter{
+  height:9px;margin-top:10px;border-radius:9px;
+  background:#e7ebf5;overflow:hidden
+}
+#progressFill{
+  width:0;height:100%;background:var(--b);
+  transition:width 220ms
+}
+.controls{
+  display:grid;grid-template-columns:1fr 1.5fr;
+  gap:8px;margin-top:12px
+}
+#next{background:var(--b);border-color:var(--b);color:white}
+#crash{
+  border-color:var(--amber);color:#955015;
+  background:#fff7eb
+}
+#recover{
+  border-color:var(--green);color:var(--green);
+  background:#f4fcf7
+}
+.crash-badge{
+  padding:9px 10px;margin-top:10px;
+  border:1px solid #dbe2ed;border-radius:10px;background:#f8faff
+}
+.crash-badge b{display:block;font-size:13px}
+#crashState{display:block;font-size:12px;color:var(--muted);margin-top:3px}
+#status{
+  margin-top:11px;padding:11px 13px;min-height:80px;
+  border-left:4px solid var(--b);
+  border-radius:0 10px 10px 0;background:var(--soft)
+}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:10px}
+@media(max-width:390px){
+  main{padding:9px 6px}.board{padding:10px 7px}
+  .fields{grid-template-columns:1fr}
+  .transfer{padding:8px 5px}
+  .disk-card,.log-box,.shadow-box{padding:8px}
+}
+@media(max-width:260px){
+  .controls{grid-template-columns:1fr}
+  .metric strong{font-size:20px}
+  .disk-value strong{font-size:18px}
+  .entry{padding:7px 4px}
+}
+html.no-motion #progressFill{transition:none!important}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none!important}
+}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+button,#reset{min-width:44px!important}
+</style>
+</head>
+<body>
+<main>
+<h1>转账写到一半崩溃，钱去了哪里？</h1>
+<p class="intro">
+账户A、B起初各有100。每次转账从A转给B，合计应为200。分别按新值日志与随影方式写入，再故意在不同步骤崩溃并恢复。
+</p>
+
+<section class="board">
+<div class="fields">
+<div class="field">
+<label for="method">选择写入与恢复方式</label>
+<select id="method">
+<option value="log">① 新值日志</option>
+<option value="shadow">② 随影</option>
+</select>
+</div>
+<div class="field">
+<label for="amount">从A转给B（1～100，整数）</label>
+<input id="amount" type="text" inputmode="numeric" value="30" autocomplete="off">
+</div>
+</div>
+
+<div class="heading">
+<strong>本次预定转账</strong>
+<span class="pill" id="progress">第 0 / 5 步</span>
+</div>
+<div class="transfer">
+<b>A：100 → <span id="targetA">70</span></b>
+<span aria-hidden="true">→</span>
+<b>B：100 → <span id="targetB">130</span></b>
+</div>
+
+<div class="heading" style="margin-top:13px">
+<strong id="effectiveHeading">当前磁盘原地数据</strong>
+<span class="pill" id="effectiveLabel">尚未写回</span>
+</div>
+<div class="metrics">
+<div class="metric">
+<small>账户 A</small><strong id="effectiveA">100</strong>
+</div>
+<div class="metric">
+<small>账户 B</small><strong id="effectiveB">100</strong>
+</div>
+<div class="metric">
+<small>A + B</small><strong id="effectiveTotal">200</strong>
+</div>
+</div>
+
+<div class="state-info">
+<strong id="effectiveState">旧数据尚未改变</strong>
+<p id="effectiveReason">没有持久提交前，不能把新值当作已完成的转账。</p>
+</div>
+
+<div class="heading" style="margin-top:13px">
+<strong id="diskHeading">原地磁盘数据</strong>
+<span class="pill">持久保存</span>
+</div>
+<div class="disk-card" id="diskCard">
+<div class="card-head">
+<b id="diskLabel">原地账户记录</b>
+<small id="diskStatus">完整旧值</small>
+</div>
+<div class="disk-values">
+<div class="disk-value"><small>磁盘 A</small><strong id="diskA">100</strong></div>
+<div class="disk-value"><small>磁盘 B</small><strong id="diskB">100</strong></div>
+<div class="disk-value"><small>盘上合计</small><strong id="diskTotal">200</strong></div>
+</div>
+</div>
+
+<section class="log-box" id="logView" aria-label="新值日志的持久记录">
+<strong>持久新值日志 · 与原地数据分开</strong>
+<div class="entry-grid">
+<div class="entry">
+<small>记录A的新值</small><strong id="logA">—</strong>
+</div>
+<div class="entry">
+<small>记录B的新值</small><strong id="logB">—</strong>
+</div>
+</div>
+<div class="condition">
+<small>提交记录 commit</small>
+<strong id="commitState">未持久化</strong>
+</div>
+<p class="entry-note" id="logCondition">
+先将两条完整新值记录持久化，再写入commit；commit之前绝不覆盖原地数据。
+</p>
+</section>
+
+<section class="shadow-box" id="shadowView" aria-label="随影中的新旧副本" hidden>
+<strong>随影副本 · 未发布时不影响旧版本</strong>
+<div class="entry-grid">
+<div class="entry">
+<small>新副本 A</small><strong id="shadowA">—</strong>
+</div>
+<div class="entry">
+<small>新副本 B</small><strong id="shadowB">—</strong>
+</div>
+</div>
+<div class="condition">
+<small>当前有效版本指针</small>
+<strong id="pointerState">旧副本</strong>
+</div>
+<p class="entry-note" id="shadowState">
+先完整保存新副本，再一次性切换指针。未切换前，旧副本仍是有效版本。
+</p>
+</section>
+
+<div class="heading" style="margin-top:13px">
+<strong>真实写入次序</strong>
+<span class="pill">逐步持久化</span>
+</div>
+<div class="steps" id="stepsList" tabindex="0" aria-label="全部写入步骤，可键盘滚动"></div>
+<div class="meter" aria-label="正常写入步骤进度">
+<div id="progressFill"></div>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+<button id="crash" type="button">模拟崩溃</button>
+<button id="recover" type="button" disabled>执行恢复</button>
+</div>
+
+<div class="crash-badge">
+<b>运行与恢复状态</b>
+<span id="crashState">正常执行中 · 尚未崩溃</span>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">原始余额A100、B100</strong>
+<p id="statusText">第一步先把A的新值70写入持久日志，原地数据保持100/100。</p>
+</div>
+
+<p class="note">
+新值日志以“完整新值日志已持久化且commit已持久化”为恢复依据。
+随影以“新副本先完整持久化，再原子切换有效版本指针”为前提。
+这里仅模拟这两种顺序与崩溃恢复，不展开底层硬件实现。
+</p>
+</section>
+</main>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const sequences={
+log:[
+"持久写入日志：A的新值",
+"持久写入日志：B的新值",
+"持久写入commit记录",
+"复制A的新值到原地数据",
+"复制B的新值到原地数据"
+],
+shadow:[
+"写入新副本的A，旧副本不变",
+"完整写入新副本的B",
+"原子切换有效版本指针"
+]
+};
+let state,title,explain;
+function amount(){
+const s=$("amount").value.trim();
+if(!/^\d+$/.test(s))return null;
+const n=Number(s);
+return Number.isSafeInteger(n)&&n>=1&&n<=100?n:null;
+}
+function method(){return $("method").value}
+function target(){
+const n=amount();
+return n===null?null:{a:100-n,b:100+n};
+}
+function initialize(){
+state={
+phase:0,
+disk:{a:100,b:100},
+log:{a:null,b:null,commit:false,discarded:false},
+shadow:{a:null,b:null,complete:false,discarded:false},
+pointer:"old",
+crashed:false,recovered:false
+};
+const t=target();
+title=t?"原始余额A100、B100":"转账金额无效";
+explain=!t?
+"请输入1～100的整数。旧推演已清空，不允许继续执行或恢复。":
+method()==="log"?
+"第一步先把A的新值"+t.a+"写入持久日志，原地数据仍是100/100。":
+"第一步在未发布的新副本中写入A="+t.a+"，旧副本100/100保持有效。";
+render();
+}
+function normalStep(){
+const t=target();
+if(!t||state.crashed||state.recovered)return;
+const mode=method(),max=sequences[mode].length;
+if(state.phase>=max)return;
+state.phase++;
+const s=state.phase;
+if(mode==="log"){
+if(s===1){
+state.log.a=t.a;
+title="① 日志A="+t.a+"已持久化";
+explain="只有第一条新值记录，日志不完整，原地余额仍100/100，未提交。";
+}else if(s===2){
+state.log.b=t.b;
+title="② 两条新值日志均已持久化";
+explain="A新值"+t.a+"、B新值"+t.b+"已齐全，但commit尚未持久化；此刻崩溃仍保留原100/100。";
+}else if(s===3){
+if(state.log.a!==t.a||state.log.b!==t.b){
+state.phase--;return;
+}
+state.log.commit=true;
+title="③ 完整日志之后，commit已持久化";
+explain="转账已有持久提交记录，原地磁盘仍为100/100。之后若崩溃，可按完整日志恢复新值。";
+}else if(s===4){
+state.disk.a=t.a;
+title="④ 仅复制A的新值：盘上合计"+(state.disk.a+state.disk.b);
+explain="原地A="+t.a+"、B=100，暂时合计"+(state.disk.a+state.disk.b)+
+"；这是分步写回的中间态，不是完整转账结果。已提交日志足以恢复B的新值。";
+}else{
+state.disk.b=t.b;
+title="⑤ 原地两条记录均已更新";
+explain="A="+t.a+"、B="+t.b+"，合计200。正常写回完成。";
+}
+}else{
+if(s===1){
+state.shadow={a:t.a,b:100,complete:false,discarded:false};
+title="① 新副本仅写入A="+t.a;
+explain="新副本此时为"+t.a+"/100，尚不完整且未发布；有效版本仍是旧100/100。";
+}else if(s===2){
+state.shadow.b=t.b;
+state.shadow.complete=true;
+title="② 新副本"+t.a+"/"+t.b+"完整持久化";
+explain="新副本合计200，但指针仍指旧副本。即使现在崩溃，仍恢复旧100/100。";
+}else{
+if(!state.shadow.complete){state.phase--;return;}
+state.pointer="new";
+title="③ 有效版本指针原子切换到新副本";
+explain="完整新副本被正式发布。有效余额变为"+
+t.a+"/"+t.b+"，合计200；旧副本仍保留100/100。";
+}
+}
+render();
+}
+function crash(){
+if(!target()||state.crashed||state.recovered)return;
+state.crashed=true;
+title="模拟崩溃：正常步骤冻结";
+if(method()==="log"){
+explain="崩溃时原地磁盘为"+state.disk.a+"/"+state.disk.b+
+"，盘上合计"+(state.disk.a+state.disk.b)+"。"+
+(state.log.commit?
+"commit已持久化且两条日志完整；恢复时会将新值写回原地数据。":
+"commit尚未持久化；恢复时不能把这笔转账当作已提交。");
+}else{
+explain="崩溃时有效指针仍指向"+
+(state.pointer==="old"?"旧副本100/100。":"新副本。")+
+(state.pointer==="old"?
+"未发布的新副本即使部分或全部写好，也不会成为有效版本。":
+"指针已切换，恢复将读取完整的新副本。");
+}
+render();
+}
+function recover(){
+const t=target();
+if(!t||!state.crashed||state.recovered)return;
+if(method()==="log"){
+if(state.log.commit&&state.log.a===t.a&&state.log.b===t.b){
+state.disk.a=state.log.a;
+state.disk.b=state.log.b;
+title="恢复完成：按已提交日志写回两条新值";
+explain="持久commit及完整日志均存在，恢复后A="+state.disk.a+
+"、B="+state.disk.b+"、合计200。崩溃前不完整的原地中间态已被修复。";
+}else{
+state.disk={a:100,b:100};
+state.log.a=null;
+state.log.b=null;
+state.log.discarded=true;
+title="恢复完成：未提交，不修改原始余额";
+explain="没有持久commit，未提交日志被忽略并丢弃。A100、B100，合计200；不会凭部分日志强行完成转账。";
+}
+}else{
+if(state.pointer==="new"&&state.shadow.complete){
+title="恢复完成：读取已发布的新副本";
+explain="原子指针已指向完整新副本，恢复后有效余额为"+
+state.shadow.a+"/"+state.shadow.b+"，合计200。";
+}else{
+state.pointer="old";
+state.shadow={a:null,b:null,complete:false,discarded:true};
+title="恢复完成：继续使用旧副本";
+explain="指针没有切换，新副本不论部分完成还是已完整保存，都未正式发布。恢复读取旧100/100，合计200。";
+}
+}
+state.recovered=true;
+render();
+}
+function make(tag,cls,value){
+const el=document.createElement(tag);
+el.className=cls;
+if(value!==undefined)el.textContent=String(value);
+return el;
+}
+function renderSteps(){
+const box=$("stepsList");
+box.replaceChildren();
+const list=sequences[method()];
+list.forEach((name,i)=>{
+const row=make("div","step"+
+(i<state.phase?" done":i===state.phase&&!state.crashed&&!state.recovered?" current":""));
+row.append(make("span","",i+1));
+row.append(make("strong","",name));
+box.append(row);
+});
+}
+function render(){
+const t=target(),valid=!!t,mode=method();
+$("amount").setAttribute("aria-invalid",String(!valid));
+$("targetA").textContent=valid?t.a:"—";
+$("targetB").textContent=valid?t.b:"—";
+$("logView").hidden=mode!=="log";
+$("shadowView").hidden=mode!=="shadow";
+const max=sequences[mode].length;
+$("progress").textContent=valid?
+"第 "+state.phase+" / "+max+" 步":"参数无效";
+$("progressFill").style.width=valid?
+(state.phase/max*100)+"%":"0%";
+$("effectiveHeading").textContent=mode==="log"?
+"当前磁盘原地数据":"当前有效版本的余额";
+$("diskHeading").textContent=mode==="log"?
+"原地磁盘数据":"持久旧副本（始终不原地覆盖）";
+$("diskLabel").textContent=mode==="log"?
+"原地账户记录":"旧版本账户记录";
+$("diskA").textContent=state.disk.a;
+$("diskB").textContent=state.disk.b;
+$("diskTotal").textContent=state.disk.a+state.disk.b;
+const incomplete=mode==="log"&&
+state.disk.a+state.disk.b!==200;
+$("diskCard").classList.toggle("warning",incomplete);
+$("diskStatus").textContent=incomplete?
+"尚未完成写回 · 中间态":"盘上数据完整";
+let effective;
+if(mode==="log"){
+effective=state.disk;
+$("effectiveLabel").textContent=
+incomplete?"原地写回中":state.log.commit?"已提交":"原始余额";
+$("effectiveState").textContent=incomplete?
+"注意：原地数据暂时不平衡":
+state.log.commit?"已有提交记录":"当前仍是旧余额";
+$("effectiveReason").textContent=incomplete?
+"此处只是原地分步写回状态，不能算作恢复完成；完整已提交日志仍可恢复合计200。":
+state.log.commit?
+"提交记录已持久化；原地数据是否全部写回，可以继续逐步观察。":
+"没有持久提交记录，原始账户合计200。";
+}else{
+effective=state.pointer==="new"?
+{a:state.shadow.a,b:state.shadow.b}:{a:100,b:100};
+$("effectiveLabel").textContent=state.pointer==="new"?
+"新副本已发布":"旧副本仍有效";
+$("effectiveState").textContent=state.pointer==="new"?
+"有效指针 → 新副本":"有效指针 → 旧副本";
+$("effectiveReason").textContent=state.pointer==="new"?
+"新副本完整持久化后，指针已经原子切换；当前可见的是新余额。":
+"尚未原子切换指针，新副本不会影响当前有效余额。";
+}
+$("effectiveA").textContent=effective.a;
+$("effectiveB").textContent=effective.b;
+$("effectiveTotal").textContent=effective.a+effective.b;
+$("logA").textContent=state.log.a===null?"—":state.log.a;
+$("logB").textContent=state.log.b===null?"—":state.log.b;
+$("commitState").textContent=state.log.commit?
+"已持久化 · 事务已提交":
+state.log.discarded?"未提交日志已忽略":"未持久化 · 尚未提交";
+$("logCondition").textContent=state.log.commit?
+"只有完整日志已持久化后才写入commit。即使原地尚未写完，也具备恢复新值的依据。":
+state.log.discarded?
+"恢复时因缺少commit，忽略并丢弃了未提交日志。":
+state.log.a!==null&&state.log.b!==null?
+"两条新值已持久化，但没有commit，尚不能认定转账已经提交。":
+"完整新值日志和commit尚未准备好，原地数据不得提前覆盖。";
+$("shadowA").textContent=state.shadow.a===null?"—":state.shadow.a;
+$("shadowB").textContent=state.shadow.b===null?"—":state.shadow.b;
+$("pointerState").textContent=state.pointer==="new"?
+"新副本 · 已原子切换":"旧副本 · 尚未切换";
+$("shadowState").textContent=state.shadow.discarded?
+"崩溃后未发布副本已放弃；旧版本仍有效。":
+state.pointer==="new"?
+"新副本完整保存后才原子切换指针；当前余额读取新副本。":
+state.shadow.complete?
+"新副本已完整保存，但尚未发布，当前仍读取旧副本。":
+state.shadow.a!==null?
+"只写好A，新副本尚不完整；不能切换有效指针。":
+"新副本尚未写入；当前全部读取旧副本。";
+const finished=state.phase>=max;
+$("next").disabled=!valid||state.crashed||state.recovered||finished;
+$("crash").disabled=!valid||state.crashed||state.recovered;
+$("recover").disabled=!valid||!state.crashed||state.recovered;
+$("next").textContent=!valid?"参数无效":
+state.crashed?"崩溃后已冻结":
+state.recovered?"恢复完成":
+finished?"正常写入完成":"下一步 →";
+$("crashState").textContent=!valid?
+"参数无效 · 旧过程已清空":
+state.recovered?"恢复已完成 · 请重来以重新演示":
+state.crashed?"模拟崩溃中 · 只能执行恢复":
+finished?"正常步骤完成 · 仍可模拟崩溃":
+"正常执行中 · 尚未崩溃";
+$("statusTitle").textContent=valid?title:"转账金额无效";
+$("statusText").textContent=valid?explain:
+"请输入1～100的整数。原有写入步骤、日志、副本与结果已经清除；不能继续推进。";
+renderSteps();
+}
+$("amount").addEventListener("input",initialize);
+$("method").addEventListener("change",initialize);
+$("next").addEventListener("click",normalStep);
+$("crash").addEventListener("click",crash);
+$("recover").addEventListener("click",recover);
+$("reset").addEventListener("click",initialize);
+initialize();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#targetA", "#targetB", "#effectiveA", "#effectiveB", "#effectiveTotal", "#diskA", "#diskB", "#diskTotal", "#logA", "#logB", "#commitState", "#shadowA", "#shadowB", "#pointerState", "#crashState", "#statusTitle"], "meters": ["#progressFill"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

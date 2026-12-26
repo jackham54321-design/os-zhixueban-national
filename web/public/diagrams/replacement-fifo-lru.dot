@@ -1,0 +1,21 @@
+digraph Replacement {
+  graph [rankdir=TB, bgcolor="transparent", pad="0.2", nodesep="0.45", ranksep="0.5", fontname="PingFang SC"];
+  node [shape=box, style="rounded,filled", fillcolor="#edf4ed", color="#245c48", fontcolor="#193b30", fontname="PingFang SC", fontsize=14, margin="0.22,0.15"];
+  edge [color="#245c48", fontcolor="#245c48", fontname="PingFang SC", fontsize=12, arrowsize=0.8];
+
+  initial [label="3 个页框先装入 1、2、3"];
+  hit [label="再次访问 1：命中"];
+  request [label="接着访问新页 4：必须腾出一框"];
+  fifo [label="FIFO：装入先后仍是 1、2、3\n淘汰最早装入的 1", fillcolor="#e8f1f7", color="#34617d", fontcolor="#25495f"];
+  lru [label="LRU：最近刚用过 1\n淘汰最久未用的 2", fillcolor="#f7eee4", color="#a5653e", fontcolor="#74482f"];
+  fifo_result [label="FIFO 页框：4、2、3", fillcolor="#e8f1f7", color="#34617d", fontcolor="#25495f"];
+  lru_result [label="LRU 页框：1、4、3", fillcolor="#f7eee4", color="#a5653e", fontcolor="#74482f"];
+
+  initial -> hit -> request;
+  request -> fifo [label="按装入时间"];
+  request -> lru [label="按最近使用时间"];
+  fifo -> fifo_result [color="#34617d"];
+  lru -> lru_result [color="#a5653e"];
+  { rank=same; fifo; lru; }
+  { rank=same; fifo_result; lru_result; }
+}

@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Operating Systems Course Agent PostgreSQL backup
+
+[Timer]
+OnCalendar=*-*-* 03:17:00
+RandomizedDelaySec=30m
+Persistent=true
+Unit=os-agent-backup.service
+
+[Install]
+WantedBy=timers.target

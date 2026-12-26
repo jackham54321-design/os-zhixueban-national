@@ -1,0 +1,224 @@
+/* The approved A+C reading language across the real application. */
+:root {
+  --paper: #f7f5ed;
+  --panel: #fffef9;
+  --ink: #26382d;
+  --muted: #626d60;
+  --line: #d9decf;
+  --accent: #365d3c;
+  --tint: #edf2df;
+  --lime: #d6e99c;
+  --cp-accent: #365d3c;
+  --cp-tint: #edf2df;
+  --cp-muted: #626d60;
+  --cp-line: #d9decf;
+  --color-text: var(--ink);
+  --color-text-muted: var(--muted);
+  color: var(--ink);
+  background: var(--paper);
+}
+body { background: var(--paper); }
+.system-fusion { min-height: 100vh; }
+.system-fusion a, .system-fusion a:visited { color: var(--accent); }
+.fusion-masthead { max-width: 1490px; width: 92%; margin: 0 auto; padding: 26px 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--line); }
+.fusion-brand { display: flex; gap: 13px; align-items: center; color: var(--ink); text-decoration: none; }
+.fusion-brand-mark { font-family: Georgia, "Songti SC", serif; font-size: 42px; font-weight: 800; letter-spacing: -4px; line-height: 1; }
+.fusion-brand-mark > span { color: var(--accent); }
+.fusion-brand-name { font-size: 15px; font-weight: 700; letter-spacing: 2px; }
+.fusion-brand-name small { display: block; font-size: 8px; letter-spacing: 2.3px; margin-top: 4px; }
+.fusion-motto, .fusion-service-label { margin: 0; color: var(--muted); font-size: 12px; }
+.fusion-skip-link { position: fixed; z-index: 20; top: -100px; left: 20px; padding: 12px; background: var(--panel); color: var(--ink); }
+.fusion-skip-link:focus { top: 12px; }
+.system-fusion :where(button, a, input, textarea, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.system-fusion :where(button, input, textarea, select) { border-radius: 8px; }
+.system-fusion button { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+.system-fusion button:disabled { cursor: not-allowed; }
+.system-fusion :where(.secondary-action, .access-switch) { color: var(--accent); background: transparent; border-color: var(--line); }
+.system-fusion .eyebrow, .system-fusion .route-kicker { color: var(--accent); }
+.system-fusion :where(h1, h2, .product-name, .catalog-intro) { font-family: "Songti SC", "STSong", Georgia, serif; }
+.system-fusion h1 { font-size: clamp(30px, 4vw, 52px); line-height: 1.3; letter-spacing: -0.025em; }
+.system-fusion h2 { line-height: 1.45; letter-spacing: -0.015em; }
+.system-fusion .access-page { width: min(1490px, 92%); padding: 30px 0 70px; }
+.system-fusion .access-shell { border: none; border-radius: 0; background: transparent; box-shadow: none; gap: 8%; padding: 50px 3%; }
+.system-fusion .access-brand { background: transparent; padding: 20px 0; justify-content: flex-start; gap: 20px; }
+.system-fusion .access-brand .product-summary { color: var(--muted); font-size: 17px; line-height: 1.9; }
+.system-fusion .access-brand .eyebrow { margin: 0 0 8px; }
+.system-fusion .access-brand .product-name { margin: 0; color: var(--ink); font-size: clamp(32px, 4vw, 48px); line-height: 1.4; }
+.system-fusion .access-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: none; padding: 32px; }
+.system-fusion .session-bar { background: transparent; border: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 14px 0 18px; margin-bottom: 28px; }
+.system-fusion .session-bar .eyebrow { font-size: 10px; margin-bottom: 5px; }
+.system-fusion .session-bar strong { font-size: 15px; }
+.system-fusion .workspace { width: 100%; min-width: 0; padding: 0; margin-top: 28px; border: none; border-radius: 0; background: transparent; }
+.fusion-workspace { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 4.5%; align-items: start; }
+.fusion-route-content { min-width: 0; }
+.fusion-navigation { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; padding-right: 16px; scrollbar-width: thin; }
+.fusion-service-nav { display: grid; gap: 3px; padding-bottom: 25px; border-bottom: 1px solid var(--line); margin-bottom: 30px; }
+.fusion-service-nav a { padding: 9px 0; color: var(--muted); text-decoration: none; font-size: 14px; }
+.fusion-service-nav a.router-link-exact-active { color: var(--accent); font-weight: 700; }
+.fusion-path-nav { display: grid; gap: 3px; padding-bottom: 22px; }
+.fusion-path-nav a { padding: 8px 0; font-size: 13px; color: var(--muted); text-decoration: none; }
+.fusion-path-nav a.router-link-exact-active { color: var(--accent); font-weight: 700; }
+.fusion-account-menu { position: relative; font-size: 13px; }
+.fusion-account-menu > summary { cursor: pointer; padding: 12px; min-height: 44px; color: var(--accent); }
+.fusion-account-menu-body { position: absolute; right: 0; z-index: 10; width: min(300px, 78vw); padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #26382d12; }
+.fusion-account-menu-body .account-tools { margin: 0 0 14px; padding: 0; justify-content: flex-start; flex-wrap: wrap; }
+.fusion-account-menu-body button { width: 100%; white-space: normal; }
+.fusion-operation-nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 15px 0 30px; }
+.fusion-operation-nav:empty { display: none; }
+.fusion-operation-nav a { padding: 10px 0; color: var(--accent); font-size: 13px; }
+.system-fusion :where(.route-card, .course-overview, .record-summary, .knowledge-point-context, .learning-order-card, .learning-objective-card, .inheritance-review-section, .review-card, .admin-roles) { background: transparent; border-color: var(--line); border-radius: 0; box-shadow: none; }
+.system-fusion :where(.route-card-link, .chapter-overview-link) { transition: background-color 120ms ease; }
+.system-fusion :where(.route-card-link, .chapter-overview-link):hover { background: var(--tint); }
+.system-fusion :where(.route-index, .stage-meta, .step-label) { color: var(--accent); }
+.system-fusion .learning-link { border-color: var(--line); border-radius: 7px; color: var(--accent); background: var(--panel); }
+.system-fusion .learning-page-heading { flex-wrap: wrap; }
+.system-fusion .learning-page-heading .learning-actions { gap: 8px; }
+.system-fusion .route-topics { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; color: var(--accent); font-size: 1rem; font-weight: 650; line-height: 1.65; }
+.system-fusion .route-topics li { min-width: 0; overflow-wrap: anywhere; }
+.system-fusion .route-topics-heading { margin-top: 14px; font-weight: 500; }
+.system-fusion .route-card-meta { justify-content: flex-start; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 12px; }
+.system-fusion .beginner-chapter-summary { display: flex; align-items: center; gap: 20px; cursor: pointer; padding: 16px 0; }
+.system-fusion .beginner-chapter-summary > span:last-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 20px; }
+.system-fusion .beginner-chapter-summary strong { font-size: 1.15rem; }
+.system-fusion .beginner-chapter-summary small { color: var(--muted); font-size: 0.82rem; font-weight: 400; }
+.system-fusion .macro-route-arrow { padding-block: 5px; min-height: 28px; margin-block: -8px; }
+.system-fusion .learning-context-details { margin: 10px 0; color: var(--muted); font-size: 0.85rem; line-height: 1.7; }
+.system-fusion .learning-context-details > summary { cursor: pointer; padding-block: 8px; }
+.system-fusion .learning-context-details p { margin: 6px 0; }
+.system-fusion details[data-fold-section] > .fold-summary { display: list-item; cursor: pointer; min-height: 44px; padding-block: 12px; color: var(--accent); overflow-wrap: anywhere; }
+.system-fusion .fold-summary > :is(h2, h3, h4) { display: inline; margin: 0; font-size: 1.15rem; line-height: 1.65; }
+.system-fusion .fold-summary .fold-count { display: inline-block; margin-inline-start: 12px; color: var(--muted); font-size: 0.82rem; font-weight: 400; }
+.system-fusion details[data-fold-section]:not([open]) { margin-bottom: 18px; }
+.system-fusion details.route-card[data-fold-section] { display: block; }
+.system-fusion details[data-fold-section][open] > .fold-summary { margin-bottom: 14px; }
+.system-fusion .fold-summary .route-index { display: inline; margin-inline-end: 12px; }
+.system-fusion .route-card :where(h3, h4) { font-size: 1.05rem; line-height: 1.65; }
+.system-fusion .route-card { row-gap: 12px; }
+.system-fusion .learning-state { background: var(--tint); border: 1px solid var(--line); border-radius: 9px; color: var(--muted); line-height: 1.8; }
+.system-fusion .learning-state-error { background: #faf0ea; color: #78372c; border-color: #c5aaa0; }
+.system-fusion .record-summary-grid strong { font-family: Georgia, serif; color: var(--accent); }
+.system-fusion .practice-workspace { width: 100%; padding: 20px 0 60px; }
+.system-fusion :is(.attempt-panel, .remediation-panel, .remediation-recovery-card, .review-card) { color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: clamp(16px, 3vw, 26px); }
+.system-fusion .evaluation-card { color: var(--ink); background: var(--tint); border: 1px solid var(--line); border-radius: 10px; }
+.system-fusion :is(.attempt-heading, .question-card, .question-explanation, .remediation-route) { border-color: var(--line); }
+.system-fusion :is(.question-prompt, .question-explanation strong, .option-list label, .confidence-list label, .confidence-list legend, .rubric-grid pre, .remediation-route p, .remediation-route li) { color: var(--ink); }
+.system-fusion :is(.question-meta, .attempt-version, .review-heading, .review-columns span, .review-note span, .rubric-grid dt, .submitted-answer span, .submitted-answer small) { color: var(--muted); }
+.system-fusion .attempt-version[data-current-content-version="false"] { color: #78372c; }
+.system-fusion :is(.option-list label, .confidence-list label) { border-color: var(--line); background: var(--panel); }
+.system-fusion :is(.question-card textarea, .review-note textarea, .review-actions input) { color: var(--ink); background: var(--panel); border-color: var(--line); }
+.system-fusion .submitted-answer, .system-fusion .review-card details { color: var(--ink); background: var(--tint); }
+.system-fusion :is(.question-card > button, .attempt-actions button, .review-actions > button:first-child) { color: var(--panel); background: var(--accent); border-color: var(--accent); }
+.system-fusion .review-actions button.secondary { color: var(--accent); border-color: var(--line); background: transparent; }
+.system-fusion :where(.question-card, .attempt, .attempt-review, .review-question, .remediation-card) { border-color: var(--line); background: var(--panel); border-radius: 10px; box-shadow: none; }
+.system-fusion .admin-roles { max-width: 860px; margin: 32px auto; padding: 26px 0; }
+.system-fusion .admin-roles h2 { font-size: 36px; }
+.system-fusion .admin-roles-form { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 26px; }
+.system-fusion .teacher-course-tabs button { background: var(--panel); color: var(--ink); border-color: var(--line); }
+.system-fusion .teacher-course-tabs button.active { background: var(--tint); color: var(--accent); border-color: var(--accent); }
+.system-fusion .teacher-workspace h3 { scroll-margin-top: 30px; }
+.fusion-catalog-kicker { font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: 2px; }
+.fusion-catalog-intro { font-family: "Songti SC", "STSong", serif; font-size: 24px; line-height: 1.7; }
+.fusion-catalog-search { display: grid; gap: 9px; margin: 24px 0; font-size: 12px; color: var(--muted); }
+.fusion-catalog-search input { min-width: 0; width: 100%; padding: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+.fusion-chapter { margin-bottom: 25px; }
+.fusion-chapter h2 { display: flex; gap: 10px; font-family: inherit; font-size: 13px; font-weight: 650; }
+.fusion-chapter h2 span { color: var(--muted); font: 11px monospace; }
+.fusion-chapter > summary { cursor: pointer; min-height: 44px; padding-block: 8px; color: var(--accent); }
+.fusion-chapter > summary h2 { display: inline; line-height: 1.7; }
+.fusion-chapter > summary h2 span { margin-inline-end: 8px; }
+.fusion-chapter ul { list-style: none; padding: 0; margin: 10px 0 0; }
+.fusion-chapter li { margin: 3px 0; }
+.fusion-chapter a { display: block; padding: 10px 10px 10px 16px; border-left: 2px solid transparent; color: var(--muted); text-decoration: none; font-size: 12px; line-height: 1.7; }
+.fusion-chapter a[aria-current="page"] { border-color: var(--accent); background: var(--tint); color: var(--accent); font-weight: 700; }
+.fusion-catalog-return { display: block; padding: 15px 0; font-size: 12px; line-height: 1.8; color: var(--accent); }
+.fusion-mobile-catalog { display: none; }
+.system-fusion :where(.learning-page, .teacher-workspace, .admin-role-page) { min-width: 0; }
+.system-fusion :where(.learning-page-heading, .knowledge-point-hero) { border-radius: 0; background: transparent; border: none; border-bottom: 1px solid var(--line); padding: 14px 0 28px; }
+.system-fusion .knowledge-point-hero h2 { font-size: clamp(30px, 3.8vw, 48px); }
+.system-fusion .fusion-lesson-hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: 35px; align-items: center; padding: 35px 0 40px; }
+.fusion-lesson-objective { color: var(--muted); line-height: 1.8; }
+.system-fusion .knowledge-point-aliases { display: block; margin: 12px 0; font-size: 12px; color: var(--muted); }
+.knowledge-point-aliases summary, .fusion-lesson-context > summary { cursor: pointer; padding-block: 12px; min-height: 44px; color: var(--muted); }
+.fusion-lesson-context { border-bottom: 1px solid var(--line); margin-block: 14px; font-size: 13px; }
+.system-fusion .position-state { color: var(--muted); font-size: 12px; }
+.system-fusion .fusion-workspace:has(.exam408-focused) { grid-template-columns: minmax(0, 960px); justify-content: center; }
+.fusion-workspace:has(.exam408-focused) > .fusion-navigation { display: none; }
+.system-fusion .exam408-focused .fusion-lesson-hero { display: block; }
+.exam408-focused .fusion-hero-object, .exam408-focused .fusion-lesson-context { display: none; }
+.system-fusion .fusion-begin-reading, .system-fusion .fusion-begin-reading:visited { display: inline-flex; gap: 24px; align-items: center; padding: 14px 20px; margin-top: 12px; border-radius: 7px; text-decoration: none; color: var(--panel); background: var(--accent); font-size: 14px; font-weight: 650; }
+.fusion-hero-object { min-width: 0; align-self: start; padding: 20px; background: #f0f3e5; border: 1px solid var(--line); border-radius: 15px; }
+.fusion-hero-object > summary { cursor: pointer; min-height: 30px; color: var(--accent); font-size: 13px; line-height: 1.7; }
+.fusion-hero-object > p { color: var(--muted); font-size: 14px; line-height: 1.9; margin-top: 20px; }
+.fusion-explore-link { color: var(--accent); font-size: 13px; text-decoration: none; }
+.fusion-checkpoint-note { color: var(--muted); font-size: 12px; line-height: 1.8; }
+.fusion-reading-section { scroll-margin-top: 90px; margin: 30px 0 48px; }
+.fusion-section-title { display: flex; align-items: center; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--line); font: 600 25px/1.5 "Songti SC", "STSong", serif; }
+.fusion-section-title span { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; background: var(--lime); border-radius: 50%; font: 700 11px/1 monospace; }
+.system-fusion .original-teaching-content { background: transparent; border: none; padding: 20px 0; }
+.system-fusion .learning-page { margin-top: 0; padding-top: 0; border-top: none; }
+.system-fusion .exam408-reading-tools { background: var(--paper); border-color: var(--line); border-radius: 0; box-shadow: none; }
+.system-fusion .exam408-reading-tools nav button { background: transparent; color: var(--muted); border: none; border-radius: 0; padding: 12px 8px; }
+.system-fusion .exam408-reading-tools nav button:hover { color: var(--accent); background: var(--tint); }
+.system-fusion .fusion-hero-object .original-teaching-content { border: none; padding: 0; background: transparent; }
+.fusion-hero-object .original-teaching-heading, .fusion-hero-object .teaching-source-index { display: none; }
+.system-fusion .fusion-hero-object .teaching-block { padding: 10px 0 0; border: none; }
+.system-fusion .fusion-reader .knowledge-point-hero { background: transparent; padding-inline: 0; }
+.system-fusion .fusion-hero-object .scheduling-trace { padding: 10px 0 0; margin: 0; background: transparent; border: none; }
+.system-fusion .fusion-hero-object .scheduling-trace header { display: block; }
+.system-fusion .fusion-hero-object .scheduling-trace header .eyebrow { display: none; }
+.system-fusion .fusion-hero-object .scheduling-trace header strong { font-size: 12px; }
+.system-fusion .fusion-hero-object .trace-definition { margin: 8px 0 12px; font-size: 11px; }
+.system-fusion .fusion-hero-object .trace-reason { font-size: 12px; min-height: 50px; }
+.system-fusion .fusion-hero-object .trace-lane { min-height: 64px; }
+.system-fusion .fusion-hero-object .trace-segment { min-height: 64px; }
+.system-fusion .fusion-hero-object .trace-controls > span { display: none; }
+.system-fusion .fusion-hero-object .trace-modes button { font-size: 12px; padding: 8px 12px; }
+.fusion-hero-object .teaching-image-frame img { max-height: 320px; object-fit: contain; }
+.system-fusion .exam408-reader .original-teaching-content { border: none; border-radius: 0; padding: 24px 0; background: transparent; }
+.system-fusion .exam408-reader .original-teaching-heading { border-bottom: 1px solid var(--line); padding-bottom: 20px; }
+.system-fusion .exam408-reader .exam408-reading-tools { border-radius: 0; border: none; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); box-shadow: none; background: var(--paper); padding: 12px 0; }
+.system-fusion :where(.teaching-content, .teaching-block) { background: transparent; box-shadow: none; }
+.system-fusion .teaching-block { border-radius: 0; border: none; border-bottom: 1px solid var(--line); padding: 26px 0; }
+.system-fusion :where(.teaching-block p, .teaching-block li) { font-size: var(--exam408-reading-size, 18px); line-height: 1.95; }
+.system-fusion .teaching-block .teaching-block-label { font-size: 11px; letter-spacing: 1px; color: var(--muted); }
+.system-fusion .teaching-source-index { font-size: 12px; color: var(--muted); line-height: 1.8; margin-top: 24px; }
+.system-fusion .teaching-source-index summary { min-height: 44px; cursor: pointer; }
+.system-fusion :where(.formative-checkpoint, .exam408-scheduling-lab) { background: var(--tint); border: 1px solid var(--line); border-radius: 12px; }
+.system-fusion .inline-error { border-color: #9c4638; color: #78372c; background: #faf0ea; }
+.system-fusion .inline-success { border-color: var(--line); color: var(--accent); background: var(--tint); }
+.system-fusion .exam-training-result > button { margin-top: 12px; margin-right: 8px; background: transparent; color: var(--accent); border-color: var(--line); }
+.system-fusion .account-danger-action, .system-fusion button.danger { color: #78372c; background: #faf0ea; border-color: #c5aaa0; }
+@media (max-width: 1000px) {
+  .fusion-workspace { grid-template-columns: 185px minmax(0, 1fr); gap: 25px; }
+  .fusion-motto { display: none; }
+}
+@media (max-width: 700px) {
+  .fusion-masthead { width: calc(100% - 36px); padding: 20px 0; gap: 14px; }
+  .fusion-brand-mark { font-size: 32px; }
+  .fusion-brand-name { font-size: 12px; }
+  .fusion-service-label { font-size: 10px; }
+  .system-fusion .access-page { width: calc(100% - 36px); padding-top: 20px; }
+  .system-fusion .access-shell { padding: 10px 0; gap: 22px; }
+  .system-fusion .access-panel { padding: 22px 18px; }
+  .fusion-workspace { display: block; }
+  .fusion-navigation { position: static; max-height: none; padding: 0; margin-bottom: 25px; overflow: visible; }
+  .fusion-mobile-catalog { display: flex; width: 100%; justify-content: space-between; border: 1px solid var(--line); background: transparent !important; color: var(--ink) !important; padding: 14px; }
+  .fusion-navigation-body { display: none; padding: 20px 12px; border-bottom: 1px solid var(--line); }
+  .fusion-navigation-body.is-open { display: block; }
+  .fusion-service-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .system-fusion .knowledge-point-hero h2 { font-size: 30px; }
+  .system-fusion .fusion-lesson-hero { grid-template-columns: 1fr; gap: 22px; padding: 20px 0 28px; }
+  .fusion-hero-object { width: 100%; padding: 16px; }
+  .system-fusion .exam408-reading-tools nav { width: 100%; flex-wrap: nowrap; overflow-x: auto; }
+  .system-fusion .exam408-reading-tools nav button { flex-shrink: 0; white-space: nowrap; font-size: 12px; }
+  .system-fusion .exam408-reading-tools { gap: 6px; }
+  .system-fusion .exam408-reading-settings { margin-left: auto; }
+  .system-fusion .session-bar { flex-direction: row; align-items: center; gap: 12px; margin-bottom: 20px; padding: 12px 0; }
+  .system-fusion .session-bar strong { font-size: 14px; }
+  .system-fusion .session-bar span { font-size: 12px; }
+  .system-fusion .learning-page-heading { display: block; }
+  .system-fusion .chapter-practice-card > button { grid-column: 1 / -1; justify-self: stretch; }
+  .system-fusion .learning-page-heading .learning-actions { margin-top: 18px; }
+  .fusion-path-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .system-fusion * { scroll-behavior: auto !important; transition-duration: 0s !important; } }

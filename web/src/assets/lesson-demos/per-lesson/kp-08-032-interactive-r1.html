@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第61课 · SCAN与C-SCAN磁头路线</title>
+<style>
+:root{
+  --b:#2f4ed1;--ink:#243047;--muted:#526078;
+  --line:#cbd3df;--soft:#f1f4ff;--cream:#faf9f4;
+  --green:#087c67;--amber:#b35a13;--purple:#7753a5
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,"PingFang SC",sans-serif
+}
+main{width:100%;max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}
+.intro,.note{font-size:13px;color:var(--muted);line-height:1.65}
+.intro{margin-bottom:12px}
+button,input,select{font:inherit}
+button{
+  min-width:0;min-height:44px;padding:8px 10px;
+  border:1.5px solid var(--line);border-radius:11px;
+  background:#fff;color:var(--ink);font-weight:750;
+  cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation
+}
+button:focus-visible,input:focus-visible,select:focus-visible,
+.history:focus-visible{
+  outline:3px solid #90a5ff;outline-offset:2px
+}
+button:disabled{opacity:.52;cursor:default}
+.board{
+  border:1.5px solid var(--line);border-radius:17px;
+  padding:13px;background:white;
+  box-shadow:0 3px 0 rgba(36,48,71,.06)
+}
+.inputs,.options{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px
+}
+.field{min-width:0}
+.field label{display:block;font-size:12px;font-weight:800;margin-bottom:5px}
+.field input,.field select{
+  display:block;width:100%;min-width:0;min-height:44px;
+  border:1.5px solid #aebbd0;border-radius:10px;
+  padding:8px;background:#fff;color:var(--ink);font-weight:750
+}
+.field input[aria-invalid=true]{
+  border-color:#ad4039;background:#fff5f2
+}
+.options{margin-top:9px}
+.presets{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:6px;margin-top:9px
+}
+.presets button{font-size:12px;padding-inline:5px}
+.presets button[aria-pressed=true]{
+  background:#edf1ff;border-color:var(--b);color:var(--b)
+}
+.heading{
+  display:flex;justify-content:space-between;align-items:center;
+  flex-wrap:wrap;gap:7px;margin:13px 0 8px
+}
+.heading strong{font-size:15px}
+.pill{
+  padding:4px 10px;border-radius:20px;background:#edf1ff;
+  color:var(--b);font-size:12px;font-weight:800
+}
+.policy{
+  margin-top:10px;padding:10px;
+  border:1px solid #d5c7e7;border-radius:11px;background:#faf7fd
+}
+.policy b{display:block;color:var(--purple);font-size:13px}
+.policy p{font-size:12px;color:#554967;margin-top:4px}
+.metrics{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:7px
+}
+.metric{
+  min-width:0;padding:9px 4px;text-align:center;
+  border:1px solid var(--line);border-radius:10px;background:#f8faff
+}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--purple)}
+.metric:nth-child(3){border-top:3px solid var(--green)}
+.metric:nth-child(4){border-top:3px solid var(--amber)}
+.metric small{display:block;color:var(--muted);font-size:11px}
+.metric strong{
+  display:block;font-size:clamp(16px,3vw,22px);
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+#moveTotal{color:var(--purple)}
+#serviceCount{color:var(--green)}
+.rail{
+  position:relative;height:23px;margin:19px 7px 7px;
+  border:1.5px solid #b9c6d8;border-radius:12px;
+  background:#f2f5fb
+}
+.rail-movement{
+  position:absolute;top:5px;height:10px;border-radius:6px;
+  background:#c1cbee
+}
+.rail-movement.wrap{background:#dcc4ed}
+.rail-movement.endpoint{background:#f5d8a9}
+.marker{
+  position:absolute;top:-7px;width:12px;height:34px;
+  border:2px solid white;border-radius:7px;
+  transform:translateX(-50%);
+  background:var(--b);box-shadow:0 0 0 1px var(--b)
+}
+.marker.target{
+  background:var(--green);box-shadow:0 0 0 1px var(--green)
+}
+.axis{
+  display:flex;justify-content:space-between;
+  font-size:11px;color:var(--muted)
+}
+.legend{
+  display:flex;flex-wrap:wrap;gap:9px;margin-top:9px;
+  font-size:11px;color:var(--muted)
+}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.dot{width:11px;height:11px;border-radius:3px}
+.progress-track{
+  height:8px;background:#e6ebf5;border-radius:9px;
+  overflow:hidden;margin:11px 0 0
+}
+#progressFill{
+  width:0;height:100%;background:var(--b);
+  border-radius:9px;transition:width 220ms ease
+}
+.next-card{
+  margin-top:10px;padding:10px;border:1px solid #d7dfec;
+  border-radius:11px;background:#f8faff
+}
+.next-card small{display:block;color:var(--muted);font-size:12px}
+#nextStop{display:block;color:var(--b);font-size:15px;margin-top:3px}
+.sequence{
+  display:flex;flex-wrap:wrap;gap:5px;align-items:center;
+  min-height:31px
+}
+.chip{
+  display:inline-flex;align-items:baseline;gap:4px;
+  padding:5px 8px;border:1px solid #99cbb6;
+  background:#e8f7ef;border-radius:8px;
+  color:#086c5b;font-size:12px;font-weight:800
+}
+.chip small{font-size:10px;color:#386a60}
+.history{
+  max-height:180px;overflow-y:auto;
+  border:1px solid #dfe5ed;border-radius:10px;
+  padding:6px;background:#fafbfe;scrollbar-gutter:stable
+}
+.history-row{
+  display:grid;grid-template-columns:24px minmax(0,1fr) auto;
+  gap:5px;align-items:center;
+  padding:6px 5px;border-bottom:1px solid #e1e5ed;
+  font-size:11px
+}
+.history-row:last-child{border-bottom:0}
+.history-row small{font-size:11px;color:var(--muted)}
+.history-row strong{font-size:12px;overflow-wrap:anywhere}
+.history-row span:last-child{
+  font-weight:800;color:var(--purple);
+  font-variant-numeric:tabular-nums
+}
+.history-row.wrap{background:#f4ecfb}
+.history-row.endpoint{background:#fff3e2}
+.history-row.service{background:#eff9f4}
+.history-empty{font-size:12px;color:var(--muted);padding:8px}
+.controls{display:flex;gap:8px;margin-top:12px}
+#next{flex:1;background:var(--b);border-color:var(--b);color:#fff}
+#status{
+  margin-top:12px;padding:11px 13px;min-height:78px;
+  border-left:4px solid var(--b);
+  border-radius:0 10px 10px 0;background:var(--soft)
+}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:10px}
+@media(max-width:390px){
+  main{padding:9px 6px}
+  .board{padding:10px 7px}
+  .metrics{grid-template-columns:1fr 1fr}
+  .presets{grid-template-columns:1fr 1fr}
+}
+@media(max-width:260px){
+  .inputs,.options{grid-template-columns:1fr}
+  .metric strong{font-size:18px}
+  .history-row{grid-template-columns:19px minmax(0,1fr) auto;gap:3px}
+}
+html.no-motion #progressFill{transition:none!important}
+button{min-width:44px}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+button,#reset{min-width:44px!important}
+</style>
+<style data-layout-repair="site-layout-20261021">
+@media(max-width:340px){.presets>button:last-child:nth-child(odd){grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+<h1>磁头扫到请求就回头，还是走到盘边？</h1>
+<p class="intro">
+同样的SCAN与C-SCAN，若题设规定的转向位置不同，移动总距离也会不同。逐站服务，分清真实请求、物理端点与回卷。
+</p>
+
+<section class="board">
+<div class="inputs">
+<div class="field">
+<label for="startInput">初始磁头（0～199）</label>
+<input id="startInput" type="text" inputmode="numeric" value="53">
+</div>
+<div class="field">
+<label for="queueInput">请求序列（1～12项，逗号隔开）</label>
+<input id="queueInput" type="text" value="98,183,37,122,14,124,65,67" spellcheck="false">
+</div>
+</div>
+
+<div class="options">
+<div class="field">
+<label for="algorithm">磁盘调度算法</label>
+<select id="algorithm">
+<option value="SCAN">SCAN · 往返扫描</option>
+<option value="CSCAN">C-SCAN · 单向循环</option>
+</select>
+</div>
+<div class="field">
+<label for="direction">初始扫描方向</label>
+<select id="direction">
+<option value="up">向大磁道</option>
+<option value="down">向小磁道</option>
+</select>
+</div>
+<div class="field" style="grid-column:1/-1">
+<label for="convention">路线终点口径</label>
+<select id="convention">
+<option value="course">课件示例：到最后请求转向 / 回卷</option>
+<option value="endpoint">题设端点：到物理端点0 / 199</option>
+</select>
+</div>
+</div>
+
+<div class="presets" role="group" aria-label="切换预设路线">
+<button type="button" data-preset="default">默认53 · 8请求</button>
+<button type="button" data-preset="schoolScan">本校42 · SCAN</button>
+<button type="button" data-preset="schoolCscan">本校42 · C-SCAN</button>
+<button type="button" data-preset="exam72">备考72 · 7请求</button>
+<button type="button" data-preset="school58">本校58 · 5请求</button>
+</div>
+
+<div class="policy">
+<b id="policyTitle">课件示例口径 · SCAN</b>
+<p id="policyText">
+只到当前方向的最后一个请求，再反向服务另一侧；不额外走到磁盘端点。
+</p>
+</div>
+
+<div class="heading">
+<strong>真实磁头位置与服务进度</strong>
+<span class="pill" id="progress">动作 0 / 8</span>
+</div>
+<div class="metrics">
+<div class="metric">
+<small>当前磁头</small><strong id="head">53</strong>
+</div>
+<div class="metric">
+<small>累计移动磁道</small><strong id="moveTotal">0</strong>
+</div>
+<div class="metric">
+<small>已服务 / 请求总数</small><strong id="serviceCount">0 / 8</strong>
+</div>
+<div class="metric">
+<small>平均移动 / 请求</small><strong id="average">—</strong>
+</div>
+</div>
+<div class="progress-track" aria-label="物理动作进度">
+<div id="progressFill"></div>
+</div>
+
+<div class="rail" aria-label="0到199磁道的当前磁头和下一站">
+<span class="rail-movement" id="movement"></span>
+<span class="marker" id="headMarker"></span>
+<span class="marker target" id="targetMarker"></span>
+</div>
+<div class="axis"><span>磁道0</span><span>磁道199</span></div>
+<div class="legend">
+<span><i class="dot" style="background:#2f4ed1"></i>当前磁头</span>
+<span><i class="dot" style="background:#087c67"></i>下一站</span>
+<span><i class="dot" style="background:#b35a13"></i>额外端点</span>
+<span><i class="dot" style="background:#7753a5"></i>回卷</span>
+</div>
+
+<div class="next-card">
+<small>下一次物理动作</small>
+<strong id="nextStop">服务请求：磁道65</strong>
+<small id="nextReason">真实请求才计入已服务数</small>
+</div>
+
+<div class="heading">
+<strong>已服务请求次序</strong>
+<span class="pill">保留重复请求</span>
+</div>
+<div class="sequence" id="serviceSequence">
+<span class="history-empty">尚未服务请求</span>
+</div>
+
+<div class="heading">
+<strong>完整移动记录</strong>
+<span class="pill">可滚动查看全部步骤</span>
+</div>
+<div class="history" id="history" tabindex="0" aria-label="完整路线历史，可用键盘上下滚动">
+<div class="history-empty">尚无移动记录</div>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一站 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">准备按当前口径扫描</strong>
+<p id="statusText">下一步服务当前方向最近的真实请求。</p>
+</div>
+<p class="note">
+物理端点、回卷都计入磁头移动距离，但不增加服务请求数。课件示例的175、162等数值依据“到最后请求转向”口径，不可直接用另一种端点口径判错。全部请求完成即停；仍有反侧请求时，按当前口径转向或回卷。持续到来的请求不在本题中模拟。
+</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const presets={
+default:{start:53,queue:[98,183,37,122,14,124,65,67],algo:"SCAN",dir:"up",conv:"course"},
+schoolScan:{start:42,queue:[35,24,45,57,98,112,144,181],algo:"SCAN",dir:"down",conv:"course"},
+schoolCscan:{start:42,queue:[35,24,45,57,98,112,144,181],algo:"CSCAN",dir:"up",conv:"course"},
+exam72:{start:72,queue:[98,37,122,14,124,65,82],algo:"SCAN",dir:"up",conv:"course"},
+school58:{start:58,queue:[130,42,180,15,199],algo:"SCAN",dir:"up",conv:"course"}
+};
+let actionCount=0;
+function integer(raw){
+const s=raw.trim();
+if(!/^\d+$/.test(s))return null;
+const n=Number(s);
+return Number.isSafeInteger(n)&&n>=0&&n<=199?n:null;
+}
+function parse(){
+const start=integer($("startInput").value);
+if(start===null)return {ok:false,field:"start",error:"起点必须为0～199的整数。"};
+const source=$("queueInput").value.trim();
+if(!source)return {ok:false,field:"queue",error:"请求队列不能为空。"};
+const tokens=source.split(/[,，]/);
+if(tokens.length>12)return {ok:false,field:"queue",error:"最多输入12个请求，不能超出上限。"};
+const requests=[];
+for(let i=0;i<tokens.length;i++){
+const n=integer(tokens[i]);
+if(n===null)return {
+ok:false,field:"queue",
+error:"第"+(i+1)+"项无效：只接受0～199的整数，不允许空项、小数或负数。"
+};
+requests.push({at:n,id:i+1});
+}
+return {ok:true,start,requests,
+algo:$("algorithm").value,
+dir:$("direction").value,
+conv:$("convention").value};
+}
+function sortFor(dir,items){
+return [...items].sort((a,b)=>
+dir==="up"?(a.at-b.at||a.id-b.id):(b.at-a.at||a.id-b.id));
+}
+function buildPlan(p){
+let here=p.start;
+const events=[];
+let effective=p.dir;
+const equal=p.requests.filter(r=>r.at===p.start).sort((a,b)=>a.id-b.id);
+const above=p.requests.filter(r=>r.at>p.start);
+const below=p.requests.filter(r=>r.at<p.start);
+let forward=effective==="up"?above:below;
+let backward=effective==="up"?below:above;
+let flipped=false;
+
+function push(type,to,request,description){
+const from=here;
+events.push({
+type,from,to,distance:Math.abs(to-from),
+request:request||null,description
+});
+here=to;
+}
+for(const r of equal)push("service",r.at,r,"请求#"+r.id+" · 起点即目标");
+for(const r of sortFor(effective,forward)){
+push("service",r.at,r,"服务请求#"+r.id);
+}
+if(backward.length){
+if(p.conv==="endpoint"){
+const edge=effective==="up"?199:0;
+if(here!==edge)push("endpoint",edge,null,"抵达物理端点"+edge+"（不是请求）");
+}
+if(p.algo==="SCAN"){
+for(const r of sortFor(effective==="up"?"down":"up",backward)){
+push("service",r.at,r,"折返服务请求#"+r.id);
+}
+}else{
+const wrapTarget=p.conv==="endpoint"?
+(effective==="up"?0:199):
+(effective==="up"
+?Math.min(...backward.map(r=>r.at))
+:Math.max(...backward.map(r=>r.at)));
+if(here!==wrapTarget){
+push("wrap",wrapTarget,null,
+p.conv==="course"?
+"按课件口径回卷到另一侧最远请求处":
+"从物理端点回卷到另一端（回卷距离计入）");
+}
+for(const r of sortFor(effective,backward)){
+push("service",r.at,r,"回卷后服务请求#"+r.id);
+}
+}
+}
+return {events,effective,flipped};
+}
+function summarize(p){
+const plan=buildPlan(p);
+const reached=plan.events.slice(0,actionCount);
+let head=p.start,total=0;
+const serviced=[];
+for(const e of reached){
+head=e.to;total+=e.distance;
+if(e.request)serviced.push(e.request);
+}
+return {...plan,reached,head,total,serviced};
+}
+function add(parent,tag,cls,value){
+const el=document.createElement(tag);
+el.className=cls;
+if(value!==undefined)el.textContent=value;
+parent.append(el);return el;
+}
+function fmt(v){return Number(v.toFixed(3)).toString();}
+function clear(){actionCount=0;render();}
+function applyPreset(name){
+const p=presets[name];
+$("startInput").value=String(p.start);
+$("queueInput").value=p.queue.join(",");
+$("algorithm").value=p.algo;
+$("direction").value=p.dir;
+$("convention").value=p.conv;
+clear();
+}
+function render(){
+const p=parse();
+$("startInput").setAttribute("aria-invalid",String(!p.ok&&p.field==="start"));
+$("queueInput").setAttribute("aria-invalid",String(!p.ok&&p.field==="queue"));
+for(const [name,config] of Object.entries(presets)){
+const el=document.querySelector('[data-preset="'+name+'"]');
+if(!el)continue;
+const active=p.ok&&p.start===config.start&&
+p.requests.length===config.queue.length&&
+p.requests.every((r,i)=>r.at===config.queue[i])&&
+p.algo===config.algo&&p.dir===config.dir&&p.conv===config.conv;
+el.setAttribute("aria-pressed",String(active));
+}
+$("policyTitle").textContent=
+($("convention").value==="course"?"课件示例口径":"物理端点口径")+
+" · "+$("algorithm").value;
+$("policyText").textContent=$("convention").value==="course"?
+($("algorithm").value==="SCAN"?
+"到当前方向最后一个请求后，直接折返服务另一侧；不额外抵达0或199。":
+"到最后请求后，直接回卷到另一侧最远请求，再沿原方向服务；回卷移动计入距离。"):
+($("algorithm").value==="SCAN"?
+"只要还有反方向请求，先抵达题设方向的物理端点，再折返；端点不算请求。":
+"如果两侧都有请求，先到物理端点，再回卷到另一端并沿原方向继续；整段回卷计入距离。");
+const sequence=$("serviceSequence"),history=$("history");
+sequence.replaceChildren();history.replaceChildren();
+if(!p.ok){
+actionCount=0;
+for(const id of ["head","moveTotal","serviceCount","average"])$(id).textContent="—";
+$("progress").textContent="输入无效";
+$("progressFill").style.width="0%";
+$("nextStop").textContent="无法计算下一站";
+$("nextReason").textContent=p.error;
+$("statusTitle").textContent="路线参数无效";
+$("statusText").textContent=p.error+" 旧路线和累计数已清空。";
+$("headMarker").hidden=true;$("targetMarker").hidden=true;
+$("movement").hidden=true;
+add(sequence,"span","history-empty","无有效请求");
+add(history,"div","history-empty","没有可执行的路线");
+$("next").disabled=true;$("next").textContent="请修正输入";
+return;
+}
+const result=summarize(p);
+const events=result.events;
+if(actionCount>events.length)actionCount=0;
+const next=events[actionCount];
+$("head").textContent=result.head;
+$("moveTotal").textContent=result.total;
+$("serviceCount").textContent=result.serviced.length+" / "+p.requests.length;
+$("average").textContent=result.serviced.length?
+fmt(result.total/result.serviced.length):"—";
+$("progress").textContent="动作 "+actionCount+" / "+events.length;
+$("progressFill").style.width=(events.length?actionCount/events.length*100:0)+"%";
+$("headMarker").hidden=false;
+$("headMarker").style.left=(result.head/199*100)+"%";
+$("targetMarker").hidden=!next;
+$("movement").hidden=!next||next.distance===0;
+if(next){
+$("targetMarker").style.left=(next.to/199*100)+"%";
+$("movement").style.left=(Math.min(next.from,next.to)/199*100)+"%";
+$("movement").style.width=(Math.abs(next.to-next.from)/199*100)+"%";
+$("movement").className="rail-movement"+(next.type==="wrap"?" wrap":next.type==="endpoint"?" endpoint":"");
+$("nextStop").textContent=
+(next.type==="service"?"服务请求#"+next.request.id:
+next.type==="endpoint"?"抵达额外物理端点":"执行回卷")+
+"："+next.from+" → "+next.to;
+$("nextReason").textContent=
+"本步移动 "+next.distance+" 磁道；"+
+(next.type==="service"?"服务请求数增加1。":"此步不服务请求。");
+}else{
+$("nextStop").textContent="全部请求已完成";
+$("nextReason").textContent="已完成全部真实请求，不再进行无意义的端点或回卷移动。";
+}
+if(result.serviced.length){
+for(const r of result.serviced){
+const chip=add(sequence,"span","chip","磁道"+r.at);
+add(chip,"small","","#"+r.id);
+}
+}else add(sequence,"span","history-empty","尚未服务请求");
+if(result.reached.length){
+let cumulative=0;
+result.reached.forEach((e,i)=>{
+cumulative+=e.distance;
+const row=add(history,"div","history-row "+e.type);
+add(row,"small","",String(i+1));
+add(row,"strong","",
+(e.type==="service"?"请求#"+e.request.id:
+e.type==="endpoint"?"端点（非请求）":"回卷（非请求）")+
+" · "+e.from+"→"+e.to);
+add(row,"span","","+"+e.distance+" / Σ"+cumulative);
+});
+}else add(history,"div","history-empty","尚无移动记录");
+$("next").disabled=!next;
+$("next").textContent=next?"下一站 →":"路线完成";
+if(actionCount===0){
+$("statusTitle").textContent="准备从磁道"+p.start+"出发";
+$("statusText").textContent=
+(result.flipped?"原方向没有请求，直接改向存在请求的一侧；不做无意义的端点绕行。":"按题设方向排序待处理请求。")+
+" 课件口径与端点口径可能产生不同移动距离。";
+}else{
+const last=result.reached.at(-1);
+$("statusTitle").textContent=
+last.type==="service"?"服务请求#"+last.request.id+" · 磁道"+last.to:
+last.type==="endpoint"?"已到达物理端点"+last.to:"已完成回卷到磁道"+last.to;
+$("statusText").textContent=
+last.description+"；本步移动"+last.distance+
+"磁道，累计"+result.total+"。"+
+(last.request?"已服务"+result.serviced.length+"项请求。":
+"此步只是磁头移动，已服务请求数不变。");
+}
+}
+for(const id of ["startInput","queueInput"])$(id).addEventListener("input",clear);
+for(const id of ["algorithm","direction","convention"])$(id).addEventListener("change",clear);
+document.querySelectorAll("[data-preset]").forEach(b=>
+b.addEventListener("click",()=>applyPreset(b.dataset.preset)));
+$("next").addEventListener("click",()=>{
+const p=parse();
+if(!p.ok)return;
+const count=buildPlan(p).events.length;
+if(actionCount<count){actionCount++;render();}
+});
+$("reset").addEventListener("click",clear);
+render();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#head", "#moveTotal", "#serviceCount", "#average", "#nextStop", "#serviceSequence", "#movement", "#statusTitle"], "meters": ["#progressFill"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

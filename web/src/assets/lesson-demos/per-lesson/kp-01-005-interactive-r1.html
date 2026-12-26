@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>批处理、分时与实时</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:800px;margin:auto;padding:14px 10px}
+h1{font-size:clamp(20px,4vw,26px);line-height:1.3;margin:0 0 7px}
+p{margin:0}
+.intro{font-size:14px;color:#566279;margin-bottom:13px}
+button{font:inherit;font-weight:700;cursor:pointer;min-height:44px;border-radius:10px}
+button:focus-visible{outline:3px solid #94a8ff;outline-offset:2px}
+button:disabled{opacity:.6;cursor:default}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px}
+.modes button{border:1.5px solid var(--line);background:white;color:var(--ink);padding:8px 5px;font-size:13px}
+.modes button[aria-pressed=true]{background:var(--b);color:white;border-color:var(--b)}
+.board{border:1px solid var(--line);border-radius:15px;padding:13px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.card{border:1px solid var(--line);border-radius:11px;padding:10px;background:white}
+.card.active{border:2px solid var(--b);padding:9px;background:#f4f6ff}
+.card b{font-size:19px;color:var(--b)}
+.card small{display:block;font-size:12px;color:#596579}
+.card strong{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.progress{height:9px;background:#e6eaf3;border-radius:10px;overflow:hidden;margin-top:7px}
+.fill{height:100%;background:var(--b);width:0}
+#fillB{background:#188462}
+.info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+.info div{text-align:center;background:var(--soft);border-radius:9px;padding:9px 3px;min-width:0}
+.info small{display:block;color:#596579;font-size:12px}
+.info strong{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+h2{font-size:15px;margin:13px 0 8px}
+.timeline{height:43px;display:flex;overflow:hidden;border:1.5px solid #39465e;border-radius:8px;background:#f0f2f6}
+.seg{display:flex;align-items:center;justify-content:center;color:white;font-weight:800;border-right:1px solid white;min-width:0}
+.seg.a{background:var(--b)}
+.seg.b{background:#16845c}
+.idle{flex:1;background:#f0f2f6}
+.ticks{height:22px;position:relative;font-size:12px;color:#526078}
+.tick{position:absolute;transform:translateX(-50%);top:3px}
+.tick:first-child{transform:none}
+.tick:last-child{transform:translateX(-100%)}
+.message{background:var(--soft);border-left:4px solid var(--b);border-radius:0 9px 9px 0;padding:10px 12px;min-height:77px;margin-top:9px}
+.message strong{display:block}
+.message p{font-size:13px;color:#485670;margin-top:3px}
+.controls{display:flex;gap:8px;margin-top:12px}
+.controls button{padding:8px 13px}
+#next{flex:1;background:var(--b);border:1px solid var(--b);color:white}
+#reset{background:white;border:1px solid var(--line)}
+.foot{font-size:12px;color:#596579;margin-top:10px}
+@media(max-width:440px){
+.modes{grid-template-columns:1fr;gap:5px}
+.modes button{min-height:44px}
+.board{padding:10px}
+.info strong{font-size:15px}
+.card{padding:8px}
+.card.active{padding:7px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>同样两项任务，先照顾谁？</h1>
+<p class="intro">单 CPU。A 需 6 单位，B 需 2 单位；都在 t=0 就绪，B 必须在 t=3 前完成（含 t=3）。</p>
+
+<div class="modes" role="group" aria-label="选择运行策略">
+<button data-mode="batch" aria-pressed="true">先做完整批任务</button>
+<button data-mode="share" aria-pressed="false">每次轮流 2 单位</button>
+<button data-mode="real" aria-pressed="false">先保 B 的截止</button>
+</div>
+
+<section class="board">
+<div class="cards">
+<div class="card" id="cardA">
+<b>任务 A</b><small>需要 6 单位</small>
+<strong id="leftA">剩余 6</strong>
+<div class="progress"><div class="fill" id="fillA"></div></div>
+</div>
+<div class="card" id="cardB">
+<b>任务 B</b><small>需要 2 单位 · 截止 t=3</small>
+<strong id="leftB">剩余 2</strong>
+<div class="progress"><div class="fill" id="fillB"></div></div>
+</div>
+</div>
+
+<div class="info">
+<div><small>当前时刻</small><strong id="clock">t=0</strong></div>
+<div><small>B 首次开始</small><strong id="startB">—</strong></div>
+<div><small>B 完成时刻</small><strong id="endB">—</strong></div>
+</div>
+
+<h2>CPU 执行时间线</h2>
+<div class="timeline" id="timeline" aria-label="CPU运行片段"></div>
+<div class="ticks" id="ticks"></div>
+
+<div class="message" id="status" aria-live="polite" aria-atomic="true">
+<strong id="msgTitle">准备调度</strong>
+<p id="msgText">选一种策略，再逐段推进 CPU 时间。</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">执行下一段 →</button>
+</div>
+</section>
+<p class="foot">这是观察目标差异的简化情景，不代表三类系统只能使用这些算法。本例三种策略总运行时间均为 8。</p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const plans={
+batch:[["A",0,6],["B",6,8]],
+share:[["A",0,2],["B",2,4],["A",4,6],["A",6,8]],
+real:[["B",0,2],["A",2,8]]
+};
+const goals={
+batch:"批处理侧重作业吞吐与资源利用，但本次 B 等得太久。",
+share:"分时关注交互响应；B 较早开始，却不等于赶上截止时间。",
+real:"实时关注能否满足截止要求；本次先完成 B。"
+};
+let mode="batch",step=0;
+function draw(){
+const plan=plans[mode],history=plan.slice(0,step);
+const time=history.length?history.at(-1)[2]:0;
+const doneA=history.filter(x=>x[0]==="A").reduce((s,x)=>s+x[2]-x[1],0);
+const doneB=history.filter(x=>x[0]==="B").reduce((s,x)=>s+x[2]-x[1],0);
+const bs=history.find(x=>x[0]==="B");
+const last=history.at(-1);
+$("leftA").textContent="剩余 "+(6-doneA);
+$("leftB").textContent="剩余 "+(2-doneB);
+$("fillA").style.width=(doneA/6*100)+"%";
+$("fillB").style.width=(doneB/2*100)+"%";
+$("clock").textContent="t="+time;
+$("startB").textContent=bs?"t="+bs[1]:"—";
+$("endB").textContent=doneB===2?"t="+bs[2]:"—";
+$("cardA").classList.toggle("active",!!last&&last[0]==="A");
+$("cardB").classList.toggle("active",!!last&&last[0]==="B");
+const bar=$("timeline"),ticks=$("ticks");
+bar.replaceChildren();ticks.replaceChildren();
+for(const [id,start,end] of history){
+const el=document.createElement("div");
+el.className="seg "+id.toLowerCase();
+el.style.width=((end-start)/8*100)+"%";
+el.textContent=id;el.title=id+" "+start+"—"+end;
+bar.append(el);
+}
+if(time<8){const rest=document.createElement("div");rest.className="idle";bar.append(rest)}
+for(const v of [0,...history.map(x=>x[2])]){
+const t=document.createElement("span");t.className="tick";
+t.style.left=(v/8*100)+"%";t.textContent=v;ticks.append(t);
+}
+if(!step){
+$("msgTitle").textContent="准备调度";
+$("msgText").textContent="A、B 都已就绪。观察不同策略先让谁执行。";
+}else if(step===plan.length){
+const finish=bs[2],ok=finish<=3;
+$("msgTitle").textContent=ok?"B 按时完成 ✓":"B 错过截止时间";
+$("msgText").textContent="B 在 t="+finish+" 完成，截止 t=3。"+goals[mode];
+}else{
+$("msgTitle").textContent="刚执行："+last[0]+"，t="+last[1]+"→"+last[2];
+$("msgText").textContent=doneB===2
+?"B 已完成，"+(bs[2]<=3?"赶上截止。":"但已超时。")+" CPU 继续处理剩余任务。"
+:time>3?"时间已超过 t=3，B 还没完成。"
+:"现在还没到截止时刻，继续观察 B 的完成时间。";
+}
+$("next").disabled=step===plan.length;
+for(const b of document.querySelectorAll("[data-mode]")){
+b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
+}
+}
+function reset(){step=0;draw()}
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{
+mode=b.dataset.mode;reset();
+}));
+$("next").addEventListener("click",()=>{if(step<plans[mode].length){step++;draw()}});
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+</body>
+</html>

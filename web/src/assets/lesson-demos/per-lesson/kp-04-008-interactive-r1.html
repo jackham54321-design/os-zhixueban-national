@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第31课｜连续分配与碎片</title>
+<style>
+:root{--b:#2f4ed1;--blue:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{color:var(--ink);font:14px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{width:100%;max-width:850px;min-width:0;margin:auto;padding:15px 11px 20px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 8px}
+h2{font-size:15px;margin:0 0 9px}
+p{margin:0}
+.intro,.note{color:var(--muted);font-size:13px;line-height:1.65}
+.intro{margin-bottom:13px}
+button{min-width:0;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font:inherit;font-weight:750;cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation;transition:background-color 220ms,border-color 220ms,color 220ms,transform 180ms}
+button:focus-visible,input:focus-visible{outline:3px solid #8fa5ff;outline-offset:3px}
+button:disabled{opacity:.52;cursor:default;transform:none!important}
+button:active:not(:disabled){transform:translateY(1px)}
+.modes,.presets,.controls{display:flex;flex-wrap:wrap;gap:7px}
+.modes button{flex:1 1 100px}
+.modes button[aria-pressed=true],.presets button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.board{margin-top:12px;padding:15px;border:1.5px solid var(--line);border-radius:17px;background:white;box-shadow:0 3px 0 rgba(36,48,71,.04)}
+.heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.tag{padding:4px 10px;border-radius:20px;background:#edf1ff;color:var(--b);font-weight:800;font-size:12px}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.metric{min-width:0;padding:9px 5px;border:1px solid var(--line);border-radius:11px;text-align:center;background:#f8faff}
+.metric:nth-child(1){border-top:3px solid var(--green)}
+.metric:nth-child(2){border-top:3px solid var(--amber)}
+.metric:nth-child(3){border-top:3px solid var(--b)}
+.metric:nth-child(4){border-top:3px solid var(--purple)}
+.metric small{display:block;color:var(--muted);font-size:11px}
+.metric strong{display:block;font-size:clamp(16px,3vw,23px);font-variant-numeric:tabular-nums}
+.memory-title{display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px;margin:15px 0 7px;font-weight:800}
+.memory-title small{font-weight:500;color:var(--muted)}
+.mem-strip{display:flex;width:100%;height:47px;border:1.5px solid #344058;border-radius:9px;background:#f1f3f7}
+.block{flex-shrink:0;min-width:0;display:grid;place-items:center;position:relative;border-right:1px solid white;font-size:12px;font-weight:800;color:white}
+.block.free{background:#e8f6ee;color:#075d4e}
+.block.occupied{background:#8768a9}
+.block.new{background:var(--b)}
+.block.used{background:var(--b)}
+.block.waste{background:#f6dba8;color:#75420a}
+.mem-strip .block:first-child{border-radius:7px 0 0 7px}
+.mem-strip .block:last-child{border-radius:0 7px 7px 0;border-right:0}
+.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:5px}
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin:9px 0;font-size:12px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.swatch{width:11px;height:11px;border:1px solid #8894a8;border-radius:3px}
+.details{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:6px}
+.detail{min-width:0;padding:8px 9px;border:1px solid var(--line);border-radius:9px;background:#fafbfe;font-size:12px}
+.detail b{display:block;color:var(--ink)}
+.detail span{color:var(--muted)}
+.request{margin-top:13px;padding:11px;border:1px solid #dce3ef;border-radius:12px;background:#f8faff}
+.request label{display:block;font-weight:800;margin-bottom:6px}
+.field{display:flex;gap:8px;align-items:center}
+.field input{width:100%;min-width:0;max-width:180px;height:44px;border:1.5px solid #aebbd0;border-radius:10px;padding:7px 10px;font:inherit;font-size:18px;font-weight:750;background:white;color:var(--ink)}
+.presets{margin-top:8px}
+.presets button{min-width:63px;font-size:12px}
+.controls{margin-top:11px}
+#next{flex:1 1 130px}
+#reset{background:white;color:var(--ink)}
+#status{margin-top:12px;padding:11px 13px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft);min-height:75px}
+#status strong{display:block;font-size:15px}
+#status p{color:#46536b;font-size:13px;margin-top:3px}
+.note{margin-top:10px}
+.visual-toolbar{display:flex;justify-content:flex-end;align-items:center;margin:0 0 9px;gap:8px}
+.visual-toolbar[hidden]{display:none}
+#visual-motion{min-height:44px;padding:7px 12px;background:white;border-color:#b8c4d7;color:var(--ink);font-size:12px}
+#visual-motion[aria-pressed=true]{border-color:var(--b);color:var(--b)}
+.v-change{animation:visual-change 240ms ease-out both}
+@keyframes visual-change{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:360px){
+main{padding:10px 7px 15px}
+.board{padding:10px 8px}
+.metrics{grid-template-columns:1fr 1fr}
+.metric strong{font-size:19px}
+.detail{padding:7px}
+.modes,.controls{gap:6px}
+button{padding-inline:6px}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html.no-motion button:active:not(:disabled){transform:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.field>span{white-space:nowrap;flex-shrink:0}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+@media(min-width:261px) and (max-width:639px){.presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.presets>button{min-width:0}}
+</style>
+</head>
+<body>
+<main>
+<h1>空闲内存够，为什么还装不下？</h1>
+<p class="intro">固定分区看内部分配浪费；动态分区看分散空洞。改变请求，观察布局是否真的发生变化。</p>
+<div class="modes" role="group" aria-label="选择分配方式">
+<button id="fixed" type="button" aria-pressed="false">固定分区</button>
+<button id="dynamic" type="button" aria-pressed="true">动态分区</button>
+</div>
+
+<section class="board">
+<div class="heading">
+<h2 id="sceneTitle">动态分区 · 连续空间检查</h2>
+<span class="tag" id="modeTag">总内存 1000KB</span>
+</div>
+<div class="metrics">
+<div class="metric"><small>总空闲 KB</small><strong id="freeTotal">450</strong></div>
+<div class="metric"><small>最大空洞 KB</small><strong id="largestHole">200</strong></div>
+<div class="metric"><small>已分配 KB</small><strong id="allocatedTotal">550</strong></div>
+<div class="metric"><small>内部浪费 KB</small><strong id="waste">0</strong></div>
+</div>
+
+<div class="memory-title">
+<span>内存布局</span><small id="range">[0,1000) KB</small>
+</div>
+<div class="mem-strip" id="memoryBar" aria-label="按地址顺序排列的内存区域"></div>
+<div class="axis"><span>低地址 0</span><span id="endAddress">高地址 1000</span></div>
+<div class="legend">
+<span><i class="swatch" style="background:#e8f6ee"></i>空洞</span>
+<span><i class="swatch" style="background:#8768a9"></i>原有占用</span>
+<span><i class="swatch" style="background:#2f4ed1"></i>新分配</span>
+<span><i class="swatch" style="background:#f6dba8"></i>分区内部浪费</span>
+</div>
+<div class="details" id="segments" aria-label="各段详细地址与容量"></div>
+
+<div class="request">
+<label for="request">动态申请大小（KB）</label>
+<div class="field">
+<input id="request" type="number" min="1" step="1" value="250" inputmode="numeric">
+<span>KB</span>
+</div>
+<div class="presets" role="group" aria-label="常见申请大小">
+<button type="button" data-size="100">100KB</button>
+<button type="button" data-size="180">180KB</button>
+<button type="button" data-size="200">200KB</button>
+<button type="button" data-size="250" aria-pressed="true">250KB</button>
+</div>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">尝试分配 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">450KB 总空闲，却没有 250KB 的连续空洞</strong>
+<p id="statusText">先尝试 250KB，再改为 180KB，看看“总量够”和“单个洞够”有何不同。</p>
+</div>
+<p class="note" id="modelNote">本题采用按地址查找第一个够大的空洞，并从洞首分配。地址区间右端不含。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let mode="dynamic",segments=[],fixedLoaded=false,serial=0;
+let messageTitle="",messageText="";
+const initial=[
+{start:0,size:100,kind:"free"},
+{start:100,size:300,kind:"occupied",name:"原进程 X"},
+{start:400,size:200,kind:"free"},
+{start:600,size:250,kind:"occupied",name:"原进程 Y"},
+{start:850,size:150,kind:"free"}
+];
+function reset(){
+segments=initial.map(x=>({...x}));
+fixedLoaded=false;serial=0;
+$("request").value=mode==="fixed"?"900":"250";
+messageTitle=mode==="fixed"?"1024KB 分区等待装入 900KB 进程":"450KB 总空闲，最大空洞只有 200KB";
+messageText=mode==="fixed"
+?"装入后，整个分区归该进程使用；未用的 124KB 留在分区内部。"
+:"先试 250KB，再改 180KB。每次都要有一段足够长的连续空洞。";
+render();
+}
+function numbers(){
+if(mode==="fixed")return{
+free:fixedLoaded?0:1024,largest:fixedLoaded?0:1024,
+allocated:fixedLoaded?1024:0,waste:fixedLoaded?124:0
+};
+const holes=segments.filter(s=>s.kind==="free");
+return{
+free:holes.reduce((a,s)=>a+s.size,0),
+largest:Math.max(0,...holes.map(s=>s.size)),
+allocated:segments.filter(s=>s.kind!=="free").reduce((a,s)=>a+s.size,0),
+waste:0
+};
+}
+function addElement(parent,tag,cls,text){
+const el=document.createElement(tag);
+el.className=cls;
+if(text!==undefined)el.textContent=text;
+parent.append(el);
+return el;
+}
+function drawMemory(){
+const bar=$("memoryBar"),details=$("segments");
+bar.replaceChildren();details.replaceChildren();
+if(mode==="fixed"){
+const units=fixedLoaded?[
+{size:900,kind:"used",name:"进程 900KB"},
+{size:124,kind:"waste",name:"内部空余 124KB"}
+]:[{size:1024,kind:"free",name:"空闲分区 1024KB"}];
+for(const s of units){
+const block=addElement(bar,"div","block "+s.kind,s.size>=180?(fixedLoaded?s.kind==="used"?"900":"124":"1024"):"");
+block.style.width=(s.size/1024*100)+"%";
+const card=addElement(details,"div","detail");
+addElement(card,"b","",s.name);
+addElement(card,"span","",fixedLoaded?"分区范围 [0,1024)":"可用分区 [0,1024)");
+}
+return;
+}
+for(const s of segments){
+const block=addElement(bar,"div","block "+s.kind,s.size>=100?(s.kind==="free"?"空":s.name||"新"):"");
+block.style.width=(s.size/1000*100)+"%";
+block.title=(s.name||{free:"空洞",occupied:"原占用",new:"新分配"}[s.kind])+
+" ["+s.start+","+(s.start+s.size)+")，"+s.size+"KB";
+const card=addElement(details,"div","detail");
+const name=s.kind==="free"?"空洞":s.name;
+addElement(card,"b","",name+" · "+s.size+"KB");
+addElement(card,"span","","["+s.start+","+(s.start+s.size)+")");
+}
+}
+function render(){
+const v=numbers();
+$("freeTotal").textContent=v.free;
+$("largestHole").textContent=v.largest;
+$("allocatedTotal").textContent=v.allocated;
+$("waste").textContent=v.waste;
+$("sceneTitle").textContent=mode==="fixed"?"固定分区 · 1024KB 容纳 900KB":"动态分区 · 连续空洞";
+$("modeTag").textContent="总内存 "+(mode==="fixed"?1024:1000)+"KB";
+$("range").textContent="[0,"+(mode==="fixed"?1024:1000)+") KB";
+$("endAddress").textContent="高地址 "+(mode==="fixed"?1024:1000);
+$("request").disabled=mode==="fixed";
+$("request").parentElement.parentElement.querySelector("label").textContent=
+mode==="fixed"?"固定装入任务：900KB":"动态申请大小（KB）";
+document.querySelectorAll("[data-size]").forEach(b=>{
+b.disabled=mode==="fixed";
+b.setAttribute("aria-pressed",String(mode==="dynamic"&&b.dataset.size===$("request").value));
+});
+$("next").disabled=mode==="fixed"&&fixedLoaded;
+$("next").textContent=mode==="fixed"?"装入 900KB 进程":"尝试分配 →";
+$("modelNote").textContent=mode==="fixed"
+?"固定分区：内部碎片位于已分配分区内，不能当作独立空闲分区再装入另一进程。"
+:"动态分区：各空洞仍可用于较小请求。总空闲量足够，不代表存在单块足够大的连续空间。";
+$("fixed").setAttribute("aria-pressed",String(mode==="fixed"));
+$("dynamic").setAttribute("aria-pressed",String(mode==="dynamic"));
+$("statusTitle").textContent=messageTitle;
+$("statusText").textContent=messageText;
+drawMemory();
+}
+function allocate(){
+if(mode==="fixed"){
+if(fixedLoaded)return;
+fixedLoaded=true;
+messageTitle="装入成功：分区内浪费 124KB";
+messageText="分区分配 1024KB，进程实际使用 900KB；1024 − 900 = 124KB 属于内部碎片。";
+render();return;
+}
+const raw=$("request").value.trim();
+if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw))||Number(raw)<=0){
+messageTitle="请输入有效的正整数 KB";
+messageText="请求没有通过输入检查，内存布局不变。";
+render();return;
+}
+const size=Number(raw),before=numbers();
+const index=segments.findIndex(s=>s.kind==="free"&&s.size>=size);
+if(index<0){
+messageTitle="申请 "+size+"KB 失败：没有足够大的连续空洞";
+messageText="总空闲 "+before.free+"KB，最大空洞 "+before.largest+
+"KB。"+(size<=before.free?"总量虽够，却分散在不同位置。":"总空闲量本身也不足。")+"布局未改变。";
+render();return;
+}
+const hole=segments[index],after=hole.size-size,start=hole.start;
+serial++;
+const entries=[{start,size,kind:"new",name:"新进程 "+serial}];
+if(after)entries.push({start:start+size,size:after,kind:"free"});
+segments.splice(index,1,...entries);
+messageTitle="成功：从 ["+start+","+(start+size)+") 分配 "+size+"KB";
+messageText="选中第一个足够大的空洞 "+hole.size+
+"KB，从洞首分配；原洞剩余 "+after+"KB。总空闲 "+numbers().free+
+"KB，最大空洞 "+numbers().largest+"KB。";
+render();
+}
+$("fixed").addEventListener("click",()=>{mode="fixed";reset()});
+$("dynamic").addEventListener("click",()=>{mode="dynamic";reset()});
+document.querySelectorAll("[data-size]").forEach(b=>b.addEventListener("click",()=>{
+$("request").value=b.dataset.size;render();
+}));
+$("request").addEventListener("input",render);
+$("next").addEventListener("click",allocate);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#freeTotal", "#largestHole", "#allocatedTotal", "#waste", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

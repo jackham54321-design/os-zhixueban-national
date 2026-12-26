@@ -1,7 +1,8 @@
 /* Shared surfaces outside the home, lab canvas and reading controls. */
 .fresh-layout .system-fusion {
   --brand-shadow: 0 9px 24px -19px #423d5540;
-  --course-blue: #344ed6;
+  --course-blue: var(--accent);
+  --review-ink: var(--ink);
   --course-lime: #ddf872;
   --course-apricot: #ffb79d;
   --course-orchid: #cfbfff;

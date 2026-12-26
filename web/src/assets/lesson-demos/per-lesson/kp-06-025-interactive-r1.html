@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第47课 · 单缓冲与双缓冲的时间重叠</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{color:var(--muted);font-size:13px;line-height:1.6}.intro{margin-bottom:12px}
+button,input{font:inherit}
+button{min-height:44px;min-width:0;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);font-weight:750;cursor:pointer;overflow-wrap:anywhere}
+button:focus-visible,input:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.board{margin-top:11px;padding:13px;border:1.5px solid var(--line);border-radius:17px;background:#fff}
+.inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.field label{display:block;font-size:12px;font-weight:800;margin-bottom:5px}
+.field input{width:100%;min-width:0;height:45px;padding:7px 8px;border:1.5px solid #aebbd0;border-radius:10px;background:#fff;color:var(--ink);font-size:19px;font-weight:800;font-variant-numeric:tabular-nums}
+.field input[aria-invalid=true]{border-color:#b8403a;background:#fff6f4}
+.presets{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+.presets button{flex:1 1 110px;font-size:12px}
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 8px;font-size:12px;color:#42516a}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.swatch{width:12px;height:12px;border-radius:3px;border:1px solid #8894a8}
+.heading{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:7px;margin:13px 0 8px}
+.heading strong{font-size:15px}
+.pill{border-radius:20px;padding:4px 9px;background:#edf1ff;color:var(--b);font-weight:800;font-size:12px}
+.comparison{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.scheme{min-width:0;border:1.5px solid var(--line);border-radius:13px;padding:10px;background:#fafbfe}
+.scheme.single{border-top:4px solid var(--amber)}
+.scheme.double{border-top:4px solid var(--green)}
+.scheme h2{font-size:16px;margin:0 0 3px}
+.scheme>p{font-size:12px;color:var(--muted);margin-bottom:9px}
+.blockline{border:1px solid #dbe2ed;border-radius:10px;background:#fff;padding:8px;margin-bottom:7px}
+.blockhead{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12px;margin-bottom:5px}
+.blockhead b{color:var(--ink)}
+.blockhead span{color:var(--muted)}
+.lane{height:30px;position:relative;border:1px solid #d6dce6;border-radius:7px;background:#f2f4f8}
+.bar{position:absolute;top:2px;bottom:2px;min-width:0;border-radius:4px;display:grid;place-items:center;font-weight:850;font-size:11px;color:white}
+.bar.t{background:var(--b)}
+.bar.m{background:var(--amber)}
+.bar.c{background:var(--green)}
+.intervals{font-size:11px;color:#43516a;margin-top:5px;overflow-wrap:anywhere;line-height:1.65;font-variant-numeric:tabular-nums}
+.intervals b{color:var(--ink)}
+.pending{color:var(--muted);font-size:12px;padding:7px}
+.scheme-result{padding:8px;border-radius:9px;background:#f1f4ff;font-size:12px;color:#46536b}
+.scheme-result strong{display:block;font-size:15px;color:var(--b);margin-top:2px}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:11px}
+.metric{min-width:0;border:1px solid var(--line);border-radius:10px;background:#f8faff;text-align:center;padding:8px 5px}
+.metric:nth-child(1){border-top:3px solid var(--purple)}
+.metric:nth-child(2){border-top:3px solid var(--amber)}
+.metric:nth-child(3){border-top:3px solid var(--green)}
+.metric small{display:block;color:var(--muted);font-size:11px}
+.metric strong{display:block;font-size:21px;font-variant-numeric:tabular-nums}
+.explanation{margin-top:8px;padding:9px 10px;border:1px solid #d9e2ee;border-radius:10px;background:#fafbfe;font-size:12px;color:#526078}
+.controls{display:flex;gap:8px;margin-top:12px}
+#next{flex:1;background:var(--b);border-color:var(--b);color:white}
+#status{padding:11px 13px;margin-top:11px;min-height:83px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{margin-top:4px;font-size:13px;color:#46536b}
+.note{margin-top:10px}
+@media(max-width:540px){.comparison{grid-template-columns:1fr}}
+@media(max-width:360px){
+main{padding:9px 6px}.board{padding:10px 7px}
+.metrics{grid-template-columns:1fr}
+.metric{display:flex;justify-content:space-between;align-items:center;gap:7px;padding:7px 10px}
+}
+@media(max-width:270px){
+.inputs{grid-template-columns:1fr}
+.field input{height:44px}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>两块缓冲区，能让输入和计算跑得更顺吗？</h1>
+<p class="intro">同样处理3块数据：设备输入T、复制到用户区M、CPU计算C。每点一次，比较两种缓冲方案实际排出的时间区间。</p>
+
+<section class="board">
+<div class="inputs">
+<div class="field"><label for="t">设备输入 T（1～20）</label><input id="t" type="text" inputmode="numeric" value="8"></div>
+<div class="field"><label for="m">复制耗时 M（1～20）</label><input id="m" type="text" inputmode="numeric" value="2"></div>
+<div class="field"><label for="c">CPU计算 C（1～20）</label><input id="c" type="text" inputmode="numeric" value="5"></div>
+</div>
+<div class="presets">
+<button type="button" data-preset="8,2,5">默认 · 8 / 2 / 5</button>
+<button type="button" data-preset="4,3,9">计算较慢 · 4 / 3 / 9</button>
+</div>
+
+<div class="legend" aria-label="时间带颜色图例">
+<span><i class="swatch" style="background:#2f4ed1"></i>设备输入 T</span>
+<span><i class="swatch" style="background:#b35a13"></i>CPU复制 M</span>
+<span><i class="swatch" style="background:#087c67"></i>CPU计算 C</span>
+</div>
+
+<div class="heading">
+<strong>六条块时间带 · 每次揭示两块的对应步骤</strong>
+<span class="pill" id="progress">已揭示 0 / 3 块</span>
+</div>
+<p class="note" id="axisLabel">尚未开始排程</p>
+
+<div class="comparison">
+<section class="scheme single" aria-label="单缓冲实际调度">
+<h2>单缓冲</h2>
+<p>一块缓冲区：上一块复制完后才能复用。</p>
+<div id="scheduleSingle"></div>
+<div class="scheme-result">
+最近完成的块
+<strong id="lastSingle">—</strong>
+整组三块完成时刻
+<strong id="finishSingle">—</strong>
+</div>
+</section>
+<section class="scheme double" aria-label="双缓冲实际调度">
+<h2>双缓冲</h2>
+<p>A/B两个缓冲区交替复用，设备输入仍串行。</p>
+<div id="scheduleDouble"></div>
+<div class="scheme-result">
+最近完成的块
+<strong id="lastDouble">—</strong>
+整组三块完成时刻
+<strong id="finishDouble">—</strong>
+</div>
+</section>
+</div>
+
+<div class="metrics">
+<div class="metric"><small>首块延迟 T+M+C</small><strong id="firstLatency">—</strong></div>
+<div class="metric"><small>单缓冲稳态周期</small><strong id="periodSingle">—</strong></div>
+<div class="metric"><small>双缓冲稳态周期</small><strong id="periodDouble">—</strong></div>
+</div>
+<div class="explanation" id="formula">
+稳态周期会在完成三块实际推演后显示。首块延迟不是稳态每块耗时。
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">揭示第1块 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">两种方案都尚未运行</strong>
+<p id="statusText">先观察首块的T、M、C三个阶段，再逐块确认设备输入与CPU计算能否重叠。</p>
+</div>
+<p class="note">模型约束：设备输入串行；CPU复制M与计算C串行；某缓冲区在该块复制结束后可复用。单缓冲稳态周期max(T,C)+M；双缓冲稳态周期max(T,M+C)。只有忽略M时，双缓冲才近似max(T,C)。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let revealed=0;
+const names=["T","M","C"];
+function positive(id){
+const raw=$(id).value.trim();
+if(!/^\d+$/.test(raw))return null;
+const n=Number(raw);
+return Number.isSafeInteger(n)&&n>=1&&n<=20?n:null;
+}
+function params(){
+const T=positive("t"),M=positive("m"),C=positive("c");
+return T===null||M===null||C===null?null:{T,M,C};
+}
+function schedule(p,bufferCount){
+let deviceAvailable=0,cpuAvailable=0;
+const bufferFree=Array(bufferCount).fill(0),out=[];
+for(let i=0;i<3;i++){
+const buffer=i%bufferCount;
+const ts=Math.max(deviceAvailable,bufferFree[buffer]);
+const te=ts+p.T;
+const ms=Math.max(te,cpuAvailable);
+const me=ms+p.M;
+const cs=me,ce=cs+p.C;
+out.push({
+buffer:bufferCount===1?"唯一缓冲":"缓冲"+(buffer?"B":"A"),
+T:[ts,te],M:[ms,me],C:[cs,ce]
+});
+deviceAvailable=te;
+bufferFree[buffer]=me;
+cpuAvailable=ce;
+}
+return out;
+}
+function el(tag,cls,text){
+const n=document.createElement(tag);
+n.className=cls;if(text!==undefined)n.textContent=text;
+return n;
+}
+function interval(pair){return "["+pair[0]+","+pair[1]+")";}
+function draw(id,blocks,horizon){
+const root=$(id);root.replaceChildren();
+for(let i=0;i<3;i++){
+const row=el("div","blockline");
+const head=el("div","blockhead");
+head.append(el("b","","第"+(i+1)+"块"));
+head.append(el("span","",i<revealed?blocks[i].buffer:"尚未揭示"));
+row.append(head);
+if(i<revealed){
+const lane=el("div","lane");
+for(const name of names){
+const v=blocks[i][name],bar=el("span","bar "+name.toLowerCase(),name);
+bar.style.left=(v[0]/horizon*100)+"%";
+bar.style.width=((v[1]-v[0])/horizon*100)+"%";
+bar.title=name+" "+interval(v);
+if((v[1]-v[0])/horizon<.075)bar.textContent="";
+lane.append(bar);
+}
+row.append(lane);
+const desc=el("div","intervals");
+desc.textContent="T"+interval(blocks[i].T)+" · M"+interval(blocks[i].M)+
+" · C"+interval(blocks[i].C);
+row.append(desc);
+}else row.append(el("div","pending","本块尚未运行"));
+root.append(row);
+}
+}
+function render(){
+const p=params();
+for(const id of ["t","m","c"])$(id).setAttribute("aria-invalid",String(positive(id)===null));
+$("progress").textContent="已揭示 "+revealed+" / 3 块";
+if(!p){
+revealed=0;
+$("progress").textContent="参数无效";
+$("axisLabel").textContent="请输入1～20的整数时间";
+for(const id of ["scheduleSingle","scheduleDouble"])$(id).replaceChildren();
+for(const id of ["firstLatency","periodSingle","periodDouble",
+"lastSingle","lastDouble","finishSingle","finishDouble"])$(id).textContent="—";
+$("formula").textContent="参数无效：不计算周期或时间区间。";
+$("statusTitle").textContent="输入无效，推演已重置";
+$("statusText").textContent="T、M、C均需为1～20的整数。请修改后重新揭示时间带。";
+$("next").disabled=true;
+return;
+}
+const a=schedule(p,1),b=schedule(p,2);
+const horizon=revealed?
+Math.max(a[revealed-1].C[1],b[revealed-1].C[1]):1;
+$("axisLabel").textContent=revealed?
+"两组共用时间横轴：0～"+horizon+"；随已揭示块数调整比例。":
+"还未执行：时间带将在点击后出现。";
+draw("scheduleSingle",a,horizon);
+draw("scheduleDouble",b,horizon);
+$("firstLatency").textContent=revealed?p.T+p.M+p.C:"—";
+$("lastSingle").textContent=revealed?"第"+revealed+"块 · t="+a[revealed-1].C[1]:"—";
+$("lastDouble").textContent=revealed?"第"+revealed+"块 · t="+b[revealed-1].C[1]:"—";
+$("finishSingle").textContent=revealed===3?"t="+a[2].C[1]:"—";
+$("finishDouble").textContent=revealed===3?"t="+b[2].C[1]:"—";
+$("periodSingle").textContent=revealed===3?Math.max(p.T,p.C)+p.M:"—";
+$("periodDouble").textContent=revealed===3?Math.max(p.T,p.M+p.C):"—";
+$("formula").textContent=revealed===3?
+"单缓冲 max("+p.T+","+p.C+")+"+p.M+"="+(Math.max(p.T,p.C)+p.M)+
+"；双缓冲 max("+p.T+","+p.M+"+"+p.C+")="+Math.max(p.T,p.M+p.C)+
+"。两者均是稳态周期，不是首块延迟。":
+"首块尚未形成稳态；继续揭示并观察相邻块的实际完成间隔。";
+$("next").disabled=revealed===3;
+$("next").textContent=revealed===3?"三块均已计算":"揭示第"+(revealed+1)+"块 →";
+if(revealed===0){
+$("statusTitle").textContent="两种方案都尚未运行";
+$("statusText").textContent="设备输入与CPU的M、C具有不同资源约束；点击后按依赖关系排程。";
+}else if(revealed===1){
+$("statusTitle").textContent="首块完成：t="+a[0].C[1];
+$("statusText").textContent="两方案首块均先输入"+p.T+"、复制"+p.M+
+"、计算"+p.C+"，首块延迟="+(p.T+p.M+p.C)+"。这不是稳态每块耗时。";
+}else{
+function overlap(block,previous){
+return Math.max(0,Math.min(block.T[1],previous.C[1])-Math.max(block.T[0],previous.C[0]));
+}
+const i=revealed-1;
+$("statusTitle").textContent="第"+revealed+"块：单缓冲完成t="+a[i].C[1]+
+"，双缓冲完成t="+b[i].C[1];
+$("statusText").textContent="本块输入与上一块CPU计算的重叠：单缓冲"+
+overlap(a[i],a[i-1])+"、双缓冲"+overlap(b[i],b[i-1])+
+"个时间单位。设备始终一次只输入一块，CPU的复制和计算也始终串行。";
+}
+}
+function clear(){revealed=0;render();}
+for(const id of ["t","m","c"])$(id).addEventListener("input",clear);
+document.querySelectorAll("[data-preset]").forEach(b=>b.addEventListener("click",()=>{
+const values=b.dataset.preset.split(",");
+["t","m","c"].forEach((id,i)=>$(id).value=values[i]);clear();
+}));
+$("next").addEventListener("click",()=>{if(params()&&revealed<3){revealed++;render()}});
+$("reset").addEventListener("click",clear);
+render();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#periodSingle", "#periodDouble", "#finishSingle", "#finishDouble", "#lastSingle", "#lastDouble", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

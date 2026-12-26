@@ -1,0 +1,36 @@
+.route-recovery {
+  box-sizing: border-box;
+  width: min(760px, calc(100% - 32px));
+  margin: 24px auto;
+  padding: 24px;
+  border: 2px solid #252638;
+  border-radius: 20px;
+  background: #fff;
+  color: #252638;
+  box-shadow: 4px 5px 0 #252638;
+}
+.route-recovery h2 { margin: 0 0 12px; font-size: 1.3rem; }
+.route-update {
+  position: fixed; z-index: 40; left: 16px; bottom: 16px;
+  width: min(460px, calc(100% - 32px)); margin: 0; padding: 14px 18px;
+  max-height: calc(100dvh - 32px); overflow: auto; font-size: 14px;
+}
+.route-update h2 { font-size: 1.1rem; margin-bottom: 8px; }
+.route-recovery p { line-height: 1.7; margin: 0 0 16px; }
+.route-recovery-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.route-recovery-actions button {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 10px 20px;
+  border: 2px solid #304cdb;
+  border-radius: 12px;
+  background: #304cdb;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.route-recovery-actions .secondary-action { background: #fff; color: #304cdb; }
+.route-recovery-actions button[hidden] { display: none; }
+.route-recovery-actions button:focus-visible { outline: 3px solid #147b66; outline-offset: 3px; }
+.route-recovery-actions button:disabled { background: #e8ecff; color: #35437a; cursor: wait; }

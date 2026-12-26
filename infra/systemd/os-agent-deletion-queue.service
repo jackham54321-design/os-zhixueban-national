@@ -1,0 +1,43 @@
+[Unit]
+Description=Operating Systems Course Agent deletion-request SLA sensor
+After=os-agent-postgres.service
+Wants=os-agent-postgres.service
+OnFailure=os-agent-deletion-sla-alert@%n.service
+ConditionPathExists=/www/os-agent-system/backend/.venv/bin/os-agent-admin
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+WorkingDirectory=/www/os-agent-system/backend
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/etc/os-agent/os-agent-deletion-queue.env
+LoadCredential=pgpass:/etc/os-agent/credentials/privacy_pgpass
+Environment=PGPASSFILE=%t/os-agent-deletion-queue/pgpass
+RuntimeDirectory=os-agent-deletion-queue
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/bin/install -m 0600 %d/pgpass %t/os-agent-deletion-queue/pgpass
+ExecStart=/www/os-agent-system/backend/.venv/bin/os-agent-admin deletion-queue
+UMask=0077
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=true

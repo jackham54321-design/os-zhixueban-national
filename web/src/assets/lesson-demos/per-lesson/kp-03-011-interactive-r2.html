@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第23课｜RR时间片轮转</title>
+<style>
+:root{
+  --b:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --cream:#fffaf1;
+  --soft:#f1f4ff;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+  "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  max-width:850px;
+  margin:auto;
+  padding:16px 12px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.3;
+  margin:0 0 6px;
+}
+p{margin:0}
+.intro{
+  color:var(--muted);
+  font-size:13px;
+  margin-bottom:14px;
+}
+button{
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:#fff;
+  color:var(--ink);
+  touch-action:manipulation;
+}
+button:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{opacity:.55;cursor:default}
+button:active:not(:disabled){transform:translateY(1px)}
+
+.tone-A{
+  --accent:#2f4ed1;
+  --wash:#edf1ff;
+  --on:white;
+}
+.tone-B{
+  --accent:#087c67;
+  --wash:#e7f7ef;
+  --on:white;
+}
+.tone-C{
+  --accent:#b35a13;
+  --wash:#fff0de;
+  --on:white;
+}
+
+.header{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:10px;
+}
+.header-text{min-width:0}
+#motion{
+  flex-shrink:0;
+  min-height:44px;
+  font-size:12px;
+  padding:7px 10px;
+  background:#fff;
+}
+#motion[aria-pressed=true]{
+  border-color:var(--b);
+  color:var(--b);
+}
+
+.selector-label{
+  font-size:13px;
+  font-weight:800;
+  margin-bottom:7px;
+}
+.modes{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+}
+.modes button{
+  border-color:#aeb9cd;
+  background:#fff;
+}
+.modes button[aria-pressed=true]{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+
+.board{
+  margin-top:13px;
+  padding:15px;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:18px;
+  box-shadow:0 3px 0 rgba(36,48,71,.045);
+}
+
+.section-heading{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  margin:0 0 9px;
+}
+.section-heading h2{
+  font-size:15px;
+  margin:0;
+}
+.section-heading span{
+  color:var(--muted);
+  font-size:12px;
+}
+
+.cards{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:9px;
+}
+.card{
+  min-width:0;
+  padding:11px;
+  border:1.5px solid var(--line);
+  border-radius:12px;
+  background:#fff;
+  transition:background 240ms,border-color 240ms;
+}
+.card.active{
+  background:var(--wash);
+  border-color:var(--accent);
+}
+.card-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:4px;
+}
+.identity{
+  display:grid;
+  place-items:center;
+  width:34px;
+  height:34px;
+  border:1px solid var(--accent);
+  border-radius:10px;
+  background:var(--accent);
+  color:var(--on);
+  font-size:19px;
+  font-weight:850;
+}
+.card small{
+  display:block;
+  color:var(--muted);
+  font-size:12px;
+}
+.card strong{
+  display:block;
+  font-size:19px;
+  margin:8px 0 6px;
+  font-variant-numeric:tabular-nums;
+}
+.meter{
+  height:7px;
+  background:#e5e9f0;
+  border-radius:20px;
+  overflow:hidden;
+  margin-bottom:6px;
+}
+.meter-fill{
+  height:100%;
+  width:0;
+  background:var(--accent);
+  border-radius:20px;
+  transition:width 280ms ease;
+}
+
+.live{
+  margin-top:15px;
+  padding:13px;
+  border:1px solid #d7dfec;
+  border-radius:14px;
+  background:#f8faff;
+}
+.live-title{
+  font-size:15px;
+  font-weight:850;
+  margin-bottom:10px;
+}
+.live-grid{
+  display:grid;
+  grid-template-columns:1.1fr 1fr;
+  gap:10px;
+}
+.pane{
+  min-width:0;
+  padding:11px;
+  border:1px solid var(--line);
+  border-radius:11px;
+  background:white;
+}
+.pane-head{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:5px;
+  margin-bottom:9px;
+}
+.pane-head strong{font-size:13px}
+#clock{
+  color:var(--b);
+  font-weight:850;
+  font-size:16px;
+  font-variant-numeric:tabular-nums;
+}
+.pane small{
+  display:block;
+  font-size:12px;
+  color:var(--muted);
+  line-height:1.5;
+}
+.queue-stage{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  min-height:53px;
+  padding:7px 0;
+}
+.queue-arrow{
+  color:var(--b);
+  font-size:21px;
+  font-weight:850;
+  flex-shrink:0;
+}
+#queue{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+  min-width:0;
+  min-height:39px;
+}
+.chip{
+  display:inline-flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  min-width:39px;
+  min-height:36px;
+  padding:4px 8px;
+  border:1.5px solid var(--accent);
+  border-radius:10px;
+  background:var(--wash);
+  color:var(--accent);
+  font-weight:850;
+  line-height:1.25;
+  position:relative;
+  z-index:1;
+  will-change:transform;
+}
+.chip strong{font-size:16px}
+.chip em{
+  font-size:10px;
+  font-style:normal;
+  font-weight:750;
+}
+.queue-empty{
+  color:var(--muted);
+  font-size:13px;
+}
+#choice{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-height:46px;
+  font-size:16px;
+  font-weight:850;
+}
+.cpu-symbol{
+  display:grid;
+  place-items:center;
+  min-width:38px;
+  height:38px;
+  padding:2px;
+  border-radius:10px;
+  background:var(--accent,#e9edf5);
+  color:var(--on,var(--ink));
+  font-size:20px;
+}
+.cpu-caption{
+  color:var(--accent,var(--ink));
+  font-variant-numeric:tabular-nums;
+}
+#candidates{
+  border-top:1px dashed var(--line);
+  margin-top:5px;
+  padding-top:8px;
+  font-size:12px;
+  color:var(--muted);
+}
+.live-note{
+  color:var(--muted);
+  font-size:12px;
+  margin-top:9px;
+}
+
+.timeline-section{margin-top:15px}
+.bar{
+  display:flex;
+  width:100%;
+  height:48px;
+  overflow:hidden;
+  border:1.5px solid #344058;
+  border-radius:10px;
+  background:#f0f2f6;
+}
+.seg{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-shrink:0;
+  min-width:0;
+  height:100%;
+  color:var(--on);
+  background:var(--accent);
+  font-size:15px;
+  font-weight:850;
+  border-right:1px solid rgba(255,255,255,.7);
+  position:relative;
+}
+.seg.recent{
+  box-shadow:inset 0 0 0 3px rgba(255,255,255,.55);
+}
+.idle{
+  flex:1;
+  min-width:0;
+  background:repeating-linear-gradient(
+    135deg,#f1f3f7 0 8px,#e7eaf1 8px 16px
+  );
+}
+.ticks{
+  height:23px;
+  position:relative;
+  font-size:11px;
+  font-weight:700;
+  color:#536078;
+  font-variant-numeric:tabular-nums;
+}
+.tick{
+  position:absolute;
+  top:4px;
+  transform:translateX(-50%);
+}
+.tick.first{transform:none}
+.tick.last{transform:translateX(-100%)}
+.history{
+  font-size:12px;
+  line-height:1.7;
+  color:var(--muted);
+  margin-top:2px;
+}
+.statistics-box{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:5px 12px;
+  align-items:center;
+  padding:10px 12px;
+  margin-top:12px;
+  border:1px solid #e1dfd5;
+  border-radius:10px;
+  background:#fffbf1;
+}
+.statistics-box small{
+  font-size:12px;
+  color:var(--muted);
+}
+#statistics{
+  color:var(--ink);
+  font-size:16px;
+  font-weight:850;
+  font-variant-numeric:tabular-nums;
+}
+
+#status{
+  margin-top:12px;
+  padding:11px 13px;
+  min-height:85px;
+  border-left:4px solid var(--b);
+  border-radius:0 10px 10px 0;
+  background:var(--soft);
+}
+#status strong{
+  display:block;
+  font-size:15px;
+}
+#status p{
+  color:#46536b;
+  margin-top:4px;
+  font-size:13px;
+}
+.controls{
+  display:flex;
+  gap:9px;
+  margin-top:12px;
+}
+#next{
+  flex:1;
+  background:var(--b);
+  border-color:var(--b);
+  color:#fff;
+}
+#reset{padding:8px 18px}
+.no-motion *,
+.no-motion *::before,
+.no-motion *::after{
+  transition:none!important;
+  animation:none!important;
+}
+@media(max-width:510px){
+  .live-grid{grid-template-columns:1fr}
+}
+@media(max-width:360px){
+  main{padding:10px 7px}
+  .board{padding:10px}
+  .card{padding:8px 6px}
+  .card strong{font-size:16px}
+  .identity{width:30px;height:30px;font-size:17px}
+  .cards{gap:5px}
+  .modes{gap:5px}
+  .modes button{padding:6px 3px}
+  .statistics-box{align-items:flex-start}
+}
+@media(max-width:280px){
+  .header{flex-wrap:wrap}
+  #motion{margin-left:auto}
+  .cards{grid-template-columns:1fr}
+  .card{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:2px 8px;
+    align-items:center;
+  }
+  .card-top{grid-row:span 2}
+  .card strong{margin:0}
+  .meter{grid-column:1/-1;margin:2px 0}
+  .card>small{grid-column:1/-1}
+  .live{padding:9px}
+  .pane{padding:9px}
+}
+@media(prefers-reduced-motion:reduce){
+  *, *::before, *::after{
+    transition:none!important;
+    animation:none!important;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+
+<header class="header">
+  <div class="header-text">
+    <h1>时间片变长，排队会怎么变？</h1>
+    <p class="intro">
+      单 CPU，无 I/O 和切换开销。
+      A 到达 0、需 5；B 到达 1、需 3；C 到达 3、需 1。
+    </p>
+  </div>
+  <button id="motion" type="button" aria-pressed="true">
+    动效：开
+  </button>
+</header>
+
+<div class="selector-label">选择时间片长度</div>
+<div class="modes" role="group" aria-label="选择时间片">
+  <button data-q="1" type="button" aria-pressed="false">
+    q = 1
+  </button>
+  <button data-q="2" type="button" aria-pressed="true">
+    q = 2
+  </button>
+  <button data-q="4" type="button" aria-pressed="false">
+    q = 4
+  </button>
+</div>
+
+<section class="board" aria-label="RR调度实验台">
+
+  <div class="section-heading">
+    <h2>任务剩余量</h2>
+  </div>
+
+  <div class="cards">
+    <div class="card tone-A" id="cardA">
+      <div class="card-top">
+        <b class="identity">A</b>
+        <small>到达 0 · 服务 5</small>
+      </div>
+      <strong id="rA">剩余 5</strong>
+      <div class="meter">
+        <div class="meter-fill" id="fillA"></div>
+      </div>
+      <small id="fA">尚未完成</small>
+    </div>
+
+    <div class="card tone-B" id="cardB">
+      <div class="card-top">
+        <b class="identity">B</b>
+        <small>到达 1 · 服务 3</small>
+      </div>
+      <strong id="rB">未到达</strong>
+      <div class="meter">
+        <div class="meter-fill" id="fillB"></div>
+      </div>
+      <small id="fB">尚未完成</small>
+    </div>
+
+    <div class="card tone-C" id="cardC">
+      <div class="card-top">
+        <b class="identity">C</b>
+        <small>到达 3 · 服务 1</small>
+      </div>
+      <strong id="rC">未到达</strong>
+      <div class="meter">
+        <div class="meter-fill" id="fillC"></div>
+      </div>
+      <small id="fC">尚未完成</small>
+    </div>
+  </div>
+
+  <section class="live" aria-label="调度现场">
+    <div class="live-title">调度现场</div>
+
+    <div class="live-grid">
+      <div class="pane">
+        <div class="pane-head">
+          <strong>下一次就绪队列</strong>
+          <span id="clock">t=0</span>
+        </div>
+        <div class="queue-stage">
+          <span class="queue-arrow" aria-hidden="true">→</span>
+          <div id="queue" aria-label="按队首到队尾排列的任务"></div>
+        </div>
+        <small>左边是队首，下次从这里选择。</small>
+      </div>
+
+      <div class="pane">
+        <div class="pane-head">
+          <strong>CPU · 刚才执行</strong>
+        </div>
+        <div id="choice">尚未执行</div>
+        <div id="candidates">
+          t=0 的候选：A
+        </div>
+      </div>
+    </div>
+
+    <p class="live-note">
+      片内新任务到达时入队尾；片尾同刻到达的任务，
+      先入队，再排未完成的当前任务。
+    </p>
+  </section>
+
+  <section class="timeline-section">
+    <div class="section-heading">
+      <h2>甘特图 · 已执行片段</h2>
+      <span>总 CPU 时间 9 单位</span>
+    </div>
+
+    <div class="bar" id="bar" aria-label="RR执行时间线">
+      <div class="idle"></div>
+    </div>
+    <div class="ticks" id="ticks"></div>
+
+    <p class="history" id="history">尚无执行片段</p>
+  </section>
+
+  <div class="statistics-box">
+    <small>B 首次响应 / 已发生任务切换</small>
+    <strong id="statistics">— / 0 次</strong>
+  </div>
+
+  <div id="status" role="status"
+       aria-live="polite" aria-atomic="true">
+    <strong id="title">轮到 A</strong>
+    <p id="explain">
+      先运行一个时间片，观察新任务如何入队。
+    </p>
+  </div>
+
+  <div class="controls">
+    <button id="reset" type="button">重来</button>
+    <button id="next" type="button">下一时间片 →</button>
+  </div>
+
+</section>
+</main>
+
+<script>
+(function(){
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+const jobs = [
+  {id:"A",at:0,total:5},
+  {id:"B",at:1,total:3},
+  {id:"C",at:3,total:1}
+];
+
+const reduced = window.matchMedia(
+  "(prefers-reduced-motion: reduce)"
+);
+
+// null 表示跟随系统；否则使用用户手动选择。
+let motionOverride = null;
+let hostMotion = true;
+
+function motionEnabled(){
+  return !reduced.matches && hostMotion && motionOverride !== false;
+}
+
+function updateMotion(){
+  const on = motionEnabled();
+
+  document.documentElement.classList.toggle(
+    "no-motion",!on
+  );
+  document.documentElement.classList.toggle(
+    "motion-enabled",on
+  );
+
+  $("motion").textContent = on ? "动效：开" : "动效：关";
+  $("motion").setAttribute("aria-pressed",String(on));
+  $("motion").disabled = reduced.matches;
+
+  if(!on && typeof document.getAnimations === "function"){
+    document.getAnimations().forEach(animation => animation.cancel());
+  }
+}
+
+$("motion").addEventListener("click",()=>{
+  motionOverride = !motionEnabled();
+  updateMotion();
+});
+
+if(typeof reduced.addEventListener==="function"){
+  reduced.addEventListener("change",()=>{
+    updateMotion();
+  });
+}
+
+// Only the embedding course can send this boolean preference. No data is sent out.
+window.addEventListener("message", event => {
+  const data = event.data;
+  if(event.source !== window.parent || !data ||
+     data.type !== "os-course-motion" || typeof data.enabled !== "boolean") return;
+  hostMotion = data.enabled;
+  $("motion").hidden = true;
+  updateMotion();
+});
+
+let q = 2;
+let time,remaining,queue,cursor,parts,finish,first,last;
+let title,explain;
+let chipNodes = {};
+let renderedParts = 0;
+
+function reset(){
+  time=0;
+  remaining={A:5,B:3,C:1};
+  queue=["A"];
+  cursor=1;
+  parts=[];
+  finish={};
+  first={};
+  last=null;
+
+  title="轮到 A";
+  explain="A 已经就绪。先运行一个时间片，观察新任务如何入队。";
+
+  chipNodes={};
+  $("queue").replaceChildren();
+
+  const bar=$("bar");
+  bar.replaceChildren();
+
+  const idle=document.createElement("div");
+  idle.className="idle";
+  idle.id="barIdle";
+  bar.appendChild(idle);
+
+  $("ticks").replaceChildren();
+  addTick(0);
+  addTick(9);
+
+  renderedParts=0;
+  render(false);
+}
+
+function addTick(value){
+  if($("ticks").querySelector(
+    '[data-time="'+value+'"]'
+  ))return;
+
+  const tick=document.createElement("span");
+  tick.className="tick";
+
+  if(value===0)tick.classList.add("first");
+  if(value===9)tick.classList.add("last");
+
+  tick.dataset.time=String(value);
+  tick.style.left=(value/9*100)+"%";
+  tick.textContent=value;
+
+  $("ticks").appendChild(tick);
+}
+
+function makeChip(id){
+  const chip=document.createElement("span");
+  chip.className="chip tone-"+id;
+  chip.dataset.id=id;
+
+  const letter=document.createElement("strong");
+  letter.textContent=id;
+  chip.appendChild(letter);
+
+  return chip;
+}
+
+// 保留队列筹码节点，位置变化采用 FLIP 轻量过渡。
+function renderQueue(animate){
+  const box=$("queue");
+  const previous=new Map();
+
+  for(const el of box.children){
+    if(el.dataset.id){
+      previous.set(el.dataset.id,el.getBoundingClientRect());
+    }
+  }
+
+  const needed=new Set(queue);
+
+  for(const el of [...box.children]){
+    if(!needed.has(el.dataset.id)){
+      el.remove();
+    }
+  }
+
+  const arrivals=last ? last.arrived : [];
+
+  for(const id of queue){
+    let chip=chipNodes[id];
+
+    if(!chip){
+      chip=makeChip(id);
+      chipNodes[id]=chip;
+    }
+
+    const oldTag=chip.querySelector("em");
+    if(oldTag)oldTag.remove();
+
+    if(arrivals.includes(id)){
+      const tag=document.createElement("em");
+      tag.textContent="新到";
+      chip.appendChild(tag);
+    }
+
+    box.appendChild(chip);
+  }
+
+  if(!queue.length){
+    const empty=document.createElement("span");
+    empty.className="queue-empty";
+    empty.textContent="队列空 · 全部完成";
+    box.appendChild(empty);
+  }
+
+  if(!animate||!motionEnabled())return;
+
+  for(const id of queue){
+    const chip=chipNodes[id];
+
+    if(typeof chip.animate!=="function")continue;
+
+    const oldRect=previous.get(id);
+    const newRect=chip.getBoundingClientRect();
+
+    if(oldRect){
+      const dx=oldRect.left-newRect.left;
+      const dy=oldRect.top-newRect.top;
+
+      if(Math.abs(dx)+Math.abs(dy)>1){
+        chip.animate([
+          {transform:`translate(${dx}px,${dy}px)`},
+          {transform:"translate(0,0)"}
+        ],{
+          duration:300,
+          easing:"cubic-bezier(.2,.75,.2,1)"
+        });
+      }
+    }else{
+      chip.animate([
+        {opacity:.25,transform:"translateY(10px) scale(.94)"},
+        {opacity:1,transform:"translateY(0) scale(1)"}
+      ],{
+        duration:260,
+        easing:"ease-out"
+      });
+    }
+  }
+}
+
+function renderTimeline(animate){
+  const bar=$("bar");
+
+  for(const el of bar.querySelectorAll(".recent")){
+    el.classList.remove("recent");
+  }
+
+  // 只追加新片段，不重建旧片段。
+  while(renderedParts<parts.length){
+    const p=parts[renderedParts];
+
+    const seg=document.createElement("div");
+    seg.className="seg tone-"+p.id;
+
+    seg.style.width=((p.end-p.start)/9*100)+"%";
+    seg.textContent=p.id;
+    seg.title=p.id+" "+p.start+"～"+p.end;
+
+    seg.setAttribute(
+      "aria-label",
+      "任务"+p.id+"，"+p.start+"到"+p.end
+    );
+
+    bar.insertBefore(seg,$("barIdle"));
+
+    if(renderedParts===parts.length-1){
+      seg.classList.add("recent");
+    }
+
+    if(animate&&motionEnabled()&&
+       typeof seg.animate==="function"){
+      seg.animate([
+        {opacity:.3,transform:"scaleY(.65)"},
+        {opacity:1,transform:"scaleY(1)"}
+      ],{
+        duration:260,
+        easing:"ease-out"
+      });
+    }
+
+    addTick(p.end);
+    renderedParts++;
+  }
+
+  $("history").textContent=parts.length
+    ? parts.map(p=>
+        p.id+" "+p.start+"～"+p.end
+      ).join(" / ")
+    : "尚无执行片段";
+}
+
+function advance(){
+  if(!queue.length)return;
+
+  const before=[...queue];
+  const id=queue.shift();
+  const start=time;
+
+  const duration=Math.min(q,remaining[id]);
+  const end=start+duration;
+
+  if(first[id]===undefined){
+    first[id]=start;
+  }
+
+  remaining[id]-=duration;
+  time=end;
+
+  const arrived=[];
+
+  // 包含片尾同刻到达，先加入就绪队列。
+  while(cursor<jobs.length&&jobs[cursor].at<=end){
+    const newcomer=jobs[cursor++].id;
+    queue.push(newcomer);
+    arrived.push(newcomer);
+  }
+
+  // 新到任务入队后，当前任务才轮转到队尾。
+  if(remaining[id]>0){
+    queue.push(id);
+  }else{
+    finish[id]=end;
+  }
+
+  last={id,start,end,before,arrived};
+  parts.push(last);
+
+  title=id+" 执行了 "+start+"～"+end;
+
+  explain=
+    "t="+start+" 已到达候选："+before.join("、")+
+    "；选队首 "+id+"。"+
+    (arrived.length
+      ? " 新到达："+arrived.join("、")+"，先入队。"
+      : "")+
+    (remaining[id]>0
+      ? " 片末 "+id+" 未完成，排回队尾。"
+      : " "+id+" 完成，不再入队。");
+
+  if(Object.keys(finish).length===3){
+    title="全部完成：t=9";
+    explain=
+      "完成时刻 A="+finish.A+
+      "、B="+finish.B+
+      "、C="+finish.C+
+      "。切换时间片，比较 B 的响应和任务切换次数。";
+  }
+
+  render(true);
+}
+
+function render(animate){
+  for(const j of jobs){
+    $("r"+j.id).textContent=
+      time<j.at?"未到达":"剩余 "+remaining[j.id];
+
+    $("f"+j.id).textContent=
+      finish[j.id]===undefined
+        ?"尚未完成"
+        :"完成 t="+finish[j.id];
+
+    $("card"+j.id).classList.toggle(
+      "active",!!last&&last.id===j.id
+    );
+
+    $("fill"+j.id).style.width=
+      (remaining[j.id]/j.total*100)+"%";
+  }
+
+  $("clock").textContent="t="+time;
+
+  const choice=$("choice");
+  choice.replaceChildren();
+
+  if(last){
+    choice.className="tone-"+last.id;
+
+    const symbol=document.createElement("span");
+    symbol.className="cpu-symbol";
+    symbol.textContent=last.id;
+
+    const caption=document.createElement("span");
+    caption.className="cpu-caption";
+    caption.textContent=last.start+"～"+last.end;
+
+    choice.append(symbol,caption);
+
+    if(animate&&motionEnabled()&&
+       typeof choice.animate==="function"){
+      choice.animate([
+        {opacity:.45,transform:"translateY(6px)"},
+        {opacity:1,transform:"translateY(0)"}
+      ],{duration:220,easing:"ease-out"});
+    }
+  }else{
+    choice.className="";
+    choice.textContent="尚未执行";
+  }
+
+  $("candidates").textContent=last
+    ?"刚才 t="+last.start+
+      " 的候选："+last.before.join("、")
+    :"t=0 的候选：A";
+
+  renderQueue(animate);
+  renderTimeline(animate);
+
+  let switches=0;
+
+  for(let i=1;i<parts.length;i++){
+    if(parts[i].id!==parts[i-1].id){
+      switches++;
+    }
+  }
+
+  const responseB=first.B===undefined
+    ?"尚未运行"
+    :(first.B-1)+" 单位";
+
+  $("statistics").textContent=
+    responseB+" / "+switches+" 次";
+
+  $("title").textContent=title;
+  $("explain").textContent=explain;
+
+  $("next").disabled=!queue.length;
+  $("next").textContent=queue.length
+    ?"下一时间片 →"
+    :"全部完成";
+
+  document.querySelectorAll("[data-q]").forEach(b=>{
+    b.setAttribute(
+      "aria-pressed",
+      String(Number(b.dataset.q)===q)
+    );
+  });
+}
+
+document.querySelectorAll("[data-q]").forEach(b=>{
+  b.addEventListener("click",()=>{
+    q=Number(b.dataset.q);
+    reset();
+  });
+});
+
+$("next").addEventListener("click",advance);
+$("reset").addEventListener("click",reset);
+
+if(window.parent !== window){
+  const reportHeight = () => window.parent.postMessage({
+    type: "os-course-height",
+    height: Math.ceil(document.querySelector("main").getBoundingClientRect().height)
+  }, "*");
+  new ResizeObserver(reportHeight).observe(document.querySelector("main"));
+  window.addEventListener("load", reportHeight);
+}
+
+updateMotion();
+reset();
+
+})();
+</script>
+</body>
+</html>

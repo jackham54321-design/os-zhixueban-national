@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>两个人到了，怎么只多了一个？</title>
+<style>
+:root{
+  --blue:#2f4ed1;
+  --ink:#1b2740;
+  --line:#dce3f0;
+  --soft:#f3f6ff;
+  --green:#16845c;
+  --red:#d64040;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  padding:16px;
+  background:#fff;
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,
+  "PingFang SC","Microsoft YaHei",sans-serif;
+  line-height:1.55;
+}
+main{max-width:780px;margin:auto}
+h1{
+  font-size:clamp(22px,4.8vw,30px);
+  line-height:1.35;
+  margin:0 0 8px;
+}
+.intro{font-size:15px;color:#526078;margin:0 0 18px}
+.mode{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+  margin-bottom:16px;
+}
+button{
+  font:inherit;
+  cursor:pointer;
+  border-radius:12px;
+  min-height:46px;
+  transition:background .15s,border-color .15s;
+}
+.mode button{
+  border:1.5px solid #cdd5e5;
+  background:white;
+  color:var(--ink);
+  font-weight:700;
+  padding:9px 6px;
+}
+.mode button[aria-pressed=true]{
+  background:var(--blue);
+  border-color:var(--blue);
+  color:white;
+}
+button:focus-visible{
+  outline:3px solid #f3af36;
+  outline-offset:3px;
+}
+button:disabled{cursor:default;opacity:.55}
+.board{
+  border:1.5px solid var(--line);
+  border-radius:18px;
+  padding:18px;
+  background:#fff;
+}
+.scene-title{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-bottom:14px;
+}
+.scene-title strong{font-size:16px}
+.step{
+  font-size:13px;
+  border-radius:30px;
+  background:var(--soft);
+  color:var(--blue);
+  font-weight:700;
+  padding:5px 12px;
+}
+.shared{
+  position:relative;
+  text-align:center;
+  background:#eef3ff;
+  border:2px solid var(--blue);
+  border-radius:16px;
+  padding:15px 12px;
+  margin:0 auto 18px;
+  max-width:310px;
+}
+.shared .tag{
+  font-size:13px;
+  font-weight:700;
+  color:var(--blue);
+}
+.shared .label{font-size:16px;font-weight:700}
+.shared .number{
+  display:block;
+  font-size:clamp(46px,11vw,66px);
+  font-weight:800;
+  color:var(--blue);
+  line-height:1.3;
+  font-variant-numeric:tabular-nums;
+}
+.gates{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:14px;
+}
+.gate{
+  min-width:0;
+  border:1.5px solid var(--line);
+  border-radius:15px;
+  padding:14px 12px;
+  text-align:center;
+  background:#fff;
+  transition:border-color .15s,background .15s;
+}
+.gate.active{
+  border:2px solid var(--blue);
+  background:#f5f7ff;
+  padding:13.5px 11.5px;
+}
+.gate.waiting{
+  border-color:#e6b75a;
+  background:#fffaf0;
+}
+.gate-name{font-size:17px;font-weight:800}
+.avatar{
+  margin:12px auto;
+  width:64px;
+  height:78px;
+  position:relative;
+}
+.head{
+  position:absolute;
+  top:0;
+  left:17px;
+  width:30px;
+  height:30px;
+  border:2px solid var(--ink);
+  background:#ffe1c0;
+  border-radius:50%;
+}
+.head:before,.head:after{
+  content:"";
+  position:absolute;
+  top:12px;
+  width:3px;
+  height:4px;
+  border-radius:50%;
+  background:var(--ink);
+}
+.head:before{left:8px}
+.head:after{right:8px}
+.body-shape{
+  position:absolute;
+  bottom:0;
+  left:8px;
+  width:48px;
+  height:45px;
+  border:2px solid var(--ink);
+  border-radius:15px 15px 9px 9px;
+  display:grid;
+  place-items:center;
+  font-size:25px;
+  font-weight:800;
+  color:white;
+  background:var(--blue);
+}
+#gateB .body-shape{background:#22966a}
+.tmp{
+  font-size:13px;
+  color:#526078;
+}
+.tmp strong{
+  display:block;
+  font-size:30px;
+  color:var(--ink);
+  font-variant-numeric:tabular-nums;
+  min-height:46px;
+}
+.state{
+  font-size:13px;
+  margin-top:6px;
+  padding:5px 7px;
+  background:#f0f3f8;
+  border-radius:8px;
+  min-height:30px;
+  font-weight:600;
+}
+.gate.active .state{
+  background:#dfe7ff;
+  color:var(--blue);
+}
+.gate.waiting .state{
+  background:#fff0cd;
+  color:#825900;
+}
+.code{
+  margin-top:15px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  padding:12px;
+}
+.code-title{
+  font-weight:800;
+  font-size:14px;
+  margin-bottom:8px;
+}
+.code-flow{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:7px;
+}
+.code-flow span{
+  text-align:center;
+  border-radius:8px;
+  background:#f2f4f8;
+  padding:9px 2px;
+  font-size:13px;
+  font-weight:700;
+  border:1px solid transparent;
+}
+.code-flow span.on{
+  background:#e4ebff;
+  color:var(--blue);
+  border-color:var(--blue);
+}
+.action{
+  margin-top:15px;
+  border-radius:13px;
+  background:#f5f7fc;
+  padding:13px 14px;
+  min-height:110px;
+}
+.action strong{
+  display:block;
+  font-size:17px;
+  margin-bottom:4px;
+}
+.action p{font-size:15px;margin:0}
+.action .warning{color:var(--red);font-weight:800}
+.action .success{color:var(--green);font-weight:800}
+.controls{
+  display:flex;
+  gap:10px;
+  margin-top:16px;
+}
+.controls button{
+  padding:10px 20px;
+  font-weight:700;
+}
+#next{
+  background:var(--blue);
+  border:1px solid var(--blue);
+  color:white;
+  flex:1;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border:1.5px solid var(--line);
+}
+.foot{
+  margin-top:15px;
+  padding:12px 14px;
+  background:#f7f9ff;
+  border-left:4px solid var(--blue);
+  border-radius:9px;
+  font-size:14px;
+}
+.foot p{margin:3px 0}
+small{color:#526078}
+#conclusion{
+  margin-top:12px;
+  color:#526078;
+  font-size:13px;
+  text-align:center;
+}
+@media(max-width:390px){
+  body{padding:10px}
+  .board{padding:11px}
+  .gates{gap:8px}
+  .gate{padding:10px 6px}
+  .gate.active{padding:9.5px 5.5px}
+  .gate-name{font-size:15px}
+  .code-flow{gap:4px}
+  .code-flow span{font-size:12px}
+  .action{min-height:125px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*:before,*:after{
+    transition:none!important;
+    animation:none!important;
+  }
+}
+/* Keep the embedded activity compact; the course text covers the definitions. */
+body{padding:8px}
+.intro{margin-bottom:12px}
+.board{padding:12px}
+.shared{padding:8px;margin-bottom:12px}
+.shared .number{font-size:48px}
+.gate{padding:10px 8px}
+.gate.active{padding:9.5px 7.5px}
+.avatar{margin:5px auto;height:78px;transform:scale(.7);transform-origin:center;height:56px}
+.head{top:-8px}
+.body-shape{bottom:-8px}
+.tmp strong{font-size:25px;min-height:36px}
+.action{min-height:95px}
+@media(max-width:390px){.board{padding:10px}.action{min-height:115px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>两个人到了，怎么只多了一个？</h1>
+  <p class="intro">
+    迎新晚会有两个检票入口 A、B。
+    两边各来一人，都要更新同一个签到人数。
+    原来有 49 人，最终应该是多少？
+  </p>
+
+  <div class="mode" role="group" aria-label="选择检票方式">
+    <button id="race" type="button" aria-pressed="true">
+      各自抢着记
+    </button>
+    <button id="safe" type="button" aria-pressed="false">
+      协调后再记
+    </button>
+  </div>
+
+  <section class="board" aria-label="签到人数交互演示">
+
+    <div class="scene-title">
+      <strong>迎新晚会 · 检票现场</strong>
+      <span class="step" id="step">准备开始</span>
+    </div>
+
+    <div class="shared">
+      <div class="tag">共享变量 · 临界资源</div>
+      <div class="label">已签到人数</div>
+      <output class="number" id="count">49</output>
+    </div>
+
+    <div class="gates">
+      <div class="gate" id="gateA">
+        <div class="gate-name">检票入口 A</div>
+        <div class="avatar" aria-hidden="true">
+          <div class="head"></div>
+          <div class="body-shape">A</div>
+        </div>
+        <div class="tmp">
+          手里的临时数
+          <strong id="tmpA">—</strong>
+        </div>
+        <div class="state" id="stateA">尚未读取</div>
+      </div>
+
+      <div class="gate" id="gateB">
+        <div class="gate-name">检票入口 B</div>
+        <div class="avatar" aria-hidden="true">
+          <div class="head"></div>
+          <div class="body-shape">B</div>
+        </div>
+        <div class="tmp">
+          手里的临时数
+          <strong id="tmpB">—</strong>
+        </div>
+        <div class="state" id="stateB">尚未读取</div>
+      </div>
+    </div>
+
+    <div class="code">
+      <div class="code-title">临界区 · 更新人数的代码段</div>
+      <div class="code-flow">
+        <span id="c1">① 读人数</span>
+        <span id="c2">② 加 1</span>
+        <span id="c3">③ 写回人数</span>
+      </div>
+    </div>
+
+    <div class="action" aria-live="polite" aria-atomic="true">
+      <strong id="actionTitle">准备好了</strong>
+      <p id="actionText">
+        两个入口都还没开始。点击“下一步”，看看会发生什么。
+      </p>
+    </div>
+
+    <div class="controls">
+      <button id="reset" type="button">重来</button>
+      <button id="next" type="button">下一步 →</button>
+    </div>
+  </section>
+
+  <div id="conclusion">
+    这个交互演示为什么需要协调访问，不单独证明四项原则。
+  </div>
+</main>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+let mode = "race";
+let index = 0;
+
+const initial = () => ({
+  count:49,
+  A:null,
+  B:null,
+  statusA:"尚未读取",
+  statusB:"尚未读取",
+  active:"",
+  waiting:"",
+  code:[],
+  title:"准备好了",
+  message:"两个入口都还没开始。点击“下一步”，看看会发生什么。"
+});
+
+let s = initial();
+
+/*
+  每一步都是一次可观察的状态变化。
+  临时数属于各入口，共享人数只有一份。
+*/
+
+const raceSteps = [
+  {
+    who:"A",
+    code:[1],
+    title:"A 读取 49",
+    message:"A 把共享人数 49 抄到自己手里，准备加 1。",
+    run(){
+      s.A=s.count;
+      s.statusA="读到 49";
+    }
+  },
+  {
+    who:"B",
+    code:[1],
+    title:"B 也读取 49",
+    message:"糟糕！A 还没写回，B 也拿到了旧数字 49。",
+    run(){
+      s.B=s.count;
+      s.statusB="读到 49";
+    }
+  },
+  {
+    who:"A",
+    code:[2,3],
+    title:"A 加 1，写回 50",
+    message:"A 在自己的 49 上加 1，再把 50 写进共享变量。",
+    run(){
+      s.A+=1;
+      s.count=s.A;
+      s.statusA="已写回 50";
+    }
+  },
+  {
+    who:"B",
+    code:[2,3],
+    title:"B 加 1，也写回 50",
+    message:"B 手里还是旧的 49！加 1 后又写回 50。",
+    run(){
+      s.B+=1;
+      s.count=s.B;
+      s.statusB="已写回 50";
+    }
+  }
+];
+
+const safeSteps = [
+  {
+    who:"A",
+    code:[],
+    title:"A 检查资格，获准进入",
+    message:"现在没人访问，A 可以进入。B 暂时在外面等。",
+    run(){
+      s.statusA="已取得资格";
+      s.statusB="等待 A 完成";
+      s.waiting="B";
+    }
+  },
+  {
+    who:"A",
+    code:[1],
+    title:"A 读取 49",
+    message:"A 取得共享人数 49，放进自己的临时数。",
+    run(){
+      s.A=s.count;
+      s.statusA="读到 49";
+    }
+  },
+  {
+    who:"A",
+    code:[2,3],
+    title:"A 加 1，写回 50",
+    message:"A 把 49 加成 50，写回共享变量。B 仍不能同时修改。",
+    run(){
+      s.A+=1;
+      s.count=s.A;
+      s.statusA="已写回 50";
+    }
+  },
+  {
+    who:"A",
+    code:[],
+    title:"A 退出，释放资格",
+    message:"A 更新完毕，退出临界区。现在轮到 B 申请进入。",
+    run(){
+      s.statusA="已完成并退出";
+      s.statusB="可以申请进入";
+      s.waiting="";
+    }
+  },
+  {
+    who:"B",
+    code:[],
+    title:"B 检查资格，获准进入",
+    message:"A 已退出，B 取得访问资格。",
+    run(){
+      s.statusB="已取得资格";
+    }
+  },
+  {
+    who:"B",
+    code:[1],
+    title:"B 读取 50",
+    message:"这次 B 读到的是 A 更新后的 50，不再是 49。",
+    run(){
+      s.B=s.count;
+      s.statusB="读到 50";
+    }
+  },
+  {
+    who:"B",
+    code:[2,3],
+    title:"B 加 1，写回 51",
+    message:"B 把 50 加成 51，写回共享变量。两个人都记上了！",
+    run(){
+      s.B+=1;
+      s.count=s.B;
+      s.statusB="已写回 51";
+    }
+  },
+  {
+    who:"B",
+    code:[],
+    title:"B 退出，释放资格",
+    message:"B 也更新完毕。两次签到都正确完成。",
+    run(){
+      s.statusB="已完成并退出";
+    }
+  }
+];
+
+function steps(){
+  return mode==="race" ? raceSteps : safeSteps;
+}
+
+function render(){
+  const all=steps();
+  const done=index===all.length;
+
+  $("count").textContent=s.count;
+  $("tmpA").textContent=s.A===null?"—":s.A;
+  $("tmpB").textContent=s.B===null?"—":s.B;
+
+  $("stateA").textContent=s.statusA;
+  $("stateB").textContent=s.statusB;
+
+  $("gateA").className="gate";
+  $("gateB").className="gate";
+
+  if(s.active){
+    $("gate"+s.active).classList.add("active");
+  }
+  if(s.waiting){
+    $("gate"+s.waiting).classList.add("waiting");
+  }
+
+  for(let i=1;i<=3;i++){
+    $("c"+i).classList.toggle("on",s.code.includes(i));
+  }
+
+  $("step").textContent=
+    index===0?"准备开始":`第 ${index} / ${all.length} 步`;
+
+  $("actionTitle").textContent=s.title;
+  $("actionText").textContent=s.message;
+
+  $("actionText").className="";
+  if(done){
+    $("actionText").className=
+      mode==="race"?"warning":"success";
+  }
+
+  $("next").disabled=done;
+  $("next").textContent=done?"演示结束":"下一步 →";
+
+  $("race").setAttribute(
+    "aria-pressed",String(mode==="race")
+  );
+  $("safe").setAttribute(
+    "aria-pressed",String(mode==="safe")
+  );
+
+  $("conclusion").textContent=done && mode==="safe"
+    ? "这一组次序演示互斥；有限等待、让权等待还须由相应机制满足。"
+    : "";
+}
+
+function next(){
+  const all=steps();
+  if(index>=all.length)return;
+
+  const item=all[index];
+
+  s.active=item.who;
+  s.code=item.code;
+  item.run();
+
+  s.title=item.title;
+  s.message=item.message;
+  index++;
+
+  if(index===all.length){
+    s.active="";
+    s.waiting="";
+    s.code=[];
+
+    if(mode==="race"){
+      s.title="结果：只记了 1 人！";
+      s.message="两个入口各签到 1 人，应该是 51，实际却是 50。B 用旧数据覆盖了 A 的结果。";
+    }else{
+      s.title="结果：正确记了 2 人！";
+      s.message="共享人数从 49 变成 51。A、B 依次完成更新，没有互相覆盖。";
+    }
+  }
+
+  render();
+}
+
+function reset(){
+  index=0;
+  s=initial();
+  render();
+}
+
+function selectMode(value){
+  mode=value;
+  reset();
+}
+
+$("next").addEventListener("click",next);
+$("reset").addEventListener("click",reset);
+
+$("race").addEventListener("click",()=>{
+  selectMode("race");
+});
+
+$("safe").addEventListener("click",()=>{
+  selectMode("safe");
+});
+
+render();
+</script>
+</body>
+</html>

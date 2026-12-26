@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第28课｜死锁检测</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#ccd5e4;--soft:#f2f5ff;--red:#b8403a}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#fff;font:14px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:800px;margin:auto;padding:12px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 6px}
+p{margin:0}.intro{font-size:13px;color:#596579;margin-bottom:11px}
+button{font:inherit;font-weight:750;cursor:pointer;min-height:44px;padding:8px 5px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink)}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.modes,.cards,.metrics,.actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.modes button[aria-pressed=true],.actions button{background:var(--b);border-color:var(--b);color:white}
+.board{border:1px solid var(--line);border-radius:14px;padding:11px;margin-top:11px}
+.metrics{margin-bottom:10px}
+.metric{padding:8px;background:var(--soft);border-radius:9px;text-align:center}
+.metric small{display:block;font-size:12px;color:#596579}
+.metric strong{font-size:21px;color:var(--b)}
+.card{border:1.5px solid var(--line);border-radius:10px;padding:9px 6px;min-width:0}
+.card.done{background:#eef8f2;border-color:#88c4a2}
+.card b{display:block;font-size:17px;color:var(--b)}
+.card small{display:block;font-size:12px;color:#596579}
+.card strong{display:block;font-size:14px;margin:5px 0}
+.card button{width:100%;font-size:12px}
+.graph{border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:10px;font-size:13px}
+.graph b{display:block}
+#ring{color:var(--red);font-weight:750;margin-top:4px}
+#sequence{color:var(--b);font-weight:800}
+#status{border-left:4px solid var(--b);background:var(--soft);border-radius:0 9px 9px 0;padding:10px;margin-top:11px;min-height:80px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin-top:3px}
+.actions{margin-top:10px}
+.actions button[hidden]{display:none}
+#reset{width:100%;margin-top:9px}
+.note{font-size:12px;color:#596579;margin-top:9px}
+@media(max-width:290px){main{padding:8px 5px}.board{padding:9px 6px}.card{padding:7px 4px}.card strong{font-size:12px}.metric strong{font-size:18px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+<style data-visual-revision="first30-r1">
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+/* file: lesson-28.css */
+.metrics .metric{
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:white;
+}
+.metrics .metric:first-child{
+  border-top:3px solid #b35a13;
+  background:#fffaf3;
+}
+.metrics .metric:nth-child(2){
+  border-top:3px solid #2f4ed1;
+  background:#edf1ff;
+}
+#available{color:#955015}
+#work{color:#2f4ed1}
+#cardP{--tone:#2f4ed1;--wash:#edf1ff}
+#cardQ{--tone:#087c67;--wash:#e8f7f0}
+.cards .card{
+  border:1.5px solid var(--line);
+  border-radius:13px;
+  background:white;
+}
+.cards .card b{color:var(--tone)}
+.cards .card.done{
+  border-color:#8bc4a5;
+  background:#eef9f2;
+}
+.card strong{font-variant-numeric:tabular-nums}
+#reqP,#reqQ{color:var(--tone)}
+#tryP:not(:disabled){
+  border-color:#2f4ed1;
+  color:#2f4ed1;
+}
+#tryQ:not(:disabled){
+  border-color:#087c67;
+  color:#087c67;
+}
+.graph{
+  border:1px solid #d6deeb;
+  border-radius:11px;
+  background:#fafbff;
+  overflow-wrap:anywhere;
+}
+#ring{
+  color:#a53833;
+  background:#fff3f1;
+  border-radius:8px;
+  padding:7px;
+}
+#sequence{color:#087c67}
+#killP{
+  background:#a73b36;
+  border-color:#a73b36;
+}
+#continueQ{
+  background:#087c67;
+  border-color:#087c67;
+}
+#status{background:#f1f4ff}
+@media(max-width:340px){
+  .metrics,.cards{grid-template-columns:1fr}
+  .metric{padding:8px}
+  .actions{grid-template-columns:1fr}
+  .card{padding:9px}
+}
+
+</style>
+</head>
+<body>
+<main>
+<h1>有等待环，就一定死锁了吗？</h1>
+<p class="intro">P 已持有一台打印机，正等扫描仪；Q 持有扫描仪，正等打印机。改变打印机实例数，再尝试化简。</p>
+<div class="modes" role="group" aria-label="打印机实例数">
+<button id="one" aria-pressed="true">打印机 1 台</button>
+<button id="two" aria-pressed="false">打印机 2 台</button>
+</div>
+<section class="board">
+<div class="metrics">
+<div class="metric"><small>真实 Available (打印,扫描)</small><strong id="available">(0,0)</strong></div>
+<div class="metric"><small>检测 Work · 临时副本</small><strong id="work">(0,0)</strong></div>
+</div>
+<div class="cards">
+<div class="card" id="cardP">
+<b>进程 P</b>
+<small>Allocation</small><strong id="allocP">(1,0)</strong>
+<small>当前 Request</small><strong id="reqP">(0,1)</strong>
+<small id="stateP">等待扫描仪</small>
+<button id="tryP" type="button">假想完成 P</button>
+</div>
+<div class="card" id="cardQ">
+<b>进程 Q</b>
+<small>Allocation</small><strong id="allocQ">(0,1)</strong>
+<small>当前 Request</small><strong id="reqQ">(1,0)</strong>
+<small id="stateQ">等待打印机</small>
+<button id="tryQ" type="button">假想完成 Q</button>
+</div>
+</div>
+<div class="graph">
+<b>当前资源关系</b>
+<p id="ring">P → 扫描仪 → Q → 打印机 → P</p>
+<p>检测化简序列：<span id="sequence">尚无</span></p>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">当前没有可化简进程</strong>
+<p id="explain">Work=(0,0)，两个当前请求均无法满足。</p>
+</div>
+<div class="actions">
+<button id="killP" type="button">终止 P，回收打印机</button>
+<button id="continueQ" type="button" hidden>让 Q 继续</button>
+</div>
+<button id="reset" type="button">重来</button>
+<p class="note">这是死锁检测：比较当前 Request 与 Work，不是银行家算法中的未来 Need / Max。假想完成只增加 Work，不修改真实资源。</p>
+</section>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const fmt=v=>"("+v.join(",")+")";
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1]];
+const fits=(a,b)=>a.every((n,i)=>n<=b[i]);
+let printers,available,work,alloc,req,finished,recovery,title,explain;
+function reset(){
+available=[printers-1,0];work=[...available];
+alloc={P:[1,0],Q:[0,1]};
+req={P:[0,1],Q:[1,0]};
+finished=[];recovery=0;
+title=printers===1?"单实例：检测到死锁":"双实例：尝试从 Q 化简";
+explain=printers===1?
+"Work=(0,0)，P 与 Q 的当前请求均不满足，双方互等。":
+"Work=(1,0)，Q 的 Request=(1,0) 可满足。先假想完成 Q。";
+render();
+}
+function attempt(id){
+if(recovery||finished.includes(id))return;
+const before=[...work];
+if(!fits(req[id],work)){
+const missing=req[id].map((v,i)=>Math.max(0,v-work[i]));
+title=id+" 暂时无法化简";
+explain="Request="+fmt(req[id])+"，Work="+fmt(work)+
+"；还缺打印机 "+missing[0]+"、扫描仪 "+missing[1]+"。";
+}else{
+work=add(work,alloc[id]);finished.push(id);
+title=id+" 假想完成，归还 Allocation";
+explain="Work："+fmt(before)+" + "+fmt(alloc[id])+" = "+fmt(work)+
+"。只是检测用的假想完成，没有真实释放设备。";
+if(finished.length===2){
+title="全部化简成功：没有死锁";
+explain="Q → P 可完成；最终 Work="+fmt(work)+
+"。双实例虽存在请求—分配环，但额外打印机使 Q 能推进。";
+}
+}
+render();
+}
+function terminate(){
+if(printers!==1||recovery)return;
+recovery=1;
+available=add(available,alloc.P);
+work=[...available];alloc.P=[0,0];req.P=[0,0];
+finished=[];
+title="真实终止 P，回收一台打印机";
+explain="真实 Available 变为 (1,0)，Q 的打印机请求可以满足。代价是 P 的工作被终止，可能造成损失。";
+render();
+}
+function continueQ(){
+if(recovery===1){
+if(!fits(req.Q,available))return;
+available=[available[0]-1,available[1]];
+alloc.Q=add(alloc.Q,req.Q);req.Q=[0,0];
+recovery=2;work=[...available];
+title="Q 取得打印机，继续执行";
+explain="Q 现持有打印机和扫描仪。P 已终止，互等解除；Q 尚未释放资源。";
+}else if(recovery===2){
+available=add(available,alloc.Q);
+alloc.Q=[0,0];recovery=3;work=[...available];
+title="Q 完成，真实释放资源";
+explain="两类资源归还，Available="+fmt(available)+
+"。解除死锁付出了终止 P 的代价。";
+}
+render();
+}
+function render(){
+$("available").textContent=fmt(available);
+$("work").textContent=fmt(work);
+for(const id of ["P","Q"]){
+$("alloc"+id).textContent=fmt(alloc[id]);
+$("req"+id).textContent=fmt(req[id]);
+$("card"+id).classList.toggle("done",finished.includes(id)||
+(recovery&&id==="P")||(recovery===3&&id==="Q"));
+$("try"+id).disabled=!!recovery||finished.includes(id);
+$("state"+id).textContent=finished.includes(id)?"已假想完成":
+recovery&&id==="P"?"真实终止":
+recovery===3&&id==="Q"?"真实完成":
+recovery===2&&id==="Q"?"正在继续执行":
+recovery===1&&id==="Q"?"请求现可满足":
+"等待"+(id==="P"?"扫描仪":"打印机");
+}
+$("ring").textContent=recovery?
+recovery===1?"P 已终止；Q → 空闲打印机":
+recovery===2?"Q 持有两台设备；无互等环":"资源均已归还":
+finished.length===0?"P → 扫描仪 → Q → 打印机 → P（存在环）":
+finished.length===1?"Q 已假想完成；P 的请求可继续检查":"两进程均已化简";
+$("sequence").textContent=finished.join(" → ")||"尚无";
+$("title").textContent=title;
+$("explain").textContent=explain;
+$("one").setAttribute("aria-pressed",String(printers===1));
+$("two").setAttribute("aria-pressed",String(printers===2));
+$("killP").hidden=printers!==1||!!recovery;
+$("continueQ").hidden=!(printers===1&&(recovery===1||recovery===2));
+$("continueQ").textContent=recovery===1?"Q 取得打印机":"Q 完成并释放";
+}
+printers=1;
+$("one").addEventListener("click",()=>{printers=1;reset()});
+$("two").addEventListener("click",()=>{printers=2;reset()});
+$("tryP").addEventListener("click",()=>attempt("P"));
+$("tryQ").addEventListener("click",()=>attempt("Q"));
+$("killP").addEventListener("click",terminate);
+$("continueQ").addEventListener("click",continueQ);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script data-visual-revision="first30-r1">
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"lesson": 28, "watch": ["#available", "#work", "#reqP", "#reqQ", "#ring", "#sequence"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

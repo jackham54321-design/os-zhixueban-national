@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 156 148">
+  <!-- CPU variant adapted from the pop-redesign course character. -->
+  <ellipse cx="78" cy="92" rx="74" ry="28" transform="rotate(-22 78 92)" fill="#bdb1fa"/>
+  <g transform="rotate(-8 76 77)" fill="#232232">
+    <rect x="26" y="27" width="112" height="112" rx="26"/>
+    <path d="M46 11v132M76 11v132M106 11v132M9 52h134M9 77h134M9 102h134" stroke="#232232" stroke-linecap="round" stroke-width="2.6"/>
+    <rect x="20" y="21" width="112" height="112" rx="26" fill="#dafa54" stroke="#232232" stroke-width="2.4"/>
+    <ellipse cx="61" cy="54" rx="4.4" ry="7"/><ellipse cx="91" cy="54" rx="4.4" ry="7"/>
+    <text x="76" y="94" text-anchor="middle" font-family="Arial,sans-serif" font-weight="bold" font-size="27">CPU</text>
+    <path d="M67 108q9 7 18 0" fill="none" stroke="#232232" stroke-linecap="round" stroke-width="2.5"/>
+  </g>
+  <path d="M142 6v22M131 17h22M134 9l16 16M134 25l16-16" stroke="#344cdd" stroke-linecap="round" stroke-width="3"/>
+</svg>

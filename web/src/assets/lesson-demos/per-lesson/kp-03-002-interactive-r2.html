@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第19课｜三级调度</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:14px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:12px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 6px}
+p{margin:0}.intro{font-size:13px;color:#596579;margin-bottom:11px}
+button{font:inherit;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);padding:8px 5px}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px}
+.selector{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.selector button[aria-pressed=true]{background:var(--b);border-color:var(--b);color:#fff}
+.areas{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.area{border:1.5px solid var(--line);border-radius:11px;padding:10px;min-width:0;min-height:99px}
+.area.cpu{border-color:var(--b);background:var(--soft)}
+.area b{display:block;font-size:14px}
+.area small{display:block;color:#596579;font-size:12px;margin-bottom:7px}
+.jobs{display:flex;flex-wrap:wrap;gap:5px;min-height:34px}
+.job{background:#e4eaff;border:1px solid var(--b);border-radius:8px;color:var(--b);font-size:16px;font-weight:800;padding:5px 12px}
+.empty{font-size:13px;color:#8490a3}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:13px}
+.actions button{font-size:13px}
+#status{border-left:4px solid var(--b);background:var(--soft);border-radius:0 9px 9px 0;padding:10px;margin-top:12px;min-height:79px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin-top:3px}
+#reset{width:100%;margin-top:9px}
+@media(max-width:290px){
+main{padding:8px 5px}.board{padding:9px 6px}
+.area{padding:8px 5px;min-height:95px}
+.area b{font-size:12px}
+.actions{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+<style data-visual-revision="first30-r1">
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+/* file: lesson-19.css */
+.areas .area{
+  border:1.5px solid var(--line);
+  border-radius:13px;
+  background:#fff;
+}
+.areas .area:nth-child(1){
+  border-top:3px solid #b35a13;
+  background:#fffbf5;
+}
+.areas .area:nth-child(2){
+  border-top:3px solid #2f4ed1;
+  background:#f7f9ff;
+}
+.areas .area.cpu{
+  border:1.5px solid #087c67;
+  border-top:3px solid #087c67;
+  background:#edf9f3;
+}
+.areas .area:nth-child(4){
+  border-top:3px solid #7753a5;
+  background:#fbf8ff;
+}
+.area b{color:#243047}
+.jobs{align-content:start}
+.job{
+  border:1.5px solid #8899b9;
+  border-radius:9px;
+  background:white;
+  color:#34466e;
+  font-size:17px;
+  font-weight:850;
+}
+.area.cpu .job{
+  border-color:#087c67;
+  background:#e3f5eb;
+  color:#087c67;
+}
+#pickA:not([aria-pressed=true]){
+  border-color:#a9b9e7;
+  color:#2f4ed1;
+}
+#pickB:not([aria-pressed=true]){
+  border-color:#87bbab;
+  color:#087c67;
+}
+#pickC:not([aria-pressed=true]){
+  border-color:#c5afd9;
+  color:#7753a5;
+}
+#status{background:#f1f4ff}
+@media(max-width:340px){
+  .areas{grid-template-columns:1fr}
+  .area{
+    min-height:0;
+    padding:9px;
+  }
+  .area small{margin-bottom:5px}
+  .jobs{min-height:27px}
+  .job{padding:4px 10px}
+  .actions{grid-template-columns:1fr}
+}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+@media(min-width:261px){.actions>button:last-child:nth-child(odd){grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+<h1>三级调度：谁能进内存，谁能上 CPU？</h1>
+<p class="intro">A 在后备区，B 已就绪，C 被挂起。本图三个任务均无 I/O 等待；选一个，再决定调度事件。</p>
+
+<section class="board">
+<div class="selector" role="group" aria-label="选择作业">
+<button id="pickA" aria-pressed="true">作业 A</button>
+<button id="pickB" aria-pressed="false">作业 B</button>
+<button id="pickC" aria-pressed="false">作业 C</button>
+</div>
+
+<div class="areas">
+<div class="area">
+<b>后备作业区</b><small>尚未接纳进入内存</small>
+<div class="jobs" id="standby"></div>
+</div>
+<div class="area">
+<b>内存就绪队列</b><small>等待 CPU</small>
+<div class="jobs" id="ready"></div>
+</div>
+<div class="area cpu">
+<b>CPU</b><small>同一时刻只运行一个</small>
+<div class="jobs" id="running"></div>
+</div>
+<div class="area">
+<b>挂起区</b><small>不能直接上 CPU</small>
+<div class="jobs" id="suspended"></div>
+</div>
+</div>
+
+<div class="actions">
+<button id="admit">高级调度 · 接纳</button>
+<button id="dispatch">低级调度 · 上 CPU</button>
+<button id="suspend">中级调度 · 挂起</button>
+<button id="resume">中级调度 · 恢复</button>
+<button id="yieldCPU">当前任务让出 CPU</button>
+</div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">先选 A 试试高级调度</strong>
+<p id="explain">接纳作业只会让它进入内存就绪队列，不代表立即运行。</p>
+</div>
+<button id="reset" type="button">重来</button>
+</section>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let areas,selected,title,explain;
+
+function reset(){
+areas={
+standby:["A"],
+ready:["B"],
+running:[],
+suspended:["C"]
+};
+selected="A";
+title="先选 A 试试高级调度";
+explain="接纳作业只会让它进入内存就绪队列，不代表立即运行。";
+render();
+}
+function location(id){
+return Object.keys(areas).find(k=>areas[k].includes(id));
+}
+function move(id,to){
+const from=location(id);
+areas[from]=areas[from].filter(x=>x!==id);
+areas[to].push(id);
+}
+function action(type){
+const id=selected,place=location(id);
+if(type==="admit"&&place==="standby"){
+move(id,"ready");
+title="高级调度：接纳 "+id;
+explain=id+" 从后备区进入内存就绪队列。CPU 不会因为接纳就自动执行它。";
+}else if(type==="dispatch"&&place==="ready"&&!areas.running.length){
+move(id,"running");
+title="低级调度："+id+" 获得 CPU";
+explain="从内存就绪队列选择 "+id+" 运行。挂起和后备作业都不能直接上 CPU。";
+}else if(type==="suspend"&&place==="ready"){
+move(id,"suspended");
+title="中级调度：挂起 "+id;
+explain=id+" 暂时离开内存就绪队列，进入挂起区，不能直接被低级调度选中。";
+}else if(type==="resume"&&place==="suspended"){
+move(id,"ready");
+title="中级调度：恢复 "+id;
+explain=id+" 回到内存就绪队列，现在有资格等待 CPU，但尚未运行。";
+}else if(type==="yieldCPU"&&place==="running"){
+move(id,"ready");
+title=id+" 让出 CPU";
+explain="运行中的 "+id+" 回到就绪队列，CPU 空闲，可以再次调度。";
+}else{
+title="当前不能执行这个事件";
+explain="所选作业在 "+({standby:"后备区",ready:"就绪队列",running:"CPU",suspended:"挂起区"}[place])+
+"。请检查事件要求的前置状态。";
+}
+render();
+}
+function render(){
+for(const area of Object.keys(areas)){
+const box=$(area);box.replaceChildren();
+if(!areas[area].length){
+const empty=document.createElement("span");
+empty.className="empty";empty.textContent="空";
+box.append(empty);
+}
+for(const id of areas[area]){
+const el=document.createElement("span");
+el.className="job";el.textContent=id;box.append(el);
+}
+}
+for(const id of ["A","B","C"]){
+$("pick"+id).setAttribute("aria-pressed",String(selected===id));
+}
+const place=location(selected);
+$("admit").disabled=place!=="standby";
+$("dispatch").disabled=place!=="ready"||areas.running.length>0;
+$("suspend").disabled=place!=="ready";
+$("resume").disabled=place!=="suspended";
+$("yieldCPU").disabled=place!=="running";
+$("title").textContent=title;
+$("explain").textContent=explain;
+}
+for(const id of ["A","B","C"]){
+$("pick"+id).addEventListener("click",()=>{selected=id;render()});
+}
+for(const type of ["admit","dispatch","suspend","resume","yieldCPU"]){
+$(type).addEventListener("click",()=>action(type));
+}
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script data-visual-revision="first30-r1">
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"lesson": 19, "watch": ["#standby", "#ready", "#running", "#suspended"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

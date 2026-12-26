@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第59课 · 机械磁盘的结构与访问时间</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{width:100%;max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}
+.intro,.note{color:var(--muted);font-size:13px;line-height:1.65}
+.intro{margin-bottom:12px}
+button,select,input{font:inherit}
+button{min-width:0;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font-weight:750;cursor:pointer;overflow-wrap:anywhere}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #8fa5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.choices button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.board{margin-top:12px;padding:13px;border:1.5px solid var(--line);border-radius:17px;background:white;box-shadow:0 3px 0 rgba(36,48,71,.04)}
+.heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 9px}
+.heading strong{font-size:15px}
+.pill{padding:4px 10px;border-radius:20px;background:#edf1ff;color:var(--b);font-size:12px;font-weight:800}
+.platters{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.platter{min-width:0;border:1px solid #d8e0ee;border-radius:12px;background:#f8faff;padding:7px;text-align:center}
+.platter svg{display:block;width:100%;max-width:205px;height:auto;margin:auto}
+.platter b{display:block;font-size:12px}
+.platter small{display:block;color:var(--muted);font-size:11px}
+.platter .hi-track,.platter .hi-sector,.platter .hi-cylinder{display:none}
+.platters[data-view="track"] .top .hi-track{display:block}
+.platters[data-view="sector"] .top .hi-sector{display:block}
+.platters[data-view="cylinder"] .hi-cylinder{display:block}
+#geometryLabel{font-weight:850;font-size:14px;color:var(--b);margin-top:10px}
+#geoDetail{font-size:13px;color:#46536b;margin-top:4px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.field{min-width:0}
+.field label{display:block;margin-bottom:5px;font-size:12px;font-weight:800}
+.field select,.field input{display:block;width:100%;min-width:0;min-height:44px;padding:7px 9px;border:1.5px solid #aebbd0;border-radius:10px;color:var(--ink);background:white;font-weight:750}
+.field input[aria-invalid=true]{border-color:#b8403a;background:#fff6f4}
+.model{margin-top:10px;padding:9px 10px;border:1px solid #d5dfec;border-radius:10px;background:#fafbff}
+.model small{display:block;color:var(--muted);font-size:12px}
+.model strong{display:block;margin-top:4px;color:var(--b);font-size:17px;font-variant-numeric:tabular-nums}
+.stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}
+.stage{min-width:0;padding:10px 5px;border:1.5px solid var(--line);border-radius:11px;background:white;text-align:center}
+.stage:nth-child(1){--tone:var(--b);--wash:#edf1ff}
+.stage:nth-child(2){--tone:var(--amber);--wash:#fff0df}
+.stage:nth-child(3){--tone:var(--green);--wash:#e8f7ef}
+.stage.active{border-color:var(--tone);background:var(--wash)}
+.stage b{display:block;color:var(--tone);font-size:13px}
+.stage strong{display:block;font-size:clamp(15px,3vw,20px);margin-top:5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.stage small{display:block;margin-top:3px;font-size:11px;color:var(--muted)}
+.timebar{display:flex;min-height:37px;width:100%;border:1.5px solid #344058;border-radius:9px;background:#f1f3f7;margin-top:11px}
+.time-part{min-width:0;display:grid;place-items:center;color:white;font-size:12px;font-weight:850}
+.time-part.seek{background:var(--b)}
+.time-part.wait{background:var(--amber)}
+.time-part.transfer{background:var(--green)}
+.time-part:first-child{border-radius:7px 0 0 7px}
+.time-part:last-child{border-radius:0 7px 7px 0}
+.legend{display:flex;flex-wrap:wrap;gap:9px;margin-top:6px;font-size:11px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+.swatch{width:11px;height:11px;border-radius:3px}
+.summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}
+.summary-item{min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:#f8faff}
+.summary-item small{display:block;font-size:12px;color:var(--muted)}
+.summary-item strong{display:block;margin-top:3px;font-size:20px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#total{color:var(--green)}
+#formula{font-size:12px;color:#46536b;margin-top:8px;overflow-wrap:anywhere}
+.controls{display:flex;gap:8px;margin-top:12px}
+#next{flex:1}
+#status{margin-top:11px;padding:11px 13px;min-height:80px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{margin-top:4px;font-size:13px;color:#46536b}
+.note{margin-top:10px}
+@media(max-width:390px){
+main{padding:9px 6px}.board{padding:10px 7px}
+.platters{gap:5px}
+.platter{padding:5px}
+.fields{grid-template-columns:1fr}
+.stage{padding:8px 3px}
+.stage strong{font-size:15px}
+}
+@media(max-width:260px){
+.choices{grid-template-columns:1fr}
+.stages{grid-template-columns:1fr}
+.stage{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.stage strong{margin-top:0}
+.summary{grid-template-columns:1fr}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>磁盘读一笔数据，时间花在哪里？</h1>
+<p class="intro">先看清磁道、扇区和柱面的几何关系，再依次完成寻道、旋转等待与数据传输。</p>
+
+<div class="heading"><strong>选择几何结构高亮</strong></div>
+<div class="choices" role="group" aria-label="磁盘几何结构">
+<button type="button" data-view="track" aria-pressed="true">磁道</button>
+<button type="button" data-view="sector" aria-pressed="false">扇区</button>
+<button type="button" data-view="cylinder" aria-pressed="false">柱面</button>
+</div>
+
+<section class="board">
+<div class="platters" id="geometry" data-view="track">
+<div class="platter top">
+<svg viewBox="0 0 200 185" role="img" aria-label="盘面一，显示同心磁道与高亮扇区">
+<circle cx="100" cy="90" r="73" fill="#e9edf6" stroke="#71809c" stroke-width="2"/>
+<circle cx="100" cy="90" r="55" fill="none" stroke="#c0cadb" stroke-width="2"/>
+<circle cx="100" cy="90" r="35" fill="none" stroke="#c0cadb" stroke-width="2"/>
+<circle cx="100" cy="90" r="12" fill="#fffaf1" stroke="#71809c" stroke-width="2"/>
+<circle class="hi-track" cx="100" cy="90" r="55" fill="none" stroke="#087c67" stroke-width="11"/>
+<path class="hi-sector" d="M100 35 A55 55 0 0 1 147.63 62.5 L136.37 69 A42 42 0 0 0 100 48 Z" fill="#b35a13" stroke="#854511" stroke-width="1.5"/>
+<circle class="hi-cylinder" cx="100" cy="90" r="55" fill="none" stroke="#7753a5" stroke-width="11"/>
+</svg>
+<b>盘面 1</b><small>同心磁道、扇区示意</small>
+</div>
+<div class="platter bottom">
+<svg viewBox="0 0 200 185" role="img" aria-label="盘面二，与盘面一同半径的磁道">
+<circle cx="100" cy="90" r="73" fill="#e9edf6" stroke="#71809c" stroke-width="2"/>
+<circle cx="100" cy="90" r="55" fill="none" stroke="#c0cadb" stroke-width="2"/>
+<circle cx="100" cy="90" r="35" fill="none" stroke="#c0cadb" stroke-width="2"/>
+<circle cx="100" cy="90" r="12" fill="#fffaf1" stroke="#71809c" stroke-width="2"/>
+<circle class="hi-cylinder" cx="100" cy="90" r="55" fill="none" stroke="#7753a5" stroke-width="11"/>
+</svg>
+<b>盘面 2</b><small>另一盘面的同半径位置</small>
+</div>
+</div>
+
+<div id="geometryLabel">磁道 · 一个盘面上一圈</div>
+<p id="geoDetail">绿色圆环是一条磁道。它不是整个盘片，也不是两个盘面的集合。</p>
+
+<div class="heading" style="margin-top:14px">
+<strong>设置本次机械磁盘访问</strong>
+<span class="pill" id="progress">第 0 / 3 步</span>
+</div>
+<div class="fields">
+<div class="field">
+<label for="rpm">转速（rpm）</label>
+<select id="rpm">
+<option value="6000">6000 转/分</option>
+<option value="7200" selected>7200 转/分</option>
+</select>
+</div>
+<div class="field">
+<label for="seek">寻道时间（0～20ms，整数）</label>
+<input id="seek" type="text" inputmode="numeric" value="4" autocomplete="off">
+</div>
+<div class="field">
+<label for="waitMode">旋转等待比例</label>
+<select id="waitMode">
+<option value="average" selected>平均半转 · 0.5圈</option>
+<option value="0">0 圈</option>
+<option value="0.25">0.25 圈</option>
+<option value="0.5">指定 0.5 圈</option>
+<option value="0.75">0.75 圈</option>
+</select>
+</div>
+<div class="field">
+<label for="sectors">同一道连续读取扇区数（1～12）</label>
+<input id="sectors" type="text" inputmode="numeric" value="3" autocomplete="off">
+</div>
+</div>
+
+<div class="model">
+<small>本题每道120个等长扇区，旋转一圈用时</small>
+<strong id="period">8.333333 ms</strong>
+</div>
+
+<div class="stages">
+<div class="stage" id="stageSeek">
+<b>① 寻道</b>
+<strong id="seekResult">—</strong>
+<small>磁头到目标磁道</small>
+</div>
+<div class="stage" id="stageWait">
+<b>② 旋转等待</b>
+<strong id="waitResult">—</strong>
+<small>等目标扇区转过来</small>
+</div>
+<div class="stage" id="stageTransfer">
+<b>③ 传输</b>
+<strong id="transferResult">—</strong>
+<small>连续读取扇区</small>
+</div>
+</div>
+
+<div class="timebar" id="timeStrip" aria-label="已执行的时间组成"></div>
+<div class="legend">
+<span><i class="swatch" style="background:#2f4ed1"></i>寻道</span>
+<span><i class="swatch" style="background:#b35a13"></i>旋转等待</span>
+<span><i class="swatch" style="background:#087c67"></i>传输</span>
+</div>
+
+<div class="summary">
+<div class="summary-item">
+<small>已执行累计时间</small>
+<strong id="elapsed">0 ms</strong>
+</div>
+<div class="summary-item">
+<small>整次磁盘访问总时间</small>
+<strong id="total">—</strong>
+</div>
+</div>
+<div id="formula">等待逐阶段计算。</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">① 开始寻道 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">准备寻道</strong>
+<p id="statusText">磁头先移动到目标磁道，然后等待目标扇区旋转到磁头下方，最后才能传输数据。</p>
+</div>
+<p class="note">本模型假设同一道连续读取、120扇区均匀分布；忽略控制器处理、排队、间隙及换道开销。平均旋转等待采用半圈，仅是平均模型，不代表每次实际等待都恰好半圈。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let view="track",step=0,title="",explain="";
+function integer(id,min,max){
+const raw=$(id).value.trim();
+if(!/^(0|[1-9]\d*)$/.test(raw))return null;
+const n=Number(raw);
+return Number.isSafeInteger(n)&&n>=min&&n<=max?n:null;
+}
+function parameters(){
+const rpm=Number($("rpm").value);
+const seek=integer("seek",0,20),sectors=integer("sectors",1,12);
+const value=$("waitMode").value;
+const fraction=value==="average"?.5:Number(value);
+if(![6000,7200].includes(rpm)||seek===null||sectors===null||
+!Number.isFinite(fraction)||fraction<0||fraction>.75)return null;
+const rotation=60000/rpm;
+const wait=rotation*fraction;
+const transfer=rotation*sectors/120;
+return {rpm,seek,sectors,fraction,rotation,wait,transfer,
+total:seek+wait+transfer};
+}
+function fmt(v){
+return Number(v.toFixed(6)).toString();
+}
+function reset(){
+step=0;
+title="准备寻道";
+explain="磁头先移动到目标磁道，然后等待目标扇区旋转到磁头下方，最后读取数据。";
+render();
+}
+function advance(){
+const p=parameters();
+if(!p||step===3)return;
+step++;
+if(step===1){
+title="① 寻道完成，用时 "+fmt(p.seek)+" ms";
+explain="磁头定位到目标磁道。旋转等待与传输尚未发生，已累计"+
+fmt(p.seek)+"ms。";
+}else if(step===2){
+title="② 旋转等待完成，用时 "+fmt(p.wait)+" ms";
+explain="一圈"+fmt(p.rotation)+"ms，等待"+
+fmt(p.fraction)+"圈 = "+fmt(p.wait)+"ms。累计"+
+fmt(p.seek+p.wait)+"ms。";
+}else{
+title="③ 连续读取 "+p.sectors+" 个扇区";
+explain="传输时间 = "+fmt(p.rotation)+"×"+p.sectors+
+"/120 = "+fmt(p.transfer)+"ms。整笔访问总计"+
+fmt(p.total)+"ms。";
+}
+render();
+}
+function renderGeometry(){
+$("geometry").dataset.view=view;
+const labels={
+track:["磁道 · 一个盘面上一圈","绿色圆环是一条磁道。它不是整个盘片，也不是两个盘面的集合。"],
+sector:["扇区 · 磁道上的一段","琥珀色弧形区域是磁道的一部分；一个磁道划分为若干扇区。"],
+cylinder:["柱面 · 不同盘面的同半径磁道","紫色高亮显示两个盘面同一半径的磁道；它们构成一个柱面中的对应磁道。"]
+};
+$("geometryLabel").textContent=labels[view][0];
+$("geoDetail").textContent=labels[view][1];
+document.querySelectorAll("[data-view]").forEach(b=>
+b.setAttribute("aria-pressed",String(b.dataset.view===view)));
+}
+function render(){
+renderGeometry();
+const p=parameters();
+$("seek").setAttribute("aria-invalid",String(integer("seek",0,20)===null));
+$("sectors").setAttribute("aria-invalid",String(integer("sectors",1,12)===null));
+if(!p){
+step=0;
+for(const id of ["period","seekResult","waitResult",
+"transferResult","elapsed","total"])$(id).textContent="—";
+$("progress").textContent="输入无效";
+$("timeStrip").replaceChildren();
+$("formula").textContent="参数无效，不展示旧访问时间作为本次结果。";
+$("statusTitle").textContent="输入不符合题设范围";
+$("statusText").textContent="寻道时间必须为0～20的整数，连续读取扇区数为1～12的整数。";
+$("next").disabled=true;
+for(const id of ["stageSeek","stageWait","stageTransfer"])$(id).classList.remove("active");
+return;
+}
+$("progress").textContent="第 "+step+" / 3 步";
+$("period").textContent=fmt(p.rotation)+" ms";
+$("seekResult").textContent=step>=1?fmt(p.seek)+" ms":"—";
+$("waitResult").textContent=step>=2?fmt(p.wait)+" ms":"—";
+$("transferResult").textContent=step>=3?fmt(p.transfer)+" ms":"—";
+const elapsed=step===0?0:step===1?p.seek:step===2?p.seek+p.wait:p.total;
+$("elapsed").textContent=fmt(elapsed)+" ms";
+$("total").textContent=step===3?fmt(p.total)+" ms":"—";
+$("stageSeek").classList.toggle("active",step===1);
+$("stageWait").classList.toggle("active",step===2);
+$("stageTransfer").classList.toggle("active",step===3);
+const bar=$("timeStrip");bar.replaceChildren();
+const pieces=[
+{kind:"seek",name:"寻道",duration:p.seek},
+{kind:"wait",name:"旋转",duration:p.wait},
+{kind:"transfer",name:"传输",duration:p.transfer}
+];
+for(let i=0;i<step;i++){
+const x=pieces[i];
+if(x.duration===0)continue;
+const part=document.createElement("span");
+part.className="time-part "+x.kind;
+part.style.width=(x.duration/p.total*100)+"%";
+part.title=x.name+" "+fmt(x.duration)+"ms";
+if(x.duration/p.total>.13)part.textContent=x.name;
+bar.append(part);
+}
+$("formula").textContent=step===3?
+"总时间 = 寻道 "+fmt(p.seek)+" + 旋转等待 "+
+fmt(p.wait)+" + 传输 "+fmt(p.transfer)+" = "+
+fmt(p.total)+" ms":
+"累计只计入已完成阶段；完整总时间在第③步后显示。";
+$("next").disabled=step===3;
+$("next").textContent=step===3?"访问完成":
+["① 开始寻道 →","② 旋转等待 →","③ 连续传输 →"][step];
+$("statusTitle").textContent=title;
+$("statusText").textContent=explain;
+}
+document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{
+view=b.dataset.view;
+renderGeometry();
+}));
+for(const id of ["rpm","waitMode"])$(id).addEventListener("change",reset);
+for(const id of ["seek","sectors"])$(id).addEventListener("input",reset);
+$("next").addEventListener("click",advance);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#geometryLabel", "#period", "#seekResult", "#waitResult", "#transferResult", "#elapsed", "#total", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

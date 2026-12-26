@@ -11,7 +11,7 @@ const markers: Record<string,string> = {
   "exam408-qa-anchor":"M3 5h18v13h-9l-6 4v-4H3ZM8 10h8m-8 4h5"
 };
 
-const props = defineProps<{ hasQuestions: boolean; hasQa: boolean; hasWorked?: boolean; hasCheckpoints?: boolean; compact?: boolean; pilot?: boolean }>();
+const props = defineProps<{ hasQuestions: boolean; hasQa: boolean; hasWorked?: boolean; hasCheckpoints?: boolean; compact?: boolean; pilot?: boolean; a2Lesson?: boolean }>();
 const emit = defineEmits<{ change: [size: number, focused: boolean] }>();
 const focused = ref(false);
 const size = ref(18);
@@ -29,14 +29,20 @@ const outline = computed(() => [
   ...(props.hasQa ? [{ id:"exam408-qa-anchor", label:"答疑" }] : [])
 ]);
 
+function targetFor(id: string) {
+  if (props.a2Lesson && id === "fusion-mechanism-title") return "a2-lesson";
+  if (props.a2Lesson && id === "fusion-worked-title") return "a2-lab";
+  return id;
+}
+
 // Follow the sections that actually rendered. Progress is only a scroll position.
-watch([() => props.pilot, outline], ([pilot], _, cleanup) => {
+watch([() => props.pilot, outline, () => props.a2Lesson], ([pilot], _, cleanup) => {
   settings.value = false;
   if (!pilot) return;
   let frame = 0;
   function measure() {
     frame = 0;
-    const sections = outline.value.map(item => document.getElementById(item.id))
+    const sections = outline.value.map(item => document.getElementById(targetFor(item.id)))
       .filter((el): el is HTMLElement => !!el && el.getClientRects().length > 0);
     if (!sections.length) return;
     const stop = (bar.value?.getBoundingClientRect().bottom ?? 110) + 42;
@@ -47,7 +53,7 @@ watch([() => props.pilot, outline], ([pilot], _, cleanup) => {
     const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
     progress.value = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
     if (maxScroll > 0 && maxScroll - window.scrollY <= 2) visible = sections.at(-1)!;
-    activeId.value = visible.id;
+    activeId.value = outline.value.find(item => targetFor(item.id) === visible.id)?.id ?? visible.id;
   }
   function queue() {
     if (!frame && window.requestAnimationFrame) frame = window.requestAnimationFrame(measure);
@@ -81,7 +87,7 @@ watch([size, focused], () => {
 
 function jump(id: string): void {
   settings.value = false;
-  const heading = document.getElementById(id);
+  const heading = document.getElementById(targetFor(id));
   revealUiTarget(heading);
   heading?.scrollIntoView({ block: "start", behavior: studioEnabled && mode.value==="immersive" ? "smooth" : "auto" });
   heading?.focus({ preventScroll: true });

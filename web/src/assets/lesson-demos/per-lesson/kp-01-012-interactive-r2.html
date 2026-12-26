@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>并发与并行</title>
+<style>
+:root{--blue:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:780px;margin:auto;padding:14px 10px}
+h1{font-size:clamp(20px,4vw,26px);margin:0 0 7px;line-height:1.3}
+.intro{font-size:14px;color:#58657b;margin:0 0 13px}
+button{font:inherit;font-weight:700;cursor:pointer;min-height:44px;border-radius:10px}
+button:focus-visible{outline:3px solid #94a8ff;outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+.modes,.order{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.modes button,.order button{border:1.5px solid var(--line);color:var(--ink);background:white;padding:8px 5px}
+.modes button[aria-pressed=true],.order button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:white}
+.order-label{font-size:12px;color:#58657b;margin:0 0 6px}
+.board{border:1px solid var(--line);border-radius:15px;padding:13px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px}
+.task{border:1px solid var(--line);border-radius:11px;padding:10px;background:white}
+.task b{display:block;font-size:18px;color:var(--blue)}
+.task span{display:block;font-size:14px}
+.task strong{font-size:22px}
+.task.active{border-color:var(--blue);background:var(--soft)}
+.bar{background:#e4e8f1;height:9px;border-radius:9px;overflow:hidden;margin-top:6px}
+.fill{height:100%;width:0;background:var(--blue)}
+#fillB{background:#17845c}
+.clock{font-size:15px;font-weight:800;margin-bottom:10px}
+.clock span{color:var(--blue)}
+.track{display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:6px;margin:7px 0}
+.track strong{font-size:12px}
+.cells{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+.cell{height:35px;border-radius:6px;background:#f0f2f7;border:1px solid #e0e5ef;display:grid;place-items:center;font-size:13px;font-weight:800}
+.cell.a{background:var(--blue);color:white;border-color:var(--blue)}
+.cell.b{background:#17845c;color:white;border-color:#17845c}
+.cell.off{background:#f8f9fb;color:#a1a9b9}
+.message{border-left:4px solid var(--blue);background:var(--soft);border-radius:0 9px 9px 0;padding:11px 12px;margin-top:13px;min-height:80px}
+.message strong{display:block}
+.message p{font-size:13px;color:#485670;margin:3px 0 0}
+.controls{display:flex;gap:8px;margin-top:12px}
+.controls button{padding:8px 14px}
+#next{flex:1;border:1px solid var(--blue);background:var(--blue);color:white}
+#reset{border:1px solid var(--line);background:white}
+.note{font-size:12px;color:#58657b;margin-top:10px}
+@media(max-width:300px){
+main{padding:9px 6px}
+.board{padding:9px 7px}
+.modes button,.order button{font-size:12px;padding:6px 3px}
+.task{padding:8px 6px}
+.cells{gap:2px}
+.cell{height:30px;font-size:12px}
+.track{grid-template-columns:35px minmax(0,1fr);gap:3px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+<style data-visual-revision="first30-r1">
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+/* file: lesson-03.css */
+#taskA{--tone:#2f4ed1;--wash:#edf1ff}
+#taskB{--tone:#087c67;--wash:#e8f7f0}
+.task{
+  border:1.5px solid var(--line);
+  border-radius:13px;
+}
+.task b{color:var(--tone)}
+.task.active{
+  border-color:var(--tone);
+  background:var(--wash);
+}
+.task strong{font-variant-numeric:tabular-nums}
+.bar{height:9px;background:#e5e9f1}
+.fill{
+  background:var(--tone)!important;
+  transition:width 280ms ease-out;
+}
+.clock{
+  display:flex;
+  gap:7px;
+  flex-wrap:wrap;
+  align-items:center;
+  padding:8px 10px;
+  border-radius:10px;
+  background:#f1f4ff;
+}
+.track{
+  border:1px solid #dce3ee;
+  border-radius:11px;
+  padding:8px;
+  background:white;
+}
+.track strong{color:#43516c}
+.cell{
+  border:1px solid #dce2ec;
+  border-radius:7px;
+}
+.cell.a{background:#2f4ed1;border-color:#2f4ed1}
+.cell.b{background:#087c67;border-color:#087c67}
+.cell.off{background:#f5f6f8;color:#8c97a8}
+.message{background:#f1f4ff}
+@media(max-width:300px){
+  .track{padding:6px 3px}
+  .track strong{font-size:11px}
+  .cards{gap:5px}
+  .task{padding:8px 5px}
+}
+
+</style>
+</head>
+<body>
+<main>
+<h1>轮流干，还是一起干？</h1>
+<p class="intro">任务 A、B 各需要 3 个 CPU 时间单位。每点一次，就让时间向前走 1 单位。</p>
+
+<div class="modes" role="group" aria-label="选择CPU数量">
+<button id="single" aria-pressed="true">1 个 CPU · 交替</button>
+<button id="dual" aria-pressed="false">2 个 CPU · 同时</button>
+</div>
+<p class="order-label">单 CPU 交替时，谁先执行？</p>
+<div class="order" role="group" aria-label="选择先执行的任务">
+<button id="firstA" aria-pressed="true">A 先</button>
+<button id="firstB" aria-pressed="false">B 先</button>
+</div>
+
+<section class="board">
+<div class="cards">
+<div class="task" id="taskA">
+<b>任务 A</b><span>剩余 <strong id="leftA">3</strong></span>
+<div class="bar"><div class="fill" id="fillA"></div></div>
+</div>
+<div class="task" id="taskB">
+<b>任务 B</b><span>剩余 <strong id="leftB">3</strong></span>
+<div class="bar"><div class="fill" id="fillB"></div></div>
+</div>
+</div>
+
+<div class="clock">当前时刻：<span id="clock">t=0</span></div>
+<div class="track"><strong>CPU 1</strong><div class="cells" id="track1"></div></div>
+<div class="track"><strong>CPU 2</strong><div class="cells" id="track2"></div></div>
+
+<div class="message" id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">两个任务已就绪</strong>
+<p id="explain">点击“走 1 单位”，观察每个 CPU 同时能做多少事。</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">走 1 单位 →</button>
+</div>
+</section>
+<p class="note">单 CPU 的任务在时间上交错推进，不是同一时刻同时运行。两个 CPU 才能在这里真正并行。</p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let cpu=1,first="A",time=0,left={A:3,B:3},lanes=[[],[]];
+function tick(){
+if(left.A===0&&left.B===0)return;
+let one="",two="";
+if(cpu===2){
+if(left.A>0){one="A";left.A--}
+if(left.B>0){two="B";left.B--}
+}else{
+const preferred=time%2===0?first:(first==="A"?"B":"A");
+const other=preferred==="A"?"B":"A";
+one=left[preferred]>0?preferred:other;
+if(left[one]>0)left[one]--;
+}
+lanes[0].push(one);lanes[1].push(two);
+time++;draw(one,two);
+}
+function track(id,items,disabled){
+const target=$(id);target.replaceChildren();
+for(let i=0;i<6;i++){
+const el=document.createElement("span");
+const v=items[i]||"";
+el.className="cell "+(v?v.toLowerCase():disabled?"off":"");
+el.textContent=v||(disabled?"·":"");
+el.setAttribute("aria-label",v?"第"+(i+1)+"单位执行"+v:"空闲");
+target.append(el);
+}
+}
+function draw(one="",two=""){
+$("leftA").textContent=left.A;$("leftB").textContent=left.B;
+$("fillA").style.width=((3-left.A)/3*100)+"%";
+$("fillB").style.width=((3-left.B)/3*100)+"%";
+$("taskA").classList.toggle("active",one==="A"||two==="A");
+$("taskB").classList.toggle("active",one==="B"||two==="B");
+$("clock").textContent="t="+time;
+track("track1",lanes[0],false);
+track("track2",lanes[1],cpu===1);
+$("single").setAttribute("aria-pressed",String(cpu===1));
+$("dual").setAttribute("aria-pressed",String(cpu===2));
+$("firstA").setAttribute("aria-pressed",String(first==="A"));
+$("firstB").setAttribute("aria-pressed",String(first==="B"));
+$("firstA").disabled=cpu===2;$("firstB").disabled=cpu===2;
+const done=left.A===0&&left.B===0;
+$("next").disabled=done;
+if(!time){
+$("title").textContent="两个任务已就绪";
+$("explain").textContent=cpu===1?"一个 CPU 每次只能推进一个任务。":"两个 CPU 可以在同一单位时间各推进一个任务。";
+}else if(done){
+$("title").textContent="全部完成：t="+time;
+$("explain").textContent=cpu===1
+?"A、B 交错执行，共用一个 CPU，累计耗时 6 单位。"
+:"A、B 真正同时运行，经过 3 个单位都完成。";
+}else{
+$("title").textContent="刚走过 t="+(time-1)+"～"+time;
+$("explain").textContent=cpu===1
+?"只有 "+one+" 在 CPU 上运行；另一个任务没有在这一拍执行。"
+:"CPU 1 执行 A，CPU 2 执行 B；两项任务同一时刻推进。";
+}
+}
+function reset(){time=0;left={A:3,B:3};lanes=[[],[]];draw()}
+$("single").addEventListener("click",()=>{cpu=1;reset()});
+$("dual").addEventListener("click",()=>{cpu=2;reset()});
+$("firstA").addEventListener("click",()=>{first="A";reset()});
+$("firstB").addEventListener("click",()=>{first="B";reset()});
+$("next").addEventListener("click",tick);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script data-visual-revision="first30-r1">
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"lesson": 3, "watch": ["#clock", "#leftA", "#leftB", "#taskA", "#taskB"], "meters": ["#fillA", "#fillB"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

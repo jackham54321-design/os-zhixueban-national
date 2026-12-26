@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第48课 · SPOOLing与独占打印机</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{font-size:13px;color:var(--muted);line-height:1.65}.intro{margin-bottom:12px}
+button,input{font:inherit}
+button{min-width:0;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font-weight:750;cursor:pointer;overflow-wrap:anywhere}
+button:focus-visible,input:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.board{margin-top:12px;padding:13px;border:1.5px solid var(--line);border-radius:17px;background:white}
+.heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;margin:0 0 9px}
+.heading strong{font-size:15px}
+.pill{background:#edf1ff;border-radius:20px;padding:4px 10px;color:var(--b);font-size:12px;font-weight:800}
+.jobs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.job{--tone:#2f4ed1;--wash:#edf1ff;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:9px;background:#fff}
+.job:nth-child(2){--tone:#087c67;--wash:#e8f7ef}
+.job:nth-child(3){--tone:#b35a13;--wash:#fff0df}
+.job b{display:block;color:var(--tone);font-size:18px}
+.job label{display:block;font-size:11px;color:var(--muted);margin:5px 0 4px}
+.job input{width:100%;min-width:0;height:43px;padding:7px;border:1.5px solid #aebbd0;border-radius:9px;font-weight:800;color:var(--ink)}
+.job input[aria-invalid=true]{border-color:#b8403a}
+.job button{width:100%;border-color:var(--tone);color:var(--tone);margin-top:8px}
+.job small{display:block;color:var(--muted);font-size:11px;margin-top:6px}
+.job.queued{background:var(--wash);border-color:var(--tone)}
+.job.printing{border-color:var(--purple);background:#f7f2fc}
+.job.done{border-color:var(--green);background:#e8f7ef}
+.chain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:11px 0}
+.chain label{min-width:0;display:flex;gap:7px;align-items:center;padding:9px 6px;border:1px solid var(--line);border-radius:10px;background:#f8faff;font-size:12px;font-weight:750}
+.chain input{width:19px;height:19px;flex-shrink:0;accent-color:var(--green)}
+.chain label:has(input:disabled){opacity:.65}
+.floor{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.station{min-width:0;padding:11px;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+.station.spool{border-top:3px solid var(--purple);background:#faf7fd}
+.station.printer{border-top:3px solid var(--green);background:#f5fbf7}
+.station b{display:block;font-size:14px}
+.station small{display:block;font-size:11px;color:var(--muted);margin:3px 0 7px}
+.station strong{display:block;font-size:16px;overflow-wrap:anywhere}
+.queue,.completed{display:flex;flex-wrap:wrap;gap:5px;min-height:31px;align-items:center}
+.chip{--tone:#2f4ed1;--wash:#edf1ff;border:1px solid var(--tone);background:var(--wash);color:var(--tone);border-radius:8px;padding:5px 9px;font-size:12px;font-weight:800}
+.chip.B{--tone:#087c67;--wash:#e8f7ef}
+.chip.C{--tone:#b35a13;--wash:#fff0df}
+.queue-arrow{color:var(--muted);font-weight:850}
+#remaining{color:#955015}
+#bufferState{font-size:12px;color:#526078;margin-top:8px}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.metric{min-width:0;text-align:center;padding:8px 4px;border:1px solid var(--line);border-radius:10px;background:#f8faff}
+.metric small{display:block;font-size:11px;color:var(--muted)}
+.metric strong{display:block;font-size:21px;font-variant-numeric:tabular-nums}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--green)}
+.metric:nth-child(3){border-top:3px solid var(--amber)}
+.metric:nth-child(4){border-top:3px solid var(--purple)}
+.track{display:flex;gap:2px;min-height:37px;padding:3px;border:1.5px solid #344058;border-radius:9px;background:#f1f3f7}
+.tick{flex:1;min-width:0;display:grid;place-items:center;border-radius:5px;background:var(--b);color:#fff;font-weight:850;font-size:12px}
+.tick.B{background:var(--green)}.tick.C{background:var(--amber)}
+.intervals{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.interval{padding:5px 8px;border-radius:8px;background:#f1f4fa;color:#42516a;font-size:12px}
+.completed-box{border:1px solid #d8e5dc;border-radius:10px;padding:9px;background:#f7fcf8;margin-top:10px}
+.completed-box b{display:block;margin-bottom:6px}
+.controls{display:flex;gap:8px;margin-top:11px}
+#next{flex:1;border-color:var(--b);background:var(--b);color:white}
+#status{padding:11px 13px;margin-top:12px;min-height:84px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{margin-top:4px;font-size:13px;color:#46536b}
+.note{margin-top:10px}
+@media(max-width:390px){
+main{padding:9px 6px}.board{padding:10px 7px}
+.jobs{grid-template-columns:1fr}
+.job{display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;align-items:center}
+.job b{grid-row:1/span 2}
+.job label{grid-column:2;margin:0}
+.job input{grid-column:2}
+.job button{grid-column:1/-1;margin-top:4px}
+.job small{grid-column:1/-1;margin-top:1px}
+.floor{grid-template-columns:1fr}
+.metrics{grid-template-columns:1fr 1fr}
+}
+@media(max-width:260px){
+.chain{grid-template-columns:1fr}
+.metric strong{font-size:18px}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+:is(.controls,.mode-group,.actions,.modes,.choices,.buttons,.tabs,.presets,.job,.row-actions,.operation-actions,.quick,.stepBar)>button{text-wrap:balance;min-height:44px}
+</style>
+</head>
+<body>
+<main>
+<h1>三个程序都想打印，提交就必须一直等吗？</h1>
+<p class="intro">SPOOLing让作业先进入磁盘输出井，提交方即可返回；物理打印机仍只有一台，按队列逐个打印。</p>
+
+<section class="board">
+<div class="heading"><strong>① 设置任务时长并提交</strong><span class="pill">每次提交不消耗物理打印时间</span></div>
+<div class="jobs">
+<div class="job" id="jobA">
+<b>作业 A</b><label for="durationA">打印时长（1～4）</label>
+<input id="durationA" type="text" inputmode="numeric" value="2">
+<button id="submitA" type="button">提交 A 到输出井</button>
+<small id="submitStateA">尚未提交</small>
+</div>
+<div class="job" id="jobB">
+<b>作业 B</b><label for="durationB">打印时长（1～4）</label>
+<input id="durationB" type="text" inputmode="numeric" value="1">
+<button id="submitB" type="button">提交 B 到输出井</button>
+<small id="submitStateB">尚未提交</small>
+</div>
+<div class="job" id="jobC">
+<b>作业 C</b><label for="durationC">打印时长（1～4）</label>
+<input id="durationC" type="text" inputmode="numeric" value="2">
+<button id="submitC" type="button">提交 C 到输出井</button>
+<small id="submitStateC">尚未提交</small>
+</div>
+</div>
+
+<div class="heading" style="margin-top:13px"><strong>② 启动前检查单条设备资源链</strong></div>
+<div class="chain">
+<label><input id="deviceFree" type="checkbox" checked>设备空闲</label>
+<label><input id="controllerFree" type="checkbox" checked>控制器空闲</label>
+<label><input id="channelFree" type="checkbox" checked>通道空闲</label>
+</div>
+<p class="note">本例约定单条物理打印通路。作业一旦开始，资源状态在该作业结束前锁定。</p>
+
+<div class="heading" style="margin-top:13px">
+<strong>③ 磁盘输出井与物理打印机</strong>
+<span class="pill" id="clock">t = 0</span>
+</div>
+<div class="floor">
+<div class="station spool">
+<b>磁盘输出井</b><small>先提交 → 先打印 · 排队等待</small>
+<div class="queue" id="diskQueue"><span>队列空</span></div>
+</div>
+<div class="station printer">
+<b>唯一物理打印机</b><small>当前只有一个打印任务</small>
+<strong id="printerState">空闲</strong>
+<strong id="remaining">剩余 —</strong>
+<div id="bufferState">内存缓冲区：尚未交付打印数据</div>
+</div>
+</div>
+
+<div class="metrics">
+<div class="metric"><small>累计打印时间</small><strong id="printed">0</strong></div>
+<div class="metric"><small>尚待打印单位</small><strong id="pendingUnits">0</strong></div>
+<div class="metric"><small>已完成作业</small><strong id="completedCount">0</strong></div>
+<div class="metric"><small>提交方已返回</small><strong id="returnedCount">0</strong></div>
+</div>
+
+<div class="heading" style="margin-top:13px"><strong>物理打印时间线</strong></div>
+<div class="track" id="timeline" aria-label="每格表示一个实际打印时间单位"></div>
+<div class="intervals" id="intervals"></div>
+<div class="completed-box"><b>完成区</b><div class="completed" id="completedJobs">尚无完成作业</div></div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">选择队首作业 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">等待提交打印作业</strong>
+<p id="statusText">可以先提交A、B、C，再从t=0启动打印。提交并不等于已经送纸。</p>
+</div>
+<p class="note">磁盘输出井保存排队作业；内存缓冲区帮助向设备交付数据。SPOOLing缓解独占设备的提交等待，却没有制造出第二台物理打印机。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const ids=["A","B","C"];
+let jobs=[],queue=[],active=null,done=[],ticks=[],time=0,printed=0;
+let title="",explain="";
+function readDurations(){
+const result={};
+for(const id of ids){
+const s=$("duration"+id).value.trim();
+if(!/^[1-4]$/.test(s))return null;
+result[id]=Number(s);
+}
+return result;
+}
+function reset(){
+const values=readDurations();
+jobs=values?ids.map(id=>({
+id,duration:values[id],remaining:values[id],
+status:"new",start:null,end:null
+})):[];
+queue=[];active=null;done=[];ticks=[];time=0;printed=0;
+title=values?"等待提交打印作业":"打印时长输入无效";
+explain=values?
+"作业在提交时进入磁盘输出井，提交方立即返回；只有启动并推进打印时间后才算真正打印。":
+"三个时长均须为1～4的整数。已清除旧队列、打印结果及时间线。";
+render();
+}
+function find(id){return jobs.find(x=>x.id===id);}
+function submit(id){
+const j=find(id);
+if(!j||j.status!=="new")return;
+j.status="queued";queue.push(id);
+title="作业"+id+"进入磁盘输出井";
+explain="提交方"+id+"已经返回，可以继续做自己的事。"+
+"磁盘队列："+queue.join("→")+"；物理打印时间仍是t="+time+"。";
+render();
+}
+function available(){
+const missing=[];
+for(const [id,name] of [
+["deviceFree","设备"],["controllerFree","控制器"],["channelFree","通道"]
+])if(!$(id).checked)missing.push(name);
+return missing;
+}
+function next(){
+if(!jobs.length)return;
+if(active===null){
+if(!queue.length)return;
+const missing=available();
+if(missing.length){
+title="尚不能启动物理打印";
+explain=missing.join("、")+"忙；作业仍在磁盘输出井，时间t="+time+
+"不前进，也不产生已完成作业。";
+render();return;
+}
+const id=queue.shift(),j=find(id);
+j.status="printing";j.start=time;active=id;
+title="物理打印机启动作业"+id;
+explain="唯一打印机从t="+time+"开始处理"+id+
+"，需要"+j.duration+"个时间单位。后续每点一次打印1单位。";
+}else{
+const j=find(active);
+j.remaining--;ticks.push(j.id);time++;printed++;
+if(j.remaining===0){
+j.status="done";j.end=time;done.push(j.id);
+active=null;
+title="作业"+j.id+"完成：["+j.start+","+j.end+")";
+explain="该作业已经完成并进入完成区。打印机释放，"+
+(queue.length?"下一步可选择队首作业。":"当前输出井没有待打印作业。");
+}else{
+title="作业"+j.id+"打印了1单位";
+explain="物理时间来到t="+time+
+"，作业"+j.id+"仍剩"+j.remaining+"单位；这期间不会同时打印其他作业。";
+}
+}
+render();
+}
+function node(tag,cls,text){
+const e=document.createElement(tag);e.className=cls;
+if(text!==undefined)e.textContent=text;
+return e;
+}
+function render(){
+const valid=jobs.length===3;
+for(const id of ids){
+const j=find(id),input=$("duration"+id);
+input.setAttribute("aria-invalid",String(!/^[1-4]$/.test(input.value.trim())));
+$("submit"+id).disabled=!valid||j.status!=="new";
+$("job"+id).className="job"+(j&&j.status!=="new"?" "+j.status:"");
+$("submitState"+id).textContent=!valid?"待修正输入":
+j.status==="new"?"尚未提交":
+j.status==="queued"?"已提交并返回 · 在输出井":
+j.status==="printing"?"已提交并返回 · 物理打印中":
+"已提交并返回 · 打印完成";
+}
+const q=$("diskQueue");q.replaceChildren();
+if(queue.length){
+queue.forEach((id,i)=>{
+if(i)q.append(node("span","queue-arrow","→"));
+q.append(node("span","chip "+id,id));
+});
+}else q.append(node("span","",valid?"队列空":"—"));
+$("clock").textContent=valid?"t = "+time:"t = —";
+$("printerState").textContent=!valid?"—":active===null?"空闲":"正在打印 "+active;
+$("remaining").textContent=active===null?"剩余 —":"剩余 "+find(active).remaining;
+$("bufferState").textContent=active===null?
+"内存缓冲区：没有正在交付的作业":
+"内存缓冲区：向控制器交付作业"+active+"的数据";
+$("printed").textContent=valid?printed:"—";
+$("completedCount").textContent=valid?done.length:"—";
+$("returnedCount").textContent=valid?jobs.filter(j=>j.status!=="new").length:"—";
+$("pendingUnits").textContent=valid?
+jobs.filter(j=>j.status==="queued"||j.status==="printing").reduce((s,j)=>s+j.remaining,0):"—";
+const timeline=$("timeline");timeline.replaceChildren();
+for(const id of ticks)timeline.append(node("span","tick "+id,id));
+if(!ticks.length)timeline.append(node("span","",valid?"尚未发生物理打印":"—"));
+const intervals=$("intervals");intervals.replaceChildren();
+for(const id of done){
+const j=find(id);
+intervals.append(node("span","interval",id+" ["+j.start+","+j.end+") · 已完成"));
+}
+if(active!==null){
+const j=find(active);
+intervals.append(node("span","interval",
+active+" ["+j.start+","+(j.start+j.duration)+") · 正在打印"));
+}
+const comp=$("completedJobs");comp.replaceChildren();
+if(done.length)for(const id of done)comp.append(node("span","chip "+id,id+" · 完成"));
+else comp.append(node("span","",valid?"尚无完成作业":"—"));
+for(const id of ["deviceFree","controllerFree","channelFree"]){
+$(id).disabled=active!==null||!valid;
+}
+const allDone=valid&&jobs.every(j=>j.status==="done");
+$("next").disabled=!valid||allDone||(!queue.length&&active===null);
+$("next").textContent=!valid?"输入无效":
+allDone?"全部打印完成":
+active!==null?"打印1个时间单位 →":"选择队首作业 →";
+$("statusTitle").textContent=title;
+$("statusText").textContent=explain;
+}
+for(const id of ids){
+$("submit"+id).addEventListener("click",()=>submit(id));
+$("duration"+id).addEventListener("input",reset);
+}
+for(const id of ["deviceFree","controllerFree","channelFree"]){
+$(id).addEventListener("change",()=>{
+title="物理打印启动条件已更新";
+const missing=available();
+explain=missing.length?
+missing.join("、")+"忙。可以继续提交作业，但在资源就绪前不能启动下一物理打印。":
+"设备、控制器和通道均空闲，下一次启动可以从输出井取队首作业。";
+render();
+});
+}
+$("next").addEventListener("click",next);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#clock", "#diskQueue", "#printerState", "#remaining", "#printed", "#completedCount", "#completedJobs", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+[Unit]
+Description=Operating Systems Course Agent bounded operational retention cleanup
+After=os-agent-postgres.service
+Wants=os-agent-postgres.service
+ConditionPathExists=/www/os-agent-system/backend/.venv/bin/os-agent-maintenance
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+WorkingDirectory=/www/os-agent-system/backend
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/etc/os-agent/os-agent-maintenance.env
+LoadCredential=pgpass:/etc/os-agent/credentials/maintenance_pgpass
+Environment=PGPASSFILE=%t/os-agent-maintenance/pgpass
+RuntimeDirectory=os-agent-maintenance
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/bin/install -m 0600 %d/pgpass %t/os-agent-maintenance/pgpass
+ExecStart=/www/os-agent-system/backend/.venv/bin/os-agent-maintenance cleanup-operational-records
+UMask=0077
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=true

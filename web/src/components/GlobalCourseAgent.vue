@@ -56,7 +56,6 @@ const manualPreview=ref("");
 const photo=ref<{id:string;preview:string;reselect?:boolean}>();
 const scanOnEntry=ref(false);
 const PictureQuestion=defineAsyncComponent(()=>import("./PictureQuestion.vue"));
-const localCourse = import.meta.env.VITE_LOCAL_COURSE === "true";
 const view = ref<"chat" | "work" | "picture" | "coach" | "tools" | "history" | "memory" | "readback">("chat"), memoryEditId = ref<string | null>(null), memoryEditText = ref("");
 const motionMode = useMotionMode();
 const sendingId = ref("");
@@ -115,7 +114,7 @@ const exampleQuestion = computed(() => {
   if (!cpuLesson.value || !open.value || view.value !== "chat" || !policy.value?.consented
     || props.suspended || busy.value || loading.value || pending.value || receipt.value
     || draft.value || toolProblem.value || useMyAnswer.value || assessmentRequestPending.value
-    || page.value?.formal_assessment || props.context?.page.point_source_id !== route.params.pointId
+    || isAssessmentPolicy(policy.value) || page.value?.formal_assessment || props.context?.page.point_source_id !== route.params.pointId
     || props.context.page.course_id !== courseId.value) return;
   return props.context.getExampleQuestion?.();
 });
@@ -229,6 +228,7 @@ async function initialize(): Promise<void> {
     if (current !== generation) return;
     const result = checkedPolicy(response, context);
     policy.value = result; available.value = result.enabled;
+    if (isAssessmentPolicy(result) || context.formal_assessment) explanation.value = "hint";
     if ((lastToolRevision && lastToolRevision !== result.visibility_revision)
         || result.tools_available === false) toolPanelGeneration.value++;
     lastToolRevision = result.visibility_revision ?? "";
@@ -273,7 +273,7 @@ function clearVisibleHistory(): void {
 async function recheckVisibleState(): Promise<void> {
   if (visibilityController || !open.value || document.visibilityState === "hidden" || props.suspended
       || !page.value || !policy.value || assessmentRequestPending.value
-      || !(policy.value.daily_plan || policy.value.practice || policy.value.revisit || policy.value.tutoring || waitingForReceipt.value || turns.value.length || conversationList.value.length || memories.value.length || answerHistory.value.length || busy.value || view.value === 'picture' || view.value === 'tools' || view.value === 'work' || view.value === 'coach')) return;
+      || !(assessmentLimited.value || policy.value.daily_plan || policy.value.practice || policy.value.revisit || policy.value.tutoring || waitingForReceipt.value || turns.value.length || conversationList.value.length || memories.value.length || answerHistory.value.length || busy.value || view.value === 'picture' || view.value === 'tools' || view.value === 'work' || view.value === 'coach')) return;
   const current = generation, currentSignature = signature.value, currentUser = props.userId, currentToken = props.accessToken;
   const previous = policy.value.visibility_revision;
   const previousPractice = policy.value.practice;
@@ -561,7 +561,15 @@ async function consent(granted: boolean): Promise<void> {
   } catch (failure) { if (current === generation) error.value = message(failure); }
   finally { if (current === generation) busy.value = false; }
 }
-const pictureReady=computed(()=>!localCourse&&open.value && policy.value?.vision_available===true && policy.value.tools_available===true
+// Only the current policy identifies an assessment. The legacy fallback also
+// disables tools, but has no revision and cannot explain why.
+function isAssessmentPolicy(current: AgentPolicy | null): boolean {
+  return Boolean(current?.enabled && current.consented && current.visibility_revision &&
+    current.tools_available === false && current.vision_available === false);
+}
+const assessmentLimited = computed(() => isAssessmentPolicy(policy.value) &&
+  !loading.value && !props.suspended && !assessmentRequestPending.value);
+const pictureReady=computed(()=>open.value && policy.value?.vision_available===true && policy.value.tools_available===true
   && policy.value.consented && page.value && !page.value.formal_assessment && !props.suspended && !assessmentRequestPending.value
   && !pending.value && !receipt.value && !toolProblem.value && !useMyAnswer.value);
 watch([open,view,signature,()=>props.accessToken,conversationId],()=>{
@@ -576,7 +584,7 @@ const workReady=computed(()=>!!(policy.value?.enabled&&policy.value.consented&&p
   page.value&&!page.value.formal_assessment&&
   !props.suspended&&!assessmentRequestPending.value&&!loading.value));
 const reviewTime=ref(Date.now());
-const askFromWork=computed(()=>!localCourse&&workReady.value&&!busy.value&&!draft.value&&!pending.value&&!receipt.value&&!toolProblem.value&&!useMyAnswer.value);
+const askFromWork=computed(()=>workReady.value&&!busy.value&&!draft.value&&!pending.value&&!receipt.value&&!toolProblem.value&&!useMyAnswer.value);
 function prepareLesson(text:string){
   if(!askFromWork.value)return;
   photo.value=undefined;
@@ -946,21 +954,8 @@ onBeforeUnmount(() => {
       <p v-if="waitingForReceipt && view==='chat'" class="agent-status" role="status">回答仍在生成，完成后会自动显示。</p>
       <button v-else-if="receipt && !busy && policy?.consented && view === 'chat'" type="button" :disabled="suspended" @click="recoverRequest()">读取上次提问进度</button>
       <p v-if="loading" class="agent-status" role="status">正在确认课程与助教状态…</p>
-      <nav v-if="localCourse && policy && !loading" class="agent-tabs" aria-label="助教功能">
-        <button type="button" :aria-current="view==='chat'?'page':undefined" @click="view='chat'">使用说明</button>
-        <button v-if="workReady" type="button" :aria-current="view==='work'?'page':undefined" @click="view='work'">核对作业</button>
-        <button v-if="!page?.formal_assessment && policy.tools_available" type="button" :aria-current="view==='tools'?'page':undefined" @click="openTools">一起推演</button>
-      </nav>
-      <nav v-else-if="policy && !loading" class="agent-tabs" aria-label="助教功能"><button type="button" :aria-current="view === 'chat' ? 'page' : undefined" @click="view = 'chat'">对话</button><button v-if="workReady" :aria-current="view==='work'?'page':undefined" :disabled="busy" @click="view='work'">{{dueWork?'作业复练':'核对作业'}}</button><button v-if="coachReady" :aria-current="view==='coach'?'page':undefined" :disabled="busy" type="button" @click="startCoaching()">陪练</button><button v-if="!page?.formal_assessment && policy.tools_available !== false" type="button" :disabled="busy || assessmentRequestPending || suspended" :aria-current="view === 'tools' ? 'page' : undefined" @click="openTools">一起推演</button><button type="button" :disabled="busy" :aria-current="view === 'history' ? 'page' : undefined" @click="showView('history')">历史对话</button><button type="button" :disabled="busy" :aria-current="view === 'memory' ? 'page' : undefined" @click="showView('memory')">我的记忆</button><button v-if="policy.consented" type="button" :disabled="busy || assessmentRequestPending" @click="newConversation">新对话</button></nav>
-      <section v-if="localCourse && !loading && policy && view === 'chat'" class="agent-consent">
-        <h3>看看哪一步改变了结果</h3>
-        <p>手填作业后，程序会逐步复算。你可以切换算法、订正，再独立做一道新题。</p>
-        <p>当前只在本机处理示例，不发送给模型，不启用拍照、在线答疑或跨设备同步。重启服务会创建新的练习环境。</p>
-        <button v-if="!policy.consented" class="agent-primary" type="button" :disabled="busy || suspended || page?.formal_assessment" @click="consent(true)">启用本机核对</button>
-        <button v-else-if="workReady" class="agent-primary" type="button" @click="view='work'">试试页面置换</button>
-        <button v-if="policy.consented" type="button" :disabled="busy || suspended" @click="consent(false)">关闭本机核对</button>
-      </section>
-      <section v-else-if="!loading && policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><p>{{ policy.recipient_summary || (policy.tools_available === false ? studentCopy.chat_intro : studentCopy.assistant_intro) }}</p><details class="agent-full-notice"><summary>{{ studentCopy.full_notice_label }}</summary><QaAnswerText :text="policy.notice"/></details><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">{{ studentCopy.enable_label }}</button><button type="button" @click="closePanel">暂不开启</button><div v-if="toolProblem && draft"><strong>你的问题</strong><p>{{ draft }}</p></div></section>
+      <nav v-if="policy && !loading" class="agent-tabs" aria-label="助教功能"><button type="button" :aria-current="view === 'chat' ? 'page' : undefined" @click="view = 'chat'">对话</button><button v-if="workReady" :aria-current="view==='work'?'page':undefined" :disabled="busy" @click="view='work'">{{dueWork?'作业复练':'核对作业'}}</button><button v-if="coachReady" :aria-current="view==='coach'?'page':undefined" :disabled="busy" type="button" @click="startCoaching()">陪练</button><button v-if="!page?.formal_assessment && policy.tools_available !== false" type="button" :disabled="busy || assessmentRequestPending || suspended" :aria-current="view === 'tools' ? 'page' : undefined" @click="openTools">一起推演</button><button type="button" :disabled="busy" :aria-current="view === 'history' ? 'page' : undefined" @click="showView('history')">历史对话</button><button type="button" :disabled="busy" :aria-current="view === 'memory' ? 'page' : undefined" @click="showView('memory')">我的记忆</button><button v-if="policy.consented" type="button" :disabled="busy || assessmentRequestPending" @click="newConversation">新对话</button></nav>
+      <section v-if="!loading && policy && !policy.consented && view === 'chat'" class="agent-consent"><h3>启用前了解一下</h3><p>{{ policy.recipient_summary || (policy.tools_available === false ? studentCopy.chat_intro : studentCopy.assistant_intro) }}</p><details class="agent-full-notice"><summary>{{ studentCopy.full_notice_label }}</summary><QaAnswerText :text="policy.notice"/></details><button class="agent-primary" type="button" :disabled="busy || suspended" @click="consent(true)">{{ studentCopy.enable_label }}</button><button type="button" @click="closePanel">暂不开启</button><div v-if="toolProblem && draft"><strong>你的问题</strong><p>{{ draft }}</p></div></section>
       <template v-else-if="!loading && policy && (policy.consented || view !== 'chat')">
         <template v-if="view==='picture' && pictureReady">
         <section v-if="manualPreview" class="agent-transcription">
@@ -1093,12 +1088,23 @@ onBeforeUnmount(() => {
           <button v-if="exampleQuestion" class="cpu-example-action" type="button" @click="suggest(exampleQuestion)">
             将当前图解条件填入草稿 <span aria-hidden="true">↓</span>
           </button>
+          <aside v-if="assessmentLimited" class="assessment-note" aria-label="测评期间的助教功能">
+            <div role="status">
+              <strong>{{ page?.formal_assessment ? '测评中' : '本课程有未交卷的测评' }}</strong>
+              <span>可问概念。交卷并离开测评后，拍照、核对作业和推演会恢复。</span>
+            </div>
+            <button v-if="page?.formal_assessment" type="button" @click="closePanel">返回作答</button>
+            <RouterLink v-else-if="courseId && !busy" :to="{
+              path: route.path === '/learn/record' ? '/learn/history' : '/learn/record',
+              query: { courseId }
+            }" @click="closePanel">{{ route.path === '/learn/record' ? '查看进行中的作答' : '去学习记录继续作答' }} →</RouterLink>
+          </aside>
           <div class="agent-compose-heading"><label for="global-agent-question">你的问题</label><button v-if="pictureReady" type="button" class="picture-action" :disabled="busy" @click="scanOnEntry=false;view='picture'">＋ 拍照 / 看图</button><span id="agent-draft-count">{{ draft.length }}/2000 · 草稿随账号保留</span></div>
           <div class="agent-compose-entry">
             <textarea id="global-agent-question" ref="input" v-model="draft" maxlength="2000" rows="2" aria-describedby="agent-draft-count"/>
             <button class="agent-primary" type="submit" :disabled="!canSend">{{ busy ? '正在回答' : '发送' }}</button>
           </div>
-          <div class="agent-options"><label><input v-model="useMyAnswer" type="checkbox" :disabled="busy || suspended || !!page?.formal_assessment" @change="shareChanged">结合我的作答</label><label><input v-model="explanation" type="checkbox" true-value="full" false-value="hint" :disabled="busy || suspended || !!page?.formal_assessment">完整解析</label></div>
+          <div v-if="!assessmentLimited" class="agent-options"><label><input v-model="useMyAnswer" type="checkbox" :disabled="busy || suspended || !!page?.formal_assessment" @change="shareChanged">结合我的作答</label><label><input v-model="explanation" type="checkbox" true-value="full" false-value="hint" :disabled="busy || suspended || !!page?.formal_assessment">完整解析</label></div>
           <button v-if="policy.interpret_available && !toolProblem && !useMyAnswer && !page?.formal_assessment && !page?.school_question_id && !page?.exam_question_id && draft.trim().length>0 && draft.trim().length<=600" class="agent-prepare-action interpret" type="button" :disabled="!canSend" @click="send(false,false,true)">帮我理清题意</button>
           <button v-if="!toolProblem && !page?.formal_assessment && policy.tools_available !== false" data-action="prepare-study-problem" class="agent-prepare-action" type="button" :disabled="!canSend" @click="send(false, true)">{{ studyCopy.prepare_button }}</button>
           <details v-if="useMyAnswer" class="agent-sharing"><summary>本次共享的范围</summary><p>{{ context?.getSharedAnswer ? '会只读参考当前题的草稿。' : '此页面没有可共享的当前草稿，可选择下面的历史作答。' }}作答正文不会自动写入长期记忆。</p><label v-for="item in answerHistory" :key="item.id"><input v-model="historyIds" type="checkbox" :value="item.id" :disabled="!historyIds.includes(item.id) && historyIds.length >= 3">{{ item.question }} · {{ item.attempted_at.slice(0,10) }}</label></details>
@@ -1210,6 +1216,16 @@ onBeforeUnmount(() => {
 .agent-links, .agent-suggestions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: 13px; }
 .agent-suggestions button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .agent-composer { border-top: 1px solid var(--ink); padding: 10px 16px 6px; overflow: auto; max-height: 45%; flex-shrink: 0; background: var(--paper); }
+.assessment-note {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px;
+  margin-bottom: 8px; padding: 8px 12px; border-radius: 12px; background: #fff4cf;
+  color: #544318; font-size: 13px; line-height: 1.5;
+}
+.assessment-note div { flex: 1 1 16em; }
+.assessment-note strong { display: block; color: #49350a; }
+.assessment-note a, .assessment-note button {
+  display: inline-flex; align-items: center; min-height: 36px; font-weight: 650; color: #293eb3;
+}
 .agent-compose-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 6px; color: var(--muted); font-size: 11px; }
 .return-typing{padding:8px 14px max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--line);text-align:right}
 .case-pair{background:#f2f0ff;color:#292443;border:1px solid #ddd5fc;line-height:1.6;border-radius:14px;padding:0 14px 4px;margin-block:14px}

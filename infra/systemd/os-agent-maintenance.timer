@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Operating Systems Course Agent retention cleanup hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=10m
+Unit=os-agent-maintenance.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第18课｜管程等待与唤醒</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff;--green:#16845c}
+*{box-sizing:border-box}
+body{margin:0;background:white;color:var(--ink);font:14px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:800px;margin:auto;padding:12px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 6px}
+.intro{font-size:13px;color:#596579;margin:0 0 11px}
+button{font:inherit;font-size:13px;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);padding:8px 5px}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.modes,.actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.modes button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:11px}
+.people{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.person{border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;gap:8px;align-items:center;min-width:0}
+.avatar{width:37px;height:37px;flex-shrink:0;border:2px solid var(--ink);border-radius:12px;background:var(--b);color:white;display:grid;place-items:center;font-weight:800}
+#consumer .avatar{background:var(--green)}
+.person b{display:block;font-size:14px}
+.person span{font-size:12px;color:#596579}
+.monitor{border:2px solid var(--b);border-radius:13px;padding:11px;margin-top:11px}
+.monitor-title{font-weight:800;color:var(--b);margin-bottom:8px}
+.entry{border:1px solid var(--line);border-radius:9px;background:var(--soft);padding:9px;text-align:center}
+.entry small,.box small{display:block;font-size:12px;color:#596579}
+.entry strong,.box strong{display:block;font-size:17px}
+.details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.box{border:1.5px solid var(--line);border-radius:10px;padding:10px 4px;text-align:center;min-width:0}
+.box.active,.entry.active{border-color:var(--b);background:#e6edff}
+.box strong{font-size:15px;overflow-wrap:anywhere}
+#item{color:var(--green)}
+.progress{font-size:12px;font-weight:750;color:var(--b);margin-top:10px}
+#status{margin-top:10px;background:var(--soft);border-left:4px solid var(--b);border-radius:0 9px 9px 0;padding:10px;min-height:83px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin:3px 0 0}
+.actions{margin-top:11px}
+#reset{width:100%;margin-top:9px}
+.note{font-size:12px;color:#596579;margin:10px 0 0}
+@media(max-width:310px){
+main{padding:8px 5px}.board{padding:9px 6px}
+.monitor{padding:8px 5px}
+.details{grid-template-columns:1fr;gap:5px}
+.box{padding:6px}
+.person{padding:6px 3px;gap:4px}
+.avatar{width:29px;height:31px}
+.person b{font-size:12px}
+.person span{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+<style data-visual-revision="first30-r1">
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+/* file: lesson-18.css */
+#producer{--tone:#2f4ed1;--wash:#edf1ff}
+#consumer{--tone:#087c67;--wash:#e8f7f0}
+.people .person{
+  border:1.5px solid var(--line);
+  border-radius:12px;
+  background:white;
+}
+.people .person b{color:var(--tone)}
+#producer .avatar{
+  background:#2f4ed1;
+  border-color:#243047;
+}
+#consumer .avatar{
+  background:#087c67;
+  border-color:#243047;
+}
+.monitor{
+  border:1.5px solid #aabbe5;
+  border-radius:15px;
+  background:#fafbff;
+}
+.monitor-title{color:#2f4ed1}
+#entryBox{--tone:#2f4ed1;--wash:#edf1ff}
+#conditionBox{--tone:#b35a13;--wash:#fff0df}
+#reentryBox{--tone:#7753a5;--wash:#f1eafb}
+#bufferBox{--tone:#087c67;--wash:#e8f7f0}
+.entry,.details .box{
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+}
+.entry.active,.details .box.active{
+  border-color:var(--tone);
+  background:var(--wash);
+}
+.entry strong,.box strong{color:var(--tone)}
+#item{color:#087c67}
+#progress{
+  display:inline-block;
+  padding:5px 11px;
+  border-radius:20px;
+  background:#edf1ff;
+  color:#2f4ed1;
+}
+#status{background:#f1f4ff}
+@media(max-width:340px){
+  .people{grid-template-columns:1fr}
+  .monitor{padding:9px 7px}
+  .details{grid-template-columns:1fr}
+  .details .box{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:8px;
+    padding:8px;
+  }
+  .details .box small{text-align:left}
+  .details .box strong{text-align:right}
+  .person{padding:7px}
+  .actions{grid-template-columns:1fr}
+}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+:is(.controls,.mode-group,.actions,.modes,.choices,.buttons,.tabs,.presets,.job,.row-actions,.operation-actions,.quick,.stepBar)>button{text-wrap:balance;min-height:44px}
+@media(max-width:260px){.modes{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}.modes>button{min-width:0}}
+</style>
+</head>
+<body>
+<main>
+<h1>被唤醒了，就能马上取东西吗？</h1>
+<p class="intro">一个管程、一个缓冲格。先让消费者取，或先让生产者放，观察入口和条件队列的变化。</p>
+
+<div class="modes" role="group" aria-label="选择先后顺序">
+<button id="firstC" aria-pressed="true">先取 · 消费者先到</button>
+<button id="firstP" aria-pressed="false">先放 · 生产者先到</button>
+</div>
+
+<section class="board">
+<div class="people">
+<div class="person" id="producer">
+<div class="avatar">P</div>
+<div><b>生产者</b><span id="pstate">等待进入</span></div>
+</div>
+<div class="person" id="consumer">
+<div class="avatar">C</div>
+<div><b>消费者</b><span id="cstate">等待进入</span></div>
+</div>
+</div>
+
+<div class="monitor">
+<div class="monitor-title">管程</div>
+<div class="entry" id="entryBox">
+<small>当前入口持有者</small>
+<strong id="owner">无人</strong>
+</div>
+<div class="details">
+<div class="box" id="conditionBox">
+<small>条件等待队列</small>
+<strong id="condition">空</strong>
+</div>
+<div class="box" id="reentryBox">
+<small>等待重新进入</small>
+<strong id="reentry">空</strong>
+</div>
+<div class="box" id="bufferBox">
+<small>缓冲格</small>
+<strong id="item">空</strong>
+</div>
+</div>
+</div>
+
+<div class="progress" id="progress">第 0 步</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">准备开始</strong>
+<p id="explain">观察谁持有管程入口，以及 signal 后谁真正可以取物品。</p>
+</div>
+<div class="actions">
+<button id="next" type="button">下一步 →</button>
+<button id="reset" type="button">重来</button>
+</div>
+</section>
+
+<p class="note">本例采用唤醒后重新竞争进入管程的方式。signal 无人等待时不积累通知；条件队列不是带计数许可的信号量。</p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let mode="C",step=0;
+
+// 每步为操作完成后的真实状态。
+// owner: 管程入口持有者；condition: 条件等待者；
+// reentry: 已唤醒但尚未重新进入的进程。
+const consumerFirst=[
+{
+owner:"C",condition:"",reentry:"",item:"",
+p:"未进入",c:"管程内",
+focus:"entryBox",
+title:"① C 进入管程",
+text:"消费者先进入，准备检查缓冲格。"
+},
+{
+owner:"",condition:"C",reentry:"",item:"",
+p:"未进入",c:"条件等待",
+focus:"conditionBox",
+title:"② 缓冲格为空，C 执行 wait",
+text:"C 进入条件等待队列，同时释放管程入口。这样 P 才能进入。"
+},
+{
+owner:"P",condition:"C",reentry:"",item:"",
+p:"管程内",c:"条件等待",
+focus:"entryBox",
+title:"③ P 进入管程",
+text:"消费者正在等条件，不占着入口。生产者可以进入。"
+},
+{
+owner:"P",condition:"C",reentry:"",item:"42",
+p:"已放入",c:"条件等待",
+focus:"bufferBox",
+title:"④ P 放入物品 42",
+text:"缓冲格有物品了，但 C 仍在条件队列中。"
+},
+{
+owner:"P",condition:"",reentry:"C",item:"42",
+p:"已 signal",c:"等待重新进入",
+focus:"reentryBox",
+title:"⑤ P 执行 signal",
+text:"C 被唤醒，转去等待重新进入；P 仍持有管程入口，C 不能立刻取。"
+},
+{
+owner:"",condition:"",reentry:"C",item:"42",
+p:"已退出",c:"等待重新进入",
+focus:"reentryBox",
+title:"⑥ P 退出管程",
+text:"入口释放了。C 还没有自动执行，需要重新获得进入机会。"
+},
+{
+owner:"C",condition:"",reentry:"",item:"42",
+p:"已退出",c:"重新进入",
+focus:"entryBox",
+title:"⑦ C 重新进入管程",
+text:"C 获得入口，恢复执行。接下来必须重新检查条件。"
+},
+{
+owner:"C",condition:"",reentry:"",item:"42",
+p:"已退出",c:"条件已满足",
+focus:"bufferBox",
+title:"⑧ C 重新检查缓冲格",
+text:"发现物品 42 仍在，条件满足，现在才可以取。"
+},
+{
+owner:"C",condition:"",reentry:"",item:"",
+p:"已退出",c:"已取出 42",
+focus:"bufferBox",
+title:"⑨ C 取走物品 42",
+text:"C 在管程内取走物品，缓冲格变空。"
+},
+{
+owner:"",condition:"",reentry:"",item:"",
+p:"已完成",c:"已退出",
+focus:"entryBox",
+title:"⑩ C 退出管程",
+text:"生产和消费完成，入口重新空闲。"
+}
+];
+
+const producerFirst=[
+{
+owner:"P",condition:"",reentry:"",item:"",
+p:"管程内",c:"未进入",
+focus:"entryBox",
+title:"① P 先进入管程",
+text:"生产者获得入口，消费者尚未进入。"
+},
+{
+owner:"P",condition:"",reentry:"",item:"42",
+p:"已放入",c:"未进入",
+focus:"bufferBox",
+title:"② P 放入 42",
+text:"缓冲格有物品了，P 仍持有入口。"
+},
+{
+owner:"P",condition:"",reentry:"",item:"42",
+p:"已 signal",c:"未进入",
+focus:"conditionBox",
+title:"③ P 执行 signal",
+text:"条件队列为空，没有人可唤醒。signal 不会保存一张供以后使用的通知票。"
+},
+{
+owner:"",condition:"",reentry:"",item:"42",
+p:"已退出",c:"未进入",
+focus:"entryBox",
+title:"④ P 退出管程",
+text:"入口空闲，物品 42 仍留在缓冲格。"
+},
+{
+owner:"C",condition:"",reentry:"",item:"42",
+p:"已退出",c:"管程内",
+focus:"entryBox",
+title:"⑤ C 进入管程",
+text:"消费者现在进入，准备检查缓冲格。"
+},
+{
+owner:"C",condition:"",reentry:"",item:"42",
+p:"已退出",c:"条件已满足",
+focus:"bufferBox",
+title:"⑥ C 检查条件",
+text:"缓冲格不空，所以不需要执行 wait。"
+},
+{
+owner:"C",condition:"",reentry:"",item:"",
+p:"已退出",c:"已取出 42",
+focus:"bufferBox",
+title:"⑦ C 取走 42",
+text:"C 在管程内取走物品。此前 signal 没留下通知，也不影响这次正常读取。"
+},
+{
+owner:"",condition:"",reentry:"",item:"",
+p:"已完成",c:"已退出",
+focus:"entryBox",
+title:"⑧ C 退出管程",
+text:"两个操作完成。条件队列一直为空。"
+}
+];
+
+function reset(){step=0;render()}
+function render(){
+const seq=mode==="C"?consumerFirst:producerFirst;
+const s=step?seq[step-1]:{
+owner:"",condition:"",reentry:"",item:"",
+p:"未进入",c:"未进入",focus:"",
+title:"准备开始",
+text:"逐步观察管程入口、条件队列和缓冲格。"
+};
+$("owner").textContent=s.owner||"无人";
+$("condition").textContent=s.condition||"空";
+$("reentry").textContent=s.reentry||"空";
+$("item").textContent=s.item||"空";
+$("pstate").textContent=s.p;
+$("cstate").textContent=s.c;
+$("progress").textContent="第 "+step+" / "+seq.length+" 步";
+$("title").textContent=s.title;
+$("explain").textContent=s.text;
+for(const id of ["entryBox","conditionBox","reentryBox","bufferBox"]){
+$(id).classList.toggle("active",s.focus===id);
+}
+$("firstC").setAttribute("aria-pressed",String(mode==="C"));
+$("firstP").setAttribute("aria-pressed",String(mode==="P"));
+$("next").disabled=step===seq.length;
+$("next").textContent=step===seq.length?"演示结束":"下一步 →";
+}
+$("firstC").addEventListener("click",()=>{mode="C";reset()});
+$("firstP").addEventListener("click",()=>{mode="P";reset()});
+$("next").addEventListener("click",()=>{
+const length=mode==="C"?consumerFirst.length:producerFirst.length;
+if(step<length){step++;render()}
+});
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script data-visual-revision="first30-r1">
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"lesson": 18, "watch": ["#owner", "#condition", "#reentry", "#item", "#pstate", "#cstate"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# Insert once at the dedicated HTTPS server level while validating a deployment.
+# Fail closed: only a root-managed public-open marker enables public requests.
+# realip_remote_addr is the original socket peer, never an HTTP header value.
+set $os_agent_guarded 1;
+if (-f __PUBLIC_OPEN_FLAG__) { set $os_agent_guarded 0; }
+if ($realip_remote_addr = 127.0.0.1) { set $os_agent_guarded 0; }
+if ($realip_remote_addr = ::1) { set $os_agent_guarded 0; }
+if ($os_agent_guarded = 1) { return 503; }
+error_page 503 @os_agent_guard_maintenance;
+location @os_agent_guard_maintenance {
+    internal;
+    # Embed the audited static page at render time: serving a file here would
+    # return 405 for POST because named error locations preserve the method.
+    default_type text/html;
+    return 503 '__MAINTENANCE_HTML__';
+    charset utf-8;
+    add_header Cache-Control "no-store" always;
+    add_header Retry-After "300" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+}

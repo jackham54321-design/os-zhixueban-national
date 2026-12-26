@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第12课｜线程与进程</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:white;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:12px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 7px}
+p{margin:0}.intro,.note{font-size:13px;color:#596579;margin-bottom:11px}
+button{font:inherit;font-size:13px;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);padding:8px 5px}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button[aria-pressed=true],.primary{background:var(--b);color:white;border-color:var(--b)}
+.modes,.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:11px}
+.memory{border:1.5px solid var(--b);border-radius:11px;padding:10px;background:var(--soft);text-align:center;margin-bottom:10px}
+.memory b{display:block;color:var(--b)}
+.memory small{font-size:12px;color:#596579}
+.memory strong{display:block;font-size:25px}
+.scopes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.scope{border:1.5px dashed #8c9ab6;border-radius:12px;padding:7px;min-width:0}
+.scope.shared{border-color:var(--b)}
+.scope-title{font-size:12px;font-weight:800;color:var(--b);margin-bottom:6px}
+.card{border:1px solid var(--line);border-radius:10px;padding:8px 6px;background:white}
+.card.active{border-color:var(--b);background:var(--soft)}
+.card b{display:block;font-size:17px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:8px}
+.stats div{text-align:center;background:#f0f2f7;border-radius:7px;padding:5px 2px}
+.stats small{display:block;font-size:11px;color:#596579}
+.stats strong{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.private{margin-top:7px;text-align:center;font-size:12px;color:#526078}
+.actions{margin-top:11px}
+#reset{width:100%;margin-top:8px}
+#status{background:var(--soft);border-left:4px solid var(--b);border-radius:0 9px 9px 0;padding:10px;margin-top:11px;min-height:79px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin-top:3px}
+.note{margin-top:10px}
+@media(max-width:290px){main{padding:8px 5px}.board{padding:8px 6px}.scope{padding:5px 3px}.card{padding:6px 3px}.stats{grid-template-columns:1fr}.modes button{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+<style data-visual-revision="first30-r1">
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+/* file: lesson-12.css */
+.memory{
+  border:1.5px solid #2f4ed1;
+  background:#edf1ff;
+  border-radius:14px;
+}
+.memory b{color:#2f4ed1}
+.memory strong{
+  color:#243047;
+  font-variant-numeric:tabular-nums;
+}
+#scope1{--tone:#2f4ed1;--wash:#edf1ff}
+#scope2{--tone:#087c67;--wash:#e8f7f0}
+.scope{
+  border:1.5px dashed #a2aec1;
+  border-radius:13px;
+}
+.scope.shared{border-color:var(--tone)}
+.scope-title{color:var(--tone)}
+.scope .card{
+  border:1px solid #d7deea;
+  border-radius:11px;
+}
+.scope .card.active{
+  border-color:var(--tone);
+  background:var(--wash);
+}
+.scope .card b{color:var(--tone)}
+.stats>div{
+  border:1px solid #e0e5ee;
+  border-radius:9px;
+  background:#f8faff;
+}
+.stats strong{font-variant-numeric:tabular-nums}
+.private{
+  padding:6px 3px;
+  border-radius:8px;
+  background:var(--wash);
+  color:var(--tone);
+  font-weight:750;
+}
+#run1{background:#2f4ed1;border-color:#2f4ed1}
+#run2{background:#087c67;border-color:#087c67}
+#status{background:#f1f4ff}
+@media(max-width:340px){
+  .scopes{grid-template-columns:1fr}
+  .stats{grid-template-columns:1fr 1fr}
+  .scope{padding:7px}
+  .actions{grid-template-columns:1fr}
+}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+:is(.controls,.mode-group,.actions,.modes,.choices,.buttons,.tabs,.presets,.job,.row-actions,.operation-actions,.quick,.stepBar)>button{text-wrap:balance;min-height:44px}
+@media(max-width:260px){.modes{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}.modes>button{min-width:0}}
+</style>
+</head>
+<body>
+<main>
+<h1>两个人运行，数据算谁的？</h1>
+<p class="intro">每个执行者有自己的 PC 和局部计数。任选一方执行一步，观察另一方能看到的数据。</p>
+<div class="modes" role="group" aria-label="选择运行模型">
+<button id="threads" aria-pressed="true">同一进程的两个线程</button>
+<button id="processes" aria-pressed="false">两个独立进程</button>
+</div>
+<section class="board">
+<div class="memory">
+<b id="memoryTitle">一个进程 · 共享数据区</b>
+<small id="memoryHint">T1、T2 访问同一个计数</small>
+<strong id="global">共享计数 = 0</strong>
+</div>
+<div class="scopes">
+<div class="scope shared" id="scope1">
+<div class="scope-title" id="scopeTitle1">同一进程 · T1</div>
+<div class="card" id="card1">
+<b id="name1">线程 T1</b>
+<div class="stats">
+<div><small>PC</small><strong id="pc1">0</strong></div>
+<div><small>局部计数</small><strong id="local1">0</strong></div>
+</div>
+<div class="private" id="seen1">共享计数：0</div>
+</div></div>
+<div class="scope shared" id="scope2">
+<div class="scope-title" id="scopeTitle2">同一进程 · T2</div>
+<div class="card" id="card2">
+<b id="name2">线程 T2</b>
+<div class="stats">
+<div><small>PC</small><strong id="pc2">0</strong></div>
+<div><small>局部计数</small><strong id="local2">0</strong></div>
+</div>
+<div class="private" id="seen2">共享计数：0</div>
+</div></div>
+</div>
+<div class="actions">
+<button class="primary" id="run1" type="button">运行 T1 一步</button>
+<button class="primary" id="run2" type="button">运行 T2 一步</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">两个线程，两个执行位置</strong>
+<p id="explain">先让 T1 运行，再让 T2 运行，观察共享值和局部值。</p>
+</div>
+<button id="reset" type="button">重来</button>
+</section>
+<p class="note">每次点击只执行一方的一步。线程的寄存器和栈各自独立；独立进程也能通过 IPC 共享数据，但此例未建立共享区。</p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let mode,pc,local,shared,privateData,last,title,explain;
+function reset(){
+pc=[0,0];local=[0,0];shared=0;privateData=[0,0];last=-1;
+title=mode==="threads"?"两个线程，共用进程数据":"两个进程，各有地址空间";
+explain=mode==="threads"?"T1、T2 有独立 PC 和局部计数，却看到同一共享值。":"本例没有跨进程共享区，一方运行不改变另一方数据。";
+render();
+}
+function run(i){
+pc[i]++;local[i]++;
+if(mode==="threads")shared++;
+else privateData[i]++;
+last=i;
+const name=(mode==="threads"?"T":"P")+(i+1);
+title=name+" 执行了一步";
+explain=mode==="threads"?
+name+" 的 PC 和局部计数增加；共享计数增加后，两个线程都看到新值 "+shared+"。":
+name+" 的状态变化，另一进程的 PC、局部计数和私有计数都保持不变。";
+render();
+}
+function render(){
+const thread=mode==="threads";
+$("threads").setAttribute("aria-pressed",String(thread));
+$("processes").setAttribute("aria-pressed",String(!thread));
+$("memoryTitle").textContent=thread?"一个进程 · 共享数据区":"两个进程 · 独立地址空间";
+$("memoryHint").textContent=thread?"T1、T2 访问同一个计数":"当前未建立跨进程共享区";
+$("global").textContent=thread?"共享计数 = "+shared:"两份独立数据";
+for(let i=0;i<2;i++){
+const n=i+1,name=(thread?"T":"P")+n;
+$("scopeTitle"+n).textContent=thread?"同一进程 · "+name:"进程 "+name+" 边界";
+$("name"+n).textContent=(thread?"线程 ":"进程 ")+name;
+$("pc"+n).textContent=pc[i];
+$("local"+n).textContent=local[i];
+$("seen"+n).textContent=(thread?"共享计数：":"私有计数：")+(thread?shared:privateData[i]);
+$("scope"+n).classList.toggle("shared",thread);
+$("card"+n).classList.toggle("active",last===i);
+$("run"+n).textContent="运行 "+name+" 一步";
+}
+$("title").textContent=title;
+$("explain").textContent=explain;
+}
+mode="threads";
+$("threads").addEventListener("click",()=>{mode="threads";reset()});
+$("processes").addEventListener("click",()=>{mode="processes";reset()});
+$("run1").addEventListener("click",()=>run(0));
+$("run2").addEventListener("click",()=>run(1));
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script data-visual-revision="first30-r1">
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"lesson": 12, "watch": ["#global", "#pc1", "#pc2", "#local1", "#local2"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

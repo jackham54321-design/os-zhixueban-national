@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第39课｜缺页处理与指令重试</title>
+<style>
+:root{--b:#2f4ed1;--blue:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{color:var(--ink);font:14px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{width:100%;max-width:850px;min-width:0;margin:auto;padding:15px 11px 20px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 8px}
+p{margin:0}
+.intro,.note{font-size:13px;color:var(--muted);line-height:1.65}
+.intro{margin-bottom:12px}
+button{min-width:0;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font:inherit;font-weight:750;cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation;transition:background-color 220ms,border-color 220ms,color 220ms,transform 180ms}
+button:focus-visible{outline:3px solid #8fa5ff;outline-offset:3px}
+button:disabled{opacity:.52;cursor:default;transform:none!important}
+button:active:not(:disabled){transform:translateY(1px)}
+.modes,.invalid-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.modes button[aria-pressed=true],.invalid-choices button[aria-pressed=true],#next{background:var(--b);color:white;border-color:var(--b)}
+.invalid-choices{margin-top:7px}
+.invalid-choices[hidden]{display:none}
+.board{margin-top:12px;padding:15px;border:1.5px solid var(--line);border-radius:17px;background:white;box-shadow:0 3px 0 rgba(36,48,71,.04)}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+.heading strong{font-size:15px}
+.pill{font-size:12px;font-weight:800;color:var(--b);background:#edf1ff;padding:4px 10px;border-radius:20px}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.metric{min-width:0;border:1px solid var(--line);border-radius:11px;background:#f8faff;padding:9px 10px}
+.metric small{display:block;font-size:12px;color:var(--muted)}
+.metric strong{display:block;font-size:15px;margin-top:4px;overflow-wrap:anywhere}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--purple)}
+.counts{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px}
+.count{display:flex;align-items:center;justify-content:space-between;gap:7px;border:1px solid var(--line);border-radius:10px;background:white;padding:9px}
+.count span{font-size:12px;color:var(--muted)}
+.count strong{font-size:23px;font-variant-numeric:tabular-nums}
+.count:first-child strong{color:var(--amber)}
+.count:nth-child(2) strong{color:var(--green)}
+.section-title{font-size:14px;font-weight:800;margin:13px 0 7px}
+.pages,.frames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.pages .card,.frames .card{min-width:0;padding:9px 6px;border:1.5px solid var(--line);border-radius:11px;text-align:center;background:#fff}
+.pages .card b,.frames .card b{display:block;font-size:14px;color:var(--b)}
+.pages .card small,.frames .card small{display:block;font-size:11px;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
+.pages .card.present{background:#e8f7ef;border-color:#89c9aa}
+.pages .card.absent{background:#fff8ed;border-color:#d9b98b}
+.pages .card.pending{background:#edf1ff;border-color:var(--b)}
+.frames{grid-template-columns:1fr 1fr}
+.frames .card{padding:10px}
+.frames .card b{color:var(--purple)}
+.frames .card strong{display:block;color:var(--ink);font-size:16px;margin-top:5px}
+.frames .card.free{background:#e8f7ef;border-color:#8fc9ab}
+.frames .card.pending{background:#edf1ff;border-color:var(--b)}
+.tlb{padding:8px 10px;background:#f7f6fd;border:1px solid #d9cfeb;border-radius:9px;margin-top:9px;font-size:12px;color:#5c4880}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:13px}
+.node{min-width:0;padding:8px 4px;border:1.5px solid var(--line);border-radius:10px;background:#f8f9fc;text-align:center}
+.node b{display:block;font-size:12px}
+.node.current{background:#edf1ff;border-color:var(--b);color:var(--b)}
+.node.pass{background:#e8f7ef;border-color:var(--green);color:var(--green)}
+.node.fail{background:#fff0ee;border-color:#ad4039;color:#ad4039}
+.controls{display:flex;gap:8px;margin-top:12px}
+#next{flex:1}
+#reset{background:white}
+#status{margin-top:12px;padding:11px 13px;min-height:80px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:3px}
+.note{margin-top:10px}
+.visual-toolbar{display:flex;justify-content:flex-end;margin:0 0 9px}
+.visual-toolbar[hidden]{display:none}
+#visual-motion{min-height:44px;background:#fff;font-size:12px}
+#visual-motion[aria-pressed=true]{border-color:var(--b);color:var(--b)}
+.v-change{animation:visual-change 240ms ease-out both}
+@keyframes visual-change{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:360px){
+main{padding:10px 7px 15px}
+.board{padding:10px 8px}
+.pages{grid-template-columns:1fr}
+.pages .card{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.pages .card small{margin:0;text-align:right}
+.flow{grid-template-columns:1fr 1fr}
+.metrics{grid-template-columns:1fr}
+}
+@media(max-width:260px){
+.modes{grid-template-columns:1fr}
+.frames{grid-template-columns:1fr}
+.counts{grid-template-columns:1fr}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html.no-motion button:active:not(:disabled){transform:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>缺了一页，是立刻重试，还是先等它回来？</h1>
+<p class="intro">同一条访存指令，比较有空框、干净页换出、脏页回写和非法访问。逐步观察进程与内存变化。</p>
+
+<div class="modes" role="group" aria-label="选择访存场景">
+<button type="button" data-scene="free" aria-pressed="true">有空页框</button>
+<button type="button" data-scene="clean" aria-pressed="false">无空框 · 干净牺牲页</button>
+<button type="button" data-scene="dirty" aria-pressed="false">无空框 · 脏牺牲页</button>
+<button type="button" data-scene="invalid" aria-pressed="false">越界或无权限</button>
+</div>
+<div id="invalidChoices" class="invalid-choices" role="group" aria-label="非法访问类型" hidden>
+<button type="button" data-invalid="bounds" aria-pressed="false">越界访问 p3</button>
+<button type="button" data-invalid="protect" aria-pressed="true">写入只读 p1</button>
+</div>
+
+<section class="board">
+<div class="heading">
+<strong>一次访存指令</strong>
+<span class="pill" id="progress">第 0 步</span>
+</div>
+<div class="metrics">
+<div class="metric">
+<small>进程 P 的状态</small>
+<strong id="processState">运行中</strong>
+</div>
+<div class="metric">
+<small>当前指令</small>
+<strong id="instruction">读取 p1 · 尚未完成</strong>
+</div>
+</div>
+<div class="counts">
+<div class="count"><span>磁盘写入次数</span><strong id="writeCount">0</strong></div>
+<div class="count"><span>磁盘读取次数</span><strong id="readCount">0</strong></div>
+</div>
+
+<div class="section-title">页表状态 · 驻留与脏位</div>
+<div class="pages">
+<div class="card" id="page0"><b>逻辑页 p0</b><small id="pte0">驻留 F0 · 干净</small></div>
+<div class="card" id="page1"><b>目标页 p1</b><small id="pte1">驻留位 0</small></div>
+<div class="card" id="page2"><b>逻辑页 p2</b><small id="pte2">驻留位 0</small></div>
+</div>
+
+<div class="section-title">物理页框 · 两个框</div>
+<div class="frames">
+<div class="card" id="frame0"><b>F0</b><strong id="f0">p0</strong><small>物理页框</small></div>
+<div class="card" id="frame1"><b>F1</b><strong id="f1">空闲</strong><small>物理页框</small></div>
+</div>
+<div class="tlb" id="tlbState">相关 TLB：p0→F0（有效）</div>
+
+<div class="flow" aria-label="缺页处理阶段">
+<div class="node current" id="nodeLegal"><b>① 合法性</b></div>
+<div class="node" id="nodePTE"><b>② 页表驻留</b></div>
+<div class="node" id="nodeTrap"><b>③ 缺页陷入</b></div>
+<div class="node" id="nodeFrame"><b>④ 页框检查</b></div>
+<div class="node" id="nodeIO"><b>⑤ 磁盘 I/O</b></div>
+<div class="node" id="nodeResume"><b>⑥ 恢复与重试</b></div>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">准备检查访问是否合法</strong>
+<p id="statusText">目标页 p1 合法，但尚未驻留。出现缺页后，故障指令必须等待处理完成才能重试。</p>
+</div>
+<p class="note">本例只保留两页框与 p0～p2。无空框时预先指定 p0 为牺牲页，不讨论选择算法。I/O 等待期间 CPU 可以执行其他就绪任务。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let scene="free",invalidKind="protect",index=0,steps=[],state;
+const initialState=()=>({
+process:"运行中",
+instruction:"读取 p1 · 尚未完成",
+cpu:"P 正在执行访存",
+read:0,write:0,
+pte0:"驻留 F0 · 干净",
+pte1:"驻留位 0 · 合法但缺页",
+pte2:"驻留位 0",
+f0:"p0",f1:"空闲",
+tlb:"p0→F0（有效）",
+phase:null,title:"准备检查访问是否合法",
+text:"目标页 p1 合法，但尚未驻留。先检查，再决定是否需要缺页处理。",
+failed:false
+});
+const make=(phase,title,text,update)=>({phase,title,text,update});
+function build(){
+const steps=[];
+if(scene==="invalid"){
+const bounds=invalidKind==="bounds";
+steps.push(make("Legal",
+bounds?"① 越界：逻辑页 p3 不存在":"① 保护错误：p1 不允许写入",
+bounds?"本进程只有 p0～p2，p3 越界。访问立即拒绝，不查驻留、不调页。":
+"p1 属于只读页，本次写入没有权限。无需也不允许先调页来绕过保护。",
+s=>{
+s.process="访存被拒绝";
+s.instruction=bounds?"p3 越界 · 指令未完成":"写 p1 被保护拒绝 · 未完成";
+s.cpu="本次访问停止";
+s.failed=true;
+}));
+return steps;
+}
+const noFree=scene!=="free",dirty=scene==="dirty";
+steps.push(make("Legal","① 地址与访问权限检查通过",
+"目标 p1 在合法页号范围内，当前读取操作允许；指令尚未完成。"));
+steps.push(make("PTE","② 页表发现 p1 不驻留",
+"p1 的驻留位为 0。这是合法地址的缺页，不是越界或权限错误。"));
+steps.push(make("Trap","③ 缺页陷入，保存现场",
+"内核记录故障地址和必要执行现场，原访存指令暂停，尚未成功。",
+s=>{s.process="内核处理缺页 · 现场已保存";s.cpu="进入缺页处理";}));
+steps.push(make("Frame",
+noFree?"④ 页框已满，不能直接装入":"④ 找到空闲页框 F1",
+noFree?"F0 持有 p0，F1 持有 p2。必须先腾出一框。":
+"F1 是空框，无须淘汰任何已有页。",
+s=>{s.cpu=noFree?"准备换出既有页":"准备使用 F1";}));
+if(noFree){
+steps.push(make("Frame","⑤ 指定牺牲页 p0",
+"本例事先选定 p0（F0）。这是执行已定选择，不展开页置换算法。",
+s=>{s.cpu="已选 p0 作为牺牲页";}));
+steps.push(make("IO",dirty?"⑥ 脏页 p0 必须先写回":"⑥ p0 干净，跳过写回",
+dirty?"p0 的修改尚未同步到后备存储，需要写盘 1 次；CPU 可运行其他就绪任务。":
+"p0 未修改，外存已有可用副本，不需要写盘；继续调入目标页。",
+s=>{
+if(dirty){s.write++;s.pte0="驻留 F0 · 已回写变干净";}
+s.process="等待缺页 I/O";
+s.cpu="CPU 可执行其他就绪进程";
+}));
+}
+const targetFrame=noFree?"F0":"F1";
+steps.push(make("IO",
+(noFree?"⑦":"⑤")+" 从磁盘调入目标页 p1",
+"磁盘读取 p1 共 1 次，装入 "+targetFrame+
+"。进程 P 仍在等待处理，尚未返回运行。",
+s=>{
+s.read++;
+s.process="等待 I/O 后续处理";
+s.cpu="CPU 可执行其他就绪进程";
+if(noFree){
+s.f0="p1（待更新映射）";
+s.pte0="已换出 · 页表待更新";
+}else s.f1="p1（待更新映射）";
+s.pte1="物理已装入 · 待更新页表";
+}));
+steps.push(make("IO",
+(noFree?"⑧":"⑥")+" 更新页表与相关 TLB",
+"p1 的驻留位置更新为 "+targetFrame+"。"+
+(noFree?"失效化 p0 的旧映射。":"已有 p0 映射保持有效。")+
+"本演示同时建立 p1 的 TLB 映射。",
+s=>{
+s.pte1="驻留 "+targetFrame+" · 干净";
+if(noFree)s.pte0="驻留位 0 · 已换出";
+s.tlb=(noFree?"p0 旧项失效；":"p0→F0；")+"p1→"+targetFrame+"（有效）";
+s.cpu="映射更新完成";
+}));
+steps.push(make("Resume",
+(noFree?"⑨":"⑦")+" I/O 完成，P 回到就绪态",
+"等待条件已满足，P 进入就绪队列；不代表它立即获得 CPU。",
+s=>{s.process="就绪 · 等待调度";s.cpu="可调度其他就绪进程";}));
+steps.push(make("Resume",
+(noFree?"⑩":"⑧")+" 调度到 P，准备重试",
+"调度器重新给 P CPU，恢复保存的执行现场，准备重试此前未完成的指令。",
+s=>{s.process="运行中";s.instruction="原故障指令 · 准备重试";s.cpu="P 获得 CPU";}));
+steps.push(make("Resume",
+(noFree?"⑪":"⑨")+" 故障指令重试成功",
+"p1 已驻留且可读，重新执行原指令成功。重试不是把先前失败的访问算作已完成。",
+s=>{s.process="运行中 · 继续后续工作";s.instruction="原访存指令已完成";s.cpu="P 正常执行";}));
+return steps;
+}
+function reset(){
+index=0;
+state=initialState();
+const full=scene==="clean"||scene==="dirty";
+if(full){
+state.f1="p2";
+state.pte2="驻留 F1 · 干净";
+state.tlb="p0→F0、p2→F1（有效）";
+}
+if(scene==="dirty")state.pte0="驻留 F0 · 脏";
+if(scene==="invalid"){
+state.instruction=invalidKind==="bounds"?"读取 p3 · 尚未完成":"写入只读 p1 · 尚未完成";
+state.title="准备检查当前访问";
+state.text=invalidKind==="bounds"?"当前尝试读取 p3；下一步先检查页号范围。":"当前尝试写入只读 p1；下一步先检查访问权限。";
+state.pte1=invalidKind==="protect"?"驻留位 0 · 只允许读":"驻留位 0";
+}
+steps=build();
+render();
+}
+function advance(){
+if(index>=steps.length)return;
+const action=steps[index++];
+state.phase=action.phase;
+state.title=action.title;
+state.text=action.text;
+if(action.update)action.update(state);
+render();
+}
+function render(){
+$("processState").textContent=state.process;
+$("instruction").textContent=state.instruction;
+$("readCount").textContent=state.read;
+$("writeCount").textContent=state.write;
+for(let i=0;i<3;i++){
+$("pte"+i).textContent=state["pte"+i];
+$("page"+i).className="card "+(
+state["pte"+i].includes("待更新")?"pending":
+state["pte"+i].includes("驻留 F")?"present":"absent"
+);
+}
+$("f0").textContent=state.f0;
+$("f1").textContent=state.f1;
+$("frame0").className="card"+(state.f0.includes("待更新")?" pending":"");
+$("frame1").className="card"+(state.f1==="空闲"?" free":state.f1.includes("待更新")?" pending":"");
+$("tlbState").textContent="相关 TLB："+state.tlb;
+$("progress").textContent="第 "+index+" / "+steps.length+" 步";
+$("statusTitle").textContent=state.title;
+$("statusText").textContent=state.text;
+const phaseNames=["Legal","PTE","Trap","Frame","IO","Resume"];
+const current=phaseNames.indexOf(state.phase);
+for(let i=0;i<phaseNames.length;i++){
+const node=$("node"+phaseNames[i]);
+node.className="node";
+if(index===0&&i===0)node.classList.add("current");
+else if(state.failed&&i===0)node.classList.add("fail");
+else if(i<current)node.classList.add("pass");
+else if(i===current)node.classList.add(index===steps.length?"pass":"current");
+}
+const done=index===steps.length;
+$("next").disabled=done;
+$("next").textContent=done?state.failed?"访问被拒绝":"重试成功":"下一步 →";
+$("invalidChoices").hidden=scene!=="invalid";
+document.querySelectorAll("[data-scene]").forEach(b=>
+b.setAttribute("aria-pressed",String(b.dataset.scene===scene)));
+document.querySelectorAll("[data-invalid]").forEach(b=>
+b.setAttribute("aria-pressed",String(b.dataset.invalid===invalidKind)));
+}
+document.querySelectorAll("[data-scene]").forEach(b=>b.addEventListener("click",()=>{
+scene=b.dataset.scene;reset();
+}));
+document.querySelectorAll("[data-invalid]").forEach(b=>b.addEventListener("click",()=>{
+invalidKind=b.dataset.invalid;reset();
+}));
+$("next").addEventListener("click",advance);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#processState", "#instruction", "#readCount", "#writeCount", "#f0", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

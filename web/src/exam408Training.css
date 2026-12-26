@@ -1,0 +1,62 @@
+.exam408-training { max-width: 1280px; margin-inline: auto; }
+.exam408-training h1 { font: 600 clamp(28px, 4vw, 44px)/1.5 "Songti SC", serif; }
+.exam408-training :is(p, li, label) { line-height: 1.85; }
+.exam408-training :is(button, select, input, textarea, a):focus-visible { outline: 3px solid var(--exam408-green); outline-offset: 3px; }
+.exam408-training :is(button, select) { min-height: 44px; padding: 10px 14px; border: 1px solid var(--exam408-line); border-radius: 8px; background: var(--exam408-paper); color: var(--exam408-ink); font: inherit; }
+.exam408-training button:disabled { opacity: .55; cursor: not-allowed; }
+.exam408-training a { color: var(--exam408-green); }
+.exam-training-picker { border-block: 1px solid var(--exam408-line); padding-block: 20px; margin-block: 24px; }
+.exam-training-picker h2 { font-size: 20px; margin-top: 0; }
+.exam-training-controls, .exam-training-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.exam-training-controls label { display: grid; gap: 6px; }
+.exam-training-history summary { min-height: 44px; padding-block: 12px; cursor: pointer; }
+.exam-training-history ol { padding-left: 24px; max-height: 280px; overflow-y: auto; }
+.exam-training-history li { margin-bottom: 8px; }
+.exam-training-frequency summary { min-height: 44px; padding-block: 12px; cursor: pointer; }
+.exam-training-frequency table { border-collapse: collapse; min-width: 100%; font-size: 14px; }
+.exam-training-frequency :is(td, th) { border: 1px solid var(--exam408-line); padding: 8px 10px; text-align: left; }
+.exam-training-notice, .exam-training-error { padding: 12px 16px; border-left: 4px solid var(--exam408-green); background: #f0f5e7; overflow-wrap: anywhere; }
+.exam-training-error { border-color: #8c4b35; background: #fcf0e4; }
+.exam-training-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 24px; align-items: start; }
+.exam-training-questions { display: grid; gap: 8px; max-height: 75vh; overflow-y: auto; position: sticky; top: 16px; }
+.exam-training-questions button { text-align: left; display: flex; justify-content: space-between; gap: 8px; }
+.exam-training-questions small { font-size: 11px; }
+.exam-training-questions button[aria-current="step"], .exam408-training .exam-training-primary { background: var(--exam408-green); color: white; border-color: var(--exam408-green); }
+.exam-training-paper { min-width: 0; background: var(--exam408-paper); padding: clamp(18px, 4vw, 40px); border: 1px solid var(--exam408-line); border-radius: 12px; }
+.exam-training-paper > header h2 { font: 600 30px/1.6 "Songti SC", serif; margin-block: 4px 20px; }
+.exam-training-prompt { font-size: 18px; line-height: 1.95; }
+.exam-training-prompt p, .exam-training-reference p, .exam-training-submitted-answer p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.exam-training-table, .exam-training-prompt pre { max-width: 100%; overflow-x: auto; margin-block: 18px; }
+.exam-training-prompt table { border-collapse: collapse; min-width: 100%; }
+.exam-training-prompt :is(td, th) { min-width: 6em; border: 1px solid var(--exam408-line); padding: 10px 12px; text-align: left; }
+.exam-training-prompt th { white-space: nowrap; }
+.exam-training-prompt pre { padding: 18px; background: #f1f3eb; font: 15px/1.7 monospace; }
+.exam-training-prompt figure { margin: 20px 0; }
+.exam-training-prompt img { max-width: 100%; height: auto; }
+.exam-training-prompt figcaption, .exam-training-footnote { color: var(--exam408-muted); font-size: 13px; }
+.exam-training-options { padding: 0; border: 0; margin-block: 24px; display: grid; gap: 10px; }
+.exam-training-options legend { font-weight: 600; padding-bottom: 10px; }
+.exam-training-options label { display: flex; align-items: baseline; gap: 12px; padding: 12px; border: 1px solid var(--exam408-line); border-radius: 8px; }
+.exam-training-options input, .exam-training-skip input { accent-color: var(--exam408-green); width: 18px; height: 18px; flex-shrink: 0; }
+.exam-training-parts > div { margin-block: 28px; }
+.exam-training-parts > div > label:first-child, .exam-training-self-review > label:first-child { display: block; font-weight: 600; margin-bottom: 10px; }
+.exam408-training textarea { box-sizing: border-box; width: 100%; max-width: 100%; padding: 12px; border: 1px solid #9da88b; border-radius: 8px; background: #fff; color: var(--exam408-ink); font: inherit; font-size: 16px; line-height: 1.8; resize: vertical; }
+.exam-training-skip { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-block: 8px; }
+.exam-training-actions { border-top: 1px solid var(--exam408-line); padding-top: 18px; margin-top: 18px; }
+.exam-training-actions span { width: 100%; color: var(--exam408-muted); font-size: 13px; }
+.exam-training-result { margin-top: 36px; border-top: 2px solid var(--exam408-line); padding-top: 24px; }
+.exam-training-result > label { display: grid; gap: 6px; margin-bottom: 16px; }
+.exam-training-reference, .exam-training-ai { margin-block: 20px; padding: 20px; background: #f0f4e7; border-radius: 10px; }
+.exam-training-result h3 { font: 600 25px/1.6 "Songti SC", serif; }
+.exam-training-self-review { margin-block: 24px; }
+.exam-training-submitted-answer summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+@media (max-width: 700px) {
+  .exam-training-layout { grid-template-columns: 1fr; gap: 12px; }
+  .exam-training-questions { position: static; display: flex; overflow-x: auto; max-height: none; padding-bottom: 8px; }
+  .exam-training-questions button { flex-shrink: 0; flex-direction: column; gap: 2px; min-width: 92px; }
+  .exam-training-controls label { flex: 1 1 120px; min-width: 0; }
+  .exam-training-controls select { width: 100%; max-width: 100%; }
+  .exam-training-paper { padding: 20px 15px; }
+  .exam-training-reference, .exam-training-ai { padding: 16px 12px; }
+  .exam-training-actions button { flex: 1 1 120px; }
+}

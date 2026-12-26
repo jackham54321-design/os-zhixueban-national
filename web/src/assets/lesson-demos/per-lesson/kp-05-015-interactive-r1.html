@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第43课 · 工作集与抖动</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{color:var(--muted);font-size:13px;line-height:1.65}.intro{margin-bottom:12px}
+button{min-width:0;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font:inherit;font-weight:750;cursor:pointer;overflow-wrap:anywhere}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.board{margin-top:12px;padding:14px;border:1.5px solid var(--line);border-radius:17px;background:white}
+.heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:7px;margin-bottom:9px}
+.heading strong{font-size:15px}
+.tag{display:inline-block;border-radius:20px;background:#edf1ff;color:var(--b);padding:4px 10px;font-size:12px;font-weight:800}
+.setting{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:11px;padding:10px;border:1px solid #d9e2f0;border-radius:10px;background:#f8faff}
+.setting label{font-weight:800}
+.setting select{height:44px;min-width:90px;max-width:100%;padding:6px;border:1.5px solid #aebbd0;border-radius:10px;background:white;color:var(--ink);font:inherit;font-weight:750}
+.refs{display:flex;flex-wrap:wrap;gap:5px;padding:10px;border:1px solid #dbe2ed;border-radius:11px;background:#fafbfe}
+.ref{min-width:34px;min-height:38px;padding:3px 5px;display:grid;place-items:center;line-height:1.25;border:1px solid #cbd5e4;border-radius:8px;background:white;color:#526078;font-weight:800}
+.ref small{font-size:10px;font-weight:500}
+.ref.done{border-color:#b4c2e8;background:#edf1ff;color:var(--b)}
+.ref.window{border-color:var(--green);background:#e8f7ef;color:var(--green)}
+.ref.current{background:var(--b);border-color:var(--b);color:white}
+.workboxes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.workbox{min-width:0;padding:11px;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+.workbox:first-child{border-top:3px solid var(--b)}
+.workbox:nth-child(2){border-top:3px solid var(--green)}
+.workbox small{display:block;color:var(--muted);font-size:12px}
+.workbox strong{display:block;margin-top:6px;font-size:16px;overflow-wrap:anywhere}
+#windowText{color:#2f4ed1}
+#setText{color:#087c67}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}
+.metric{min-width:0;padding:9px 5px;border:1px solid var(--line);border-radius:10px;background:#f8faff;text-align:center}
+.metric small{display:block;font-size:11px;color:var(--muted)}
+.metric strong{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.metric:nth-child(2) strong{color:var(--green)}
+.controls{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:7px;margin-top:11px}
+#next{background:var(--b);border-color:var(--b);color:white}
+.capacity-area{margin-top:14px;padding:12px;border:1.5px solid #d8cbe8;border-radius:13px;background:#faf8fd}
+.capacity-area h2{font-size:15px;margin:0 0 6px}
+.capacity-area>p{font-size:12px;color:var(--muted)}
+.processes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}
+.proc{min-width:0;display:flex;align-items:center;gap:7px;padding:9px 6px;min-height:54px;border:1.5px solid var(--line);border-radius:10px;background:white;cursor:pointer}
+.proc:nth-child(1){border-top:3px solid var(--b)}
+.proc:nth-child(2){border-top:3px solid var(--green)}
+.proc:nth-child(3){border-top:3px solid var(--amber)}
+.proc:not(.active){opacity:.72;background:#f2f3f6}
+.proc input{flex-shrink:0;width:19px;height:19px;accent-color:var(--b)}
+.proc strong{display:block;font-size:14px}
+.proc small{display:block;font-size:11px;color:var(--muted)}
+.capacity-input{margin-top:11px}
+.capacity-input label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:800}
+#capacity{color:var(--purple);font-size:20px}
+.capacity-input input{width:100%;min-width:0;height:30px;accent-color:var(--purple);cursor:pointer}
+.capacity-ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.capacity-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:9px}
+.capacity-metric{min-width:0;border:1px solid var(--line);border-radius:10px;padding:9px 4px;background:white;text-align:center}
+.capacity-metric small{display:block;font-size:11px;color:var(--muted)}
+.capacity-metric strong{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+#demand{color:var(--b)}
+#shortage{color:#995010}
+#capacityState{margin-top:9px;padding:9px 10px;border-radius:9px;background:#fff0df;color:#7b4812;font-size:13px}
+#capacityState.enough{background:#e8f7ef;color:#075e50}
+#status{margin-top:12px;padding:11px 13px;min-height:82px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:10px}
+@media(max-width:390px){
+main{padding:10px 7px}.board{padding:10px 7px}
+.workboxes{grid-template-columns:1fr}
+.processes{grid-template-columns:1fr}
+.proc{min-height:44px;padding:7px 10px}
+.controls{grid-template-columns:1fr 1fr}
+#next{grid-column:1/-1;grid-row:1}
+}
+@media(max-width:260px){
+.metrics,.capacity-metrics{grid-template-columns:1fr}
+.metric,.capacity-metric{display:flex;align-items:center;justify-content:space-between;padding:6px 10px}
+.setting{display:grid;grid-template-columns:1fr}
+.setting select{width:100%}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>最近访问的页变了，进程需要多少页框？</h1>
+<p class="intro">先移动工作集窗口，再调整同时活动的进程与可用页框，观察需求是否超过容量。</p>
+
+<section class="board">
+<div class="heading">
+<strong>实验一 · 滑动工作集窗口</strong>
+<span class="tag" id="progress">t = 0 / 18</span>
+</div>
+<div class="setting">
+<label for="windowSize">窗口长度 N</label>
+<select id="windowSize">
+<option value="2">最近2次</option>
+<option value="3">最近3次</option>
+<option value="4">最近4次</option>
+<option value="5">最近5次</option>
+<option value="6" selected>最近6次</option>
+</select>
+<span class="tag">按引用次数，不是时间秒数</span>
+</div>
+
+<div class="refs" id="references" aria-label="按先后顺序排列的18次页引用"></div>
+
+<div class="workboxes">
+<div class="workbox">
+<small>最近 N 次实际引用 · 保留重复</small>
+<strong id="windowText">空</strong>
+</div>
+<div class="workbox">
+<small>当前工作集 · 相同页只计一次</small>
+<strong id="setText">{ }</strong>
+</div>
+</div>
+<div class="metrics">
+<div class="metric"><small>已处理引用</small><strong id="processed">0</strong></div>
+<div class="metric"><small>工作集不同页数</small><strong id="setCount">0</strong></div>
+<div class="metric"><small>窗口实际项数</small><strong id="windowCount">0</strong></div>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一次引用 →</button>
+<button id="back" type="button" disabled>← 上一步</button>
+</div>
+
+<section class="capacity-area" aria-label="页框需求与物理容量">
+<h2>实验二 · 同时活动的进程需要多少框？</h2>
+<p>勾选参与运行的进程，或调整总物理页框数。这里计算的是需求之和，不是一次实际页面置换。</p>
+<div class="processes">
+<label class="proc active" id="proc1">
+<input type="checkbox" id="active1" checked>
+<span><strong>P1</strong><small>需求 4 框</small></span>
+</label>
+<label class="proc active" id="proc2">
+<input type="checkbox" id="active2" checked>
+<span><strong>P2</strong><small>需求 3 框</small></span>
+</label>
+<label class="proc active" id="proc3">
+<input type="checkbox" id="active3" checked>
+<span><strong>P3</strong><small>需求 2 框</small></span>
+</label>
+</div>
+<div class="capacity-input">
+<label for="capacityInput">
+<span>总物理页框容量</span><strong id="capacity">7 框</strong>
+</label>
+<input id="capacityInput" type="range" min="4" max="12" step="1" value="7">
+<div class="capacity-ticks"><span>4 框</span><span>12 框</span></div>
+</div>
+<div class="capacity-metrics">
+<div class="capacity-metric"><small>活动进程数</small><strong id="activeCount">3</strong></div>
+<div class="capacity-metric"><small>需求合计</small><strong id="demand">9</strong></div>
+<div class="capacity-metric"><small>容量缺口</small><strong id="shortage">2</strong></div>
+</div>
+<div id="capacityState">需求9框大于容量7框，缺口2框：存在持续过度换页的风险。</div>
+</section>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">窗口尚未移动</strong>
+<p id="statusText">初始t=0，没有已经发生的引用；不能把未来页计入当前工作集。</p>
+</div>
+<p class="note">工作集是最近N次引用中的不同页集合。抖动指持续过度换页、有用工作明显下降；一次缺页不是抖动。需求不超过容量，也不保证今后绝不会缺页。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const refs=[1,3,4,5,6,0,3,2,3,2,0,4,0,3,2,9,2,1];
+const needs=[4,3,2];
+let t=0;
+let title="",explain="";
+function windowSize(){return Number($("windowSize").value);}
+function currentWindow(){
+const n=windowSize();
+return refs.slice(Math.max(0,t-n),t);
+}
+function currentSet(){
+return [...new Set(currentWindow())].sort((a,b)=>a-b);
+}
+function demandValue(){
+return needs.reduce((sum,n,i)=>sum+($("active"+(i+1)).checked?n:0),0);
+}
+function showRefs(){
+const box=$("references");box.replaceChildren();
+const first=Math.max(0,t-windowSize());
+refs.forEach((page,i)=>{
+const node=document.createElement("span");
+node.className="ref"+
+(i<first?" done":i<t?" window":"")+
+(i===t-1?" current":"");
+node.title="第"+(i+1)+"次引用页"+page;
+const digit=document.createElement("b");digit.textContent=page;
+const step=document.createElement("small");step.textContent=i+1;
+node.append(digit,step);
+box.append(node);
+});
+}
+function showCapacity(){
+const capacity=Number($("capacityInput").value);
+if(!Number.isInteger(capacity)||capacity<4||capacity>12){
+$("capacity").textContent="无效";
+$("shortage").textContent="—";
+$("capacityState").textContent="容量设置无效，无法比较需求。";
+$("capacityState").classList.remove("enough");
+return;
+}
+const active=needs.filter((_,i)=>$("active"+(i+1)).checked).length;
+const demand=demandValue(),shortage=Math.max(0,demand-capacity);
+$("capacity").textContent=capacity+" 框";
+$("activeCount").textContent=active;
+$("demand").textContent=demand;
+$("shortage").textContent=shortage;
+for(let i=1;i<=3;i++){
+$("proc"+i).classList.toggle("active",$("active"+i).checked);
+}
+const state=$("capacityState");
+state.classList.toggle("enough",shortage===0);
+if(active===0){
+state.textContent="没有活动进程；当前需求0框，不存在容量缺口。";
+}else if(shortage>0){
+state.textContent="活动需求"+demand+"框 > 容量"+capacity+
+"框，缺口"+shortage+"框。若持续频繁换页，有发生抖动的风险；这里不模拟缺页率。";
+}else{
+state.textContent="需求"+demand+"框 ≤ 容量"+capacity+
+"框，没有本例的容量缺口；这不意味着未来绝不会缺页。";
+}
+}
+function render(){
+const window=currentWindow(),set=currentSet();
+$("progress").textContent="t = "+t+" / "+refs.length;
+$("processed").textContent=t;
+$("windowCount").textContent=window.length;
+$("setCount").textContent=set.length;
+$("windowText").textContent=window.length?window.join(" → "):"空";
+$("setText").textContent="{ "+set.join(", ")+" }";
+$("next").disabled=t===refs.length;
+$("back").disabled=t===0;
+$("next").textContent=t===refs.length?"18次引用已完成":"下一次引用 →";
+showRefs();
+showCapacity();
+$("statusTitle").textContent=title;
+$("statusText").textContent=explain;
+}
+function step(){
+if(t>=refs.length)return;
+const page=refs[t];
+t++;
+const window=currentWindow(),set=currentSet();
+title="t="+t+"：访问p"+page;
+explain="当前最近"+windowSize()+"次范围内实际有"+window.length+
+"项引用："+window.join("、")+"。去重后工作集为{"+
+set.join("、")+"}，共"+set.length+"页。";
+if(t===10&&windowSize()===6){
+explain+=" 此处正好是本校例子的{0、2、3、6}。";
+}
+render();
+}
+function back(){
+if(t===0)return;
+t--;
+title="退回到 t="+t;
+explain="重新按前"+t+"次引用计算窗口与工作集，没有保留后续引用。";
+render();
+}
+function reset(){
+t=0;
+$("windowSize").value="6";
+$("capacityInput").value="7";
+for(let i=1;i<=3;i++)$("active"+i).checked=true;
+title="窗口尚未移动";
+explain="初始t=0，没有已发生的引用；工作集为空。容量实验初始需求9框、容量7框、缺口2框。";
+render();
+}
+$("windowSize").addEventListener("change",()=>{
+title="窗口长度改为"+windowSize()+"次";
+explain="时间指针仍是t="+t+
+"；工作集已按新的窗口重新计算，旧集合不会残留。";
+render();
+});
+$("capacityInput").addEventListener("input",()=>{
+title="物理页框容量已调整";
+explain="需求量和容量缺口同步重新计算。容量不足提示风险，不代表已测得抖动。";
+render();
+});
+for(let i=1;i<=3;i++)$("active"+i).addEventListener("change",()=>{
+title=($("active"+i).checked?"恢复":"停止")+"进程P"+i;
+explain="活动进程的页框需求合计随之变化；工作集窗口保持当前t="+t+"不变。";
+render();
+});
+$("next").addEventListener("click",step);
+$("back").addEventListener("click",back);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#windowText", "#setText", "#setCount", "#capacity", "#shortage", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

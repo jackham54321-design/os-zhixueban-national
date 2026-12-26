@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第45课 · 四种 I/O 控制方式</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{color:var(--muted);font-size:13px;line-height:1.65}.intro{margin-bottom:12px}
+button{font:inherit;font-weight:750;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.modes button[aria-pressed=true],.ready-controls button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.board{margin-top:12px;padding:13px;border:1.5px solid var(--line);border-radius:17px;background:white}
+.heading{display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:9px}
+.heading strong{font-size:15px}
+.pill{padding:4px 10px;border-radius:20px;background:#edf1ff;color:var(--b);font-weight:800;font-size:12px}
+.ready-controls{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.label{font-weight:800;font-size:13px;margin:12px 0 6px}
+.blocks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.block{min-width:0;padding:10px 6px;border:1.5px solid var(--line);border-radius:11px;background:#fafbfe;text-align:center}
+.block.done{border-color:var(--green);background:#e8f7ef}
+.block.current{border-color:var(--b);background:#edf1ff}
+.block strong{display:block;font-size:17px}
+.block small{display:block;font-size:12px;color:var(--muted)}
+.info{border:1px solid #dce3ef;border-radius:11px;background:#f8faff;padding:10px;margin-top:10px}
+.info small{display:block;font-size:12px;color:var(--muted)}
+.info strong{display:block;font-size:14px;margin-top:4px}
+#phase{color:var(--purple)}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:11px}
+.metric{min-width:0;border:1px solid var(--line);border-radius:10px;background:white;padding:9px 5px;text-align:center}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--green)}
+.metric:nth-child(3){border-top:3px solid var(--amber)}
+.metric:nth-child(4){border-top:3px solid var(--purple)}
+.metric:nth-child(5){border-top:3px solid var(--amber)}
+.metric:nth-child(6){border-top:3px solid var(--green)}
+.metric small{display:block;font-size:11px;color:var(--muted);line-height:1.45}
+.metric strong{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+#cpuUnits{color:var(--b)}
+#engineUnits{color:var(--green)}
+#noticeCount{color:var(--purple)}
+#pollCount{color:#955015}
+.async{border:1px solid #d8c9e6;border-radius:10px;padding:10px;margin-top:10px;background:#faf7fd}
+.async strong{display:block;font-size:13px;margin-bottom:5px}
+#other{width:100%;color:var(--purple);border-color:var(--purple);background:white}
+.controls{display:grid;grid-template-columns:1fr 1.6fr;gap:8px;margin-top:11px}
+#next{background:var(--b);color:white}
+#status{margin-top:12px;padding:11px 13px;min-height:84px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:10px}
+@media(max-width:360px){
+main{padding:9px 6px}.board{padding:10px 7px}
+.metrics{grid-template-columns:1fr 1fr}
+.metric strong{font-size:19px}
+.block{padding:8px 3px}
+}
+@media(max-width:260px){
+.modes,.ready-controls{grid-template-columns:1fr}
+.blocks{grid-template-columns:1fr}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>读同样的数据，CPU 要亲自搬多少？</h1>
+<p class="intro">统一任务：从设备读3块数据，每块4个单位。改变 I/O 控制方式，逐步比较数据搬运与完成通知。</p>
+
+<div class="modes" role="group" aria-label="I/O控制方式">
+<button type="button" data-mode="poll" aria-pressed="true">程序查询</button>
+<button type="button" data-mode="interrupt" aria-pressed="false">中断驱动程序 I/O</button>
+<button type="button" data-mode="dma" aria-pressed="false">DMA</button>
+<button type="button" data-mode="channel" aria-pressed="false">通道</button>
+</div>
+
+<section class="board">
+<div class="heading">
+<strong>读入过程</strong>
+<span class="pill" id="progress">完成 0 / 3 块</span>
+</div>
+<div class="label">设备状态（可在等待阶段切换）</div>
+<div class="ready-controls" role="group" aria-label="设备状态">
+<button id="ready" type="button" aria-pressed="true">设备就绪</button>
+<button id="busy" type="button" aria-pressed="false">设备忙</button>
+</div>
+
+<div class="label">每块4单位 · 总计12单位</div>
+<div class="blocks">
+<div class="block current" id="block0"><strong>第1块</strong><small id="blockState0">等待开始</small></div>
+<div class="block" id="block1"><strong>第2块</strong><small id="blockState1">未开始</small></div>
+<div class="block" id="block2"><strong>第3块</strong><small id="blockState2">未开始</small></div>
+</div>
+
+<div class="info">
+<small>当前操作阶段</small>
+<strong id="phase">准备发起第1块读取</strong>
+</div>
+<div class="info">
+<small>CPU参与状态</small>
+<strong id="cpuState">准备发出读取请求</strong>
+</div>
+<div class="info">
+<small>设备与传输状态</small>
+<strong id="deviceState">设备就绪 · 尚未传输</strong>
+</div>
+
+<div class="metrics">
+<div class="metric"><small>已完成块数</small><strong id="blockCount">0</strong></div>
+<div class="metric"><small>CPU直接搬运单位</small><strong id="cpuUnits">0</strong></div>
+<div class="metric"><small>DMA/通道搬运单位</small><strong id="engineUnits">0</strong></div>
+<div class="metric"><small>完成通知次数</small><strong id="noticeCount">0</strong></div>
+<div class="metric"><small>CPU查询次数</small><strong id="pollCount">0</strong></div>
+<div class="metric"><small>CPU其他工作段数</small><strong id="otherCount">0</strong></div>
+</div>
+
+<div class="async">
+<strong>CPU能否趁设备工作处理其他任务？</strong>
+<button id="other" type="button" disabled>CPU做一段其他工作</button>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">准备开始程序查询</strong>
+<p id="statusText">CPU逐块请求、检查就绪、亲自搬运数据。设备忙时，查询只会等待，不会搬运。</p>
+</div>
+<p class="note">这是一次4单位/块的教学模型：程序查询由CPU反复检查；中断驱动仍由CPU搬运；DMA按块通知；通道程序末尾通知一次。实际硬件的中断次数和粒度可能不同。设备错误本图不模拟。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let mode="poll",ready=true,phase="start";
+let blocks=0,cpuUnits=0,engineUnits=0,notices=0,polls=0,otherWorks=0;
+let cpu="",device="",title="",text="";
+function reset(){
+phase="start";
+blocks=0;cpuUnits=0;engineUnits=0;
+notices=0;polls=0;otherWorks=0;
+cpu="准备发出读取请求";
+device=ready?"设备就绪 · 尚未传输":"设备忙 · 尚未传输";
+title="准备开始"+({poll:"程序查询",interrupt:"中断驱动程序I/O",dma:"DMA",channel:"通道"}[mode]);
+text=mode==="poll"?"CPU逐块请求、查询状态、亲自搬运数据。":
+mode==="interrupt"?"每块由CPU启动、等待设备中断，再由CPU逐单位搬运。":
+mode==="dma"?"CPU逐块配置DMA，DMA搬4单位并发出每块通知，CPU仍负责收尾。":
+"CPU启动包含3块的通道程序，通道组织搬运，程序末尾通知一次。";
+render();
+}
+function canOther(){
+return (mode==="interrupt"&&phase==="wait")||
+(mode==="dma"&&(phase==="transfer"||phase==="irq"))||
+(mode==="channel"&&(phase==="channelTransfer"||phase==="programNotice"));
+}
+function finishIfReady(){
+if(blocks===3){phase="done";title="全部完成：3块、12个数据单位";
+text="CPU直接搬运"+cpuUnits+"单位，DMA/通道搬运"+engineUnits+
+"单位，共收到"+notices+"次完成通知。";}
+else phase="start";
+}
+function step(){
+if(phase==="done")return;
+const number=blocks+1;
+if(mode==="poll"){
+if(phase==="start"){
+phase="wait";cpu="CPU启动第"+number+"块，开始查询设备";
+title="CPU发出第"+number+"块读取请求";
+text="下一步查询设备状态；查询期间这一CPU线程不能转做其他工作。";
+}else if(phase==="wait"){
+polls++;
+if(!ready){
+title="第"+polls+"次查询：设备仍忙";
+text="CPU只读到了“忙”状态。没有完成块，也没有搬运数据，继续查询。";
+}else{
+phase="cpuMove";title="查询确认第"+number+"块已就绪";
+cpu="CPU准备顺次搬运4个单位";
+text="本次查询获得就绪状态，下一步CPU亲自搬运本块4个单位。";
+}
+}else{
+cpuUnits+=4;blocks++;
+cpu="CPU已搬运第"+blocks+"块的4个单位";
+title="CPU完成第"+blocks+"块搬运";
+text="CPU直接搬运累计"+cpuUnits+"单位；程序查询不依赖完成中断。";
+finishIfReady();
+}
+}else if(mode==="interrupt"){
+if(phase==="start"){
+phase="wait";cpu="已启动第"+number+"块，可处理其他工作";
+title="CPU启动第"+number+"块读取";
+text="设备等待就绪；CPU不需要忙等，可以在完成中断前做其他工作。";
+}else if(phase==="wait"){
+if(!ready){
+title="第"+number+"块尚未就绪";
+text="没有设备完成中断，也不能假装数据已传输；CPU可以继续处理其他工作。";
+}else{
+notices++;phase="cpuMove";
+cpu="第"+number+"块完成中断到达，CPU接管搬运";
+title="收到第"+number+"块完成中断";
+text="设备已就绪，CPU还需亲自搬运这一块的4个数据单位。";
+}
+}else{
+cpuUnits+=4;blocks++;
+cpu="CPU顺次搬运第"+blocks+"块的4个单位";
+title="中断驱动：第"+blocks+"块搬运完毕";
+text="CPU直接搬运累计"+cpuUnits+"单位；完成通知累计"+notices+"次。";
+finishIfReady();
+}
+}else if(mode==="dma"){
+if(phase==="start"){
+phase="transfer";
+cpu="已配置第"+number+"块的内存首址、长度4、方向设备→内存";
+title="CPU配置DMA传输";
+text="CPU设置首址、传输长度和方向，并启动DMA；尚未发生数据搬运。";
+}else if(phase==="transfer"){
+if(!ready){
+title="DMA等待第"+number+"块设备就绪";
+text="设备仍忙。DMA没有搬运4个单位，也没有发出完成中断。";
+}else{
+engineUnits+=4;blocks++;phase="irq";
+cpu="DMA已搬运第"+blocks+"块，等待完成通知";
+title="DMA完成第"+blocks+"块整块传输";
+text="DMA将4个数据单位在设备与内存之间传输，CPU没有逐单位搬运。";
+}
+}else if(phase==="irq"){
+notices++;phase="tail";
+cpu="CPU收到第"+blocks+"块DMA完成中断";
+title="DMA发出第"+blocks+"块完成通知";
+text="已发通知"+notices+"次。CPU仍需确认传输结果并处理收尾。";
+}else{
+cpu="CPU已确认第"+blocks+"块完成并收尾";
+title="CPU完成第"+blocks+"块收尾";
+text="CPU参与配置、通知处理和收尾，但不逐单位搬运本块数据。";
+finishIfReady();
+}
+}else{
+if(phase==="start"){
+phase="channelTransfer";
+cpu="已启动3块通道程序，可处理其他工作";
+title="CPU启动一组通道程序";
+text="这一组包含3块，每块4单位；下一步由通道组织传输。";
+}else if(phase==="channelTransfer"){
+if(!ready){
+title="通道等待第"+number+"块就绪";
+text="设备忙，当前块未搬运。CPU仍可处理其他工作。";
+}else{
+engineUnits+=4;blocks++;
+cpu="通道正在组织传输，CPU可处理其他工作";
+title="通道完成第"+blocks+"块传输";
+text="本次搬运4单位，累计"+engineUnits+
+"单位。"+(blocks<3?"继续下一块；尚不发本例的最终通知。":"三块均传输完成，等待通道程序结束通知。");
+if(blocks===3)phase="programNotice";
+}
+}else if(phase==="programNotice"){
+notices++;phase="tail";
+cpu="收到通道程序完成通知";
+title="通道程序末尾发出一次完成通知";
+text="整个3块程序共发送1次最终完成通知，CPU现在需要收尾。";
+}else{
+cpu="CPU已处理通道程序完成状态";
+title="CPU完成通道程序收尾";
+text="CPU未逐单位搬运12个数据单位，但参与了启动、通知处理和收尾。";
+phase="done";
+}
+}
+render();
+}
+function render(){
+$("progress").textContent="完成 "+blocks+" / 3 块";
+$("phase").textContent={
+start:"准备启动"+(mode==="channel"?"3块通道程序":"第"+(blocks+1)+"块"),
+wait:"等待设备就绪 / 完成通知",
+cpuMove:"CPU准备搬运当前块",
+transfer:"DMA传输待执行",
+irq:"DMA完成 · 待发中断",
+tail:"CPU收尾阶段",
+channelTransfer:"通道组织块传输",
+programNotice:"通道程序 · 待完成通知",
+done:"全部操作结束"
+}[phase];
+$("cpuState").textContent=cpu;
+$("deviceState").textContent=ready?"设备就绪":"设备忙";
+$("blockCount").textContent=blocks;
+$("cpuUnits").textContent=cpuUnits;
+$("engineUnits").textContent=engineUnits;
+$("noticeCount").textContent=notices;
+$("pollCount").textContent=polls;
+$("otherCount").textContent=otherWorks;
+for(let i=0;i<3;i++){
+const card=$("block"+i);
+card.className="block"+(i<blocks?" done":i===blocks&&phase!=="done"?" current":"");
+$("blockState"+i).textContent=i<blocks?"传输完成":i===blocks&&phase!=="done"?"当前待处理":"未开始";
+}
+$("other").disabled=!canOther();
+$("next").disabled=phase==="done";
+$("next").textContent=phase==="done"?"全部完成":"下一步 →";
+$("ready").disabled=$("busy").disabled=phase==="done";
+$("ready").setAttribute("aria-pressed",String(ready));
+$("busy").setAttribute("aria-pressed",String(!ready));
+document.querySelectorAll("[data-mode]").forEach(b=>
+b.setAttribute("aria-pressed",String(b.dataset.mode===mode)));
+$("statusTitle").textContent=title;
+$("statusText").textContent=text;
+}
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{
+mode=b.dataset.mode;ready=true;reset();
+}));
+for(const id of ["ready","busy"])$(id).addEventListener("click",()=>{
+if(phase==="done")return;
+ready=id==="ready";
+title=ready?"设备状态改为就绪":"设备状态改为忙";
+text=ready?"下一步允许当前控制方式检查就绪或执行传输。":
+"当前设备不能完成本次尚未执行的传输；CPU不能据此制造通知或已搬运数据。";
+render();
+});
+$("other").addEventListener("click",()=>{
+if(!canOther())return;
+otherWorks++;
+title="CPU完成一段其他工作";
+text="其他工作累计"+otherWorks+"段；此操作不推进设备数据传输，也不增加块完成或通知次数。";
+render();
+});
+$("next").addEventListener("click",step);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#phase", "#cpuState", "#blockCount", "#cpuUnits", "#engineUnits", "#noticeCount", "#pollCount", "#otherCount", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

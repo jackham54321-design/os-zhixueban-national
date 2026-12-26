@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第54课 · 硬链接与软链接</title>
+<style>
+:root{
+  --b:#2f4ed1;--ink:#243047;--muted:#526078;
+  --line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;
+  --green:#087c67;--amber:#b35a13;--purple:#7753a5
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+  "PingFang SC","Microsoft YaHei",sans-serif
+}
+main{
+  width:100%;max-width:850px;margin:auto;
+  padding:13px 9px;overflow-wrap:anywhere
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;margin:0 0 7px
+}
+p{margin:0}
+.intro,.note{
+  font-size:13px;color:var(--muted);line-height:1.6
+}
+.intro{margin-bottom:12px}
+button{
+  min-height:44px;padding:8px;
+  border:1.5px solid var(--line);
+  border-radius:11px;background:white;color:var(--ink);
+  font:inherit;font-weight:750;cursor:pointer;
+  overflow-wrap:anywhere;touch-action:manipulation
+}
+button:focus-visible{
+  outline:3px solid #8fa5ff;outline-offset:3px
+}
+button:disabled{opacity:.52;cursor:default}
+.board{
+  padding:12px;border:1.5px solid var(--line);
+  border-radius:17px;background:white;
+  box-shadow:0 3px 0 rgba(36,48,71,.05)
+}
+.heading{
+  display:flex;justify-content:space-between;
+  align-items:center;flex-wrap:wrap;gap:7px;
+  margin:0 0 9px
+}
+.heading strong{font-size:15px}
+.pill{
+  padding:4px 10px;border-radius:20px;
+  background:#edf1ff;color:var(--b);
+  font-size:12px;font-weight:800
+}
+.links{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:7px
+}
+.link{
+  min-width:0;padding:10px 7px;
+  border:1.5px solid var(--line);
+  border-radius:12px;background:white
+}
+.link.hard{border-top:3px solid var(--b)}
+.link.soft{border-top:3px solid var(--purple)}
+.link.missing{
+  border-style:dashed;background:#f5f6f8
+}
+.link.dangling{
+  border-color:var(--amber);background:#fff3e3
+}
+.link b{
+  display:block;font-size:17px;color:var(--b);
+  overflow-wrap:anywhere
+}
+.link.soft b{color:var(--purple)}
+.link small{
+  display:block;font-size:11px;color:var(--muted)
+}
+.link strong{
+  display:block;font-size:12px;margin:5px 0;
+  color:#46536b;overflow-wrap:anywhere
+}
+.link button{
+  width:100%;margin-top:5px;
+  padding:6px;font-size:12px
+}
+.link .remove{
+  border-color:#d8b68a;color:#94460f
+}
+.arrow{
+  text-align:center;color:var(--b);
+  font-size:13px;font-weight:850;padding:8px 0
+}
+.inode{
+  padding:11px;
+  border:1.5px solid #8fc7a9;
+  border-radius:13px;background:#eff9f3
+}
+.inode.reclaimed{
+  background:#f5f6f8;border-color:#a9b3c2
+}
+.inode-head{
+  display:flex;justify-content:space-between;
+  align-items:center;gap:8px;flex-wrap:wrap
+}
+.inode-head b{font-size:17px;color:var(--green)}
+.inode.reclaimed .inode-head b{color:#667285}
+.inode-head span{
+  color:var(--green);font-size:12px;font-weight:800
+}
+.inode.reclaimed .inode-head span{color:#667285}
+.inode-grid{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:7px;margin-top:9px
+}
+.data{
+  min-width:0;padding:8px;
+  border:1px solid #d6e4da;border-radius:9px;background:white
+}
+.data small{
+  display:block;color:var(--muted);font-size:11px
+}
+.data strong{
+  display:block;font-size:18px;
+  font-variant-numeric:tabular-nums
+}
+#fileContent{
+  font:850 22px ui-monospace,SFMono-Regular,Consolas,monospace;
+  color:var(--green);overflow-wrap:anywhere
+}
+.result{
+  margin-top:10px;padding:10px;
+  border:1px solid #d8c9ea;
+  border-radius:11px;background:#faf7fd
+}
+.result small{
+  display:block;font-size:12px;color:var(--muted)
+}
+#readResult{
+  display:block;margin-top:4px;
+  color:var(--purple);font-size:17px;
+  overflow-wrap:anywhere
+}
+#snapshotNote{
+  display:block;margin-top:5px;
+  font-size:12px;color:#655577
+}
+.actions{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:7px;margin-top:11px
+}
+#writeB{
+  border-color:var(--green);color:var(--green)
+}
+.guide{
+  margin-top:11px;padding:9px 10px;
+  border:1px solid #d9e2ee;
+  border-radius:10px;background:#f8faff
+}
+.guide strong{
+  display:block;font-size:13px;color:var(--b)
+}
+.guide p{
+  margin-top:4px;font-size:12px;color:#46536b
+}
+.guide.free{
+  background:#fff8ed;border-color:#dfc49e
+}
+.guide.free strong{color:#895011}
+.controls{
+  display:flex;gap:8px;margin-top:12px
+}
+#next{
+  flex:1;background:var(--b);
+  border-color:var(--b);color:white
+}
+#status{
+  margin-top:11px;padding:10px 12px;min-height:79px;
+  border-left:4px solid var(--b);
+  border-radius:0 10px 10px 0;background:var(--soft)
+}
+#status strong{display:block;font-size:15px}
+#status p{
+  margin-top:4px;font-size:13px;color:#46536b
+}
+.note{margin-top:10px}
+@media(max-width:390px){
+  main{padding:9px 6px}
+  .board{padding:9px 7px}
+  .links{grid-template-columns:1fr}
+  .link{
+    display:grid;grid-template-columns:1fr 1fr;
+    gap:2px 8px;align-items:center;padding:8px
+  }
+  .link b{grid-row:1/span 2}
+  .link strong{margin:0}
+  .link button{margin:3px 0}
+}
+@media(max-width:260px){
+  .inode-grid,.actions{grid-template-columns:1fr}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important
+  }
+}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>删掉文件名，内容会一起消失吗？</h1>
+<p class="intro">
+  a.txt、b.txt 指向同一份 i-node 41；
+  软链接 s 是独立对象，只记着路径 a.txt。试试先删谁。
+</p>
+
+<section class="board">
+<div class="heading">
+<strong>目录中的三个名字</strong>
+<span class="pill" id="progress">演示 0 / 8</span>
+</div>
+
+<div class="links">
+<div class="link hard" id="linkA">
+<b>a.txt</b>
+<small>硬链接 · 目录项</small>
+<strong id="aState">→ i-node 41</strong>
+<button id="readA" type="button">读取 a.txt</button>
+<button class="remove" id="deleteA" type="button">删除 a.txt</button>
+</div>
+
+<div class="link hard" id="linkB">
+<b>b.txt</b>
+<small>硬链接 · 目录项</small>
+<strong id="bState">→ i-node 41</strong>
+<button id="readB" type="button">读取 b.txt</button>
+<button class="remove" id="deleteB" type="button">删除 b.txt</button>
+</div>
+
+<div class="link soft" id="linkS">
+<b>s</b>
+<small>软链接 · 独立 i-node 77</small>
+<strong id="sState">内容：路径 a.txt</strong>
+<button id="readS" type="button">通过 s 读取</button>
+<button class="remove" id="deleteS" type="button">删除软链接 s</button>
+</div>
+</div>
+
+<div class="arrow">
+a / b → 同一 i-node 41；s → 名字 a.txt → i-node 41
+</div>
+
+<div class="inode" id="inodeCard">
+<div class="inode-head">
+<b>目标文件 · i-node 41</b>
+<span id="targetState">仍可访问</span>
+</div>
+<div class="inode-grid">
+<div class="data">
+<small>硬链接计数</small>
+<strong id="hardCount">2</strong>
+</div>
+<div class="data">
+<small>目标当前内容</small>
+<strong id="fileContent">ABCD</strong>
+</div>
+</div>
+</div>
+
+<div class="result">
+<small id="resultLabel">
+上次读取结果
+</small>
+<strong id="readResult">尚未读取</strong>
+<span id="snapshotNote">
+尚未执行读取操作。
+</span>
+</div>
+
+<div class="actions">
+<button id="writeB" type="button">经 b.txt 修改为 WXYZ</button>
+<button id="readSAgain" type="button">检查软链接目标</button>
+</div>
+
+<div class="guide" id="guideBox">
+<strong id="guideState">演示模式</strong>
+<p id="guideHint">
+按“演示下一步”依次读取、改写、删除，观察链接计数。
+手动操作后可以选择重新演示。
+</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来（恢复初始）</button>
+<button id="next" type="button">演示下一步 →</button>
+</div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">两个硬链接，一个软链接</strong>
+<p id="statusText">
+硬链接计数为2。s的存在不增加目标i-node的硬链接计数。
+</p>
+</div>
+
+<p class="note">
+本例没有进程打开引用：目标最后一个硬链接删除后即可回收。
+软链接s不会因为目标路径消失而自动删除。
+手动操作不会暗中恢复对象；只有明确点击“重来”或“重新演示（恢复初始）”才会恢复。
+</p>
+</section>
+</main>
+
+<script>
+(function(){
+"use strict";
+
+const $=id=>document.getElementById(id);
+
+const script=[
+  {action:"readA"},
+  {action:"writeB"},
+  {action:"readS"},
+  {action:"deleteA"},
+  {action:"readS",expectFail:true},
+  {action:"readB"},
+  {action:"deleteB"},
+  {action:"deleteS"}
+];
+
+let links,target,symlink,content;
+let lastRead,lastReadSuccess,lastReadVersion,version;
+let guide,guideMode,title,explain;
+
+function count(){
+  return Number(links.a)+Number(links.b);
+}
+
+/* 只有明确重来、重新演示时才调用初始化。 */
+function initialize(){
+  links={a:true,b:true};
+  target=true;
+  symlink=true;
+  content="ABCD";
+
+  lastRead="尚未读取";
+  lastReadSuccess=false;
+  lastReadVersion=null;
+  version=0;
+
+  guide=0;
+  guideMode="demo";
+
+  title="两个硬链接，一个软链接";
+  explain=
+    "硬链接计数为2。s保存路径a.txt，并不增加i-node41的硬链接计数。";
+}
+
+function reset(){
+  initialize();
+  render();
+}
+
+function read(which){
+  const path=which==="s"?"a":which;
+  const name=which==="s"?"s":which+".txt";
+
+  if(which==="s"&&!symlink){
+    lastRead="读取失败：软链接s已删除";
+    lastReadSuccess=false;
+    lastReadVersion=null;
+
+    title="软链接s不存在";
+    explain=
+      "删除软链接只删除s本身，不会修改目标文件的硬链接计数。";
+
+    return false;
+  }
+
+  if(!links[path]||!target){
+    lastRead="读取失败：目标路径不存在";
+    lastReadSuccess=false;
+    lastReadVersion=null;
+
+    title=which==="s"
+      ?"软链接悬空，不能读取"
+      :"文件名已删除，不能读取";
+
+    explain=which==="s"
+      ?"s仍保存a.txt，但目录中已没有a.txt。即使b.txt仍存在，s也不会自动指向b.txt。"
+      :"该目录项已经删除，不能通过这个名字继续取得i-node41的数据。";
+
+    return false;
+  }
+
+  lastRead=content;
+  lastReadSuccess=true;
+  lastReadVersion=version;
+
+  title="通过 "+(
+    which==="s"?"s → a.txt":name
+  )+" 读取到 "+content;
+
+  explain=
+    "本次实际读取i-node41的内容。不同硬链接名称不会产生两份独立的数据。";
+
+  return true;
+}
+
+function write(){
+  if(!links.b||!target){
+    title="修改失败：b.txt不存在";
+
+    explain=
+      "不能通过已经删除的b.txt写入目标对象。没有恢复目录项，也没有修改文件内容。";
+
+    return false;
+  }
+
+  content="WXYZ";
+  version++;
+
+  title="通过b.txt写入WXYZ";
+  explain=
+    "a.txt和b.txt共用i-node41。若a.txt仍存在，通过a或可解析的s会读取到WXYZ。上次读取到的内容不会因此自动更新。";
+
+  return true;
+}
+
+function remove(which){
+  if(which==="s"){
+    if(!symlink){
+      title="软链接s已不存在";
+      explain="没有可删除的软链接对象。";
+      return false;
+    }
+
+    symlink=false;
+    version++;
+
+    title="已删除软链接s";
+    explain=
+      "删除独立的软链接对象i-node77，不影响目标i-node41的内容或硬链接计数。";
+
+    return true;
+  }
+
+  if(!links[which]){
+    title=which+".txt已经删除";
+    explain="该目录项已经不存在，不能再次减少硬链接计数。";
+    return false;
+  }
+
+  links[which]=false;
+  version++;
+
+  if(count()===0){
+    target=false;
+    content="";
+
+    title="最后一个硬链接已删除";
+    explain=
+      "硬链接计数降到0。由于本例没有打开引用，目标i-node41及其数据可回收。若s还存在，只会留下指向a.txt的悬空软链接。";
+  }else{
+    title="删除"+which+".txt，目标仍存活";
+
+    explain=
+      "硬链接计数降为"+count()+
+      "。另一个硬链接仍能读取同一份内容。软链接s是否可读，仍取决于路径a.txt是否存在。";
+  }
+
+  return true;
+}
+
+function doOperation(action){
+  if(action==="readA")return read("a");
+  if(action==="readB")return read("b");
+  if(action==="readS")return read("s");
+  if(action==="writeB")return write();
+  if(action==="deleteA")return remove("a");
+  if(action==="deleteB")return remove("b");
+  if(action==="deleteS")return remove("s");
+
+  return false;
+}
+
+/*
+ * 自由操作不动隐藏的演示进度，也不恢复任何对象。
+ * 下一次点击演示按钮时，必须先明确恢复初态。
+ */
+function manual(action){
+  doOperation(action);
+  guideMode="free";
+  render();
+}
+
+function runScriptStep(){
+  if(guide>=script.length)return;
+
+  const item=script[guide];
+  const ok=doOperation(item.action);
+
+  if(ok||(item.expectFail&&!ok)){
+    guide++;
+  }else{
+    // 只在演示前提意外失效时退出演示，避免卡死。
+    guideMode="free";
+
+    title="演示前提不满足";
+    explain=
+      "本次操作没有推进演示。当前对象状态保持不变；可以继续自由操作，或明确选择重新演示恢复初始对象。";
+  }
+}
+
+function guided(){
+  if(guideMode==="free"){
+    /*
+     * 按钮已明确写明“恢复初始”。
+     * 恢复后立即执行演示的第一项读取。
+     */
+    initialize();
+    runScriptStep();
+
+    title="已恢复初始状态；第1步："+title;
+    explain=
+      "已重新建立a.txt、b.txt与s，恢复内容ABCD和硬链接计数2，并执行第一步读取。"+
+      explain;
+
+    render();
+    return;
+  }
+
+  if(guide>=script.length)return;
+
+  runScriptStep();
+  render();
+}
+
+function render(){
+  $("hardCount").textContent=count();
+
+  $("targetState").textContent=target
+    ?"仍可访问"
+    :"硬链接计数0 · 已回收";
+
+  $("fileContent").textContent=target
+    ?content
+    :"已回收";
+
+  $("inodeCard").classList.toggle(
+    "reclaimed",!target
+  );
+
+  for(const [key,id] of [
+    ["a","A"],
+    ["b","B"]
+  ]){
+    $(key+"State").textContent=links[key]
+      ?"→ i-node 41"
+      :"已删除";
+
+    $("link"+id).classList.toggle(
+      "missing",!links[key]
+    );
+
+    $("delete"+id).disabled=!links[key];
+  }
+
+  $("sState").textContent=!symlink
+    ?"软链接已删除"
+    :links.a&&target
+      ?"路径 a.txt · 可解析"
+      :"路径 a.txt · 已悬空";
+
+  $("linkS").classList.toggle(
+    "missing",!symlink
+  );
+
+  $("linkS").classList.toggle(
+    "dangling",
+    symlink&&(!links.a||!target)
+  );
+
+  $("deleteS").disabled=!symlink;
+
+  /*
+   * 故意允许点已删除的b进行写入尝试。
+   * doOperation会拒绝，不产生数据修改。
+   */
+  $("writeB").disabled=false;
+
+  $("readResult").textContent=lastRead;
+
+  if(lastReadSuccess){
+    $("snapshotNote").textContent=
+      lastReadVersion===version
+      ?"再次读取会更新此结果。"
+      :"文件或路径已变化，可再次读取查看当前结果。";
+  }else{
+    $("snapshotNote").textContent=
+      lastRead==="尚未读取"
+      ?"尚未执行读取操作。"
+      :"上一次读取尝试失败；没有取得新的文件内容。";
+  }
+
+  const free=guideMode==="free";
+
+  $("guideBox").classList.toggle("free",free);
+
+  $("guideState").textContent=free
+    ?"自由操作"
+    :"演示模式";
+
+  if(free){
+    $("progress").textContent="自由操作";
+
+    $("guideHint").textContent=
+      "当前文件对象保持你刚才手动操作后的当前状态。点击“重新演示（恢复初始）”才会恢复a、b、s和ABCD，并立即执行第1步。";
+
+    $("next").disabled=false;
+    $("next").textContent=
+      "重新演示（恢复初始） →";
+  }else{
+    $("progress").textContent=
+      "演示 "+guide+" / "+script.length;
+
+    $("guideHint").textContent=
+      guide===script.length
+      ?"八步演示已结束。可以自由操作，或者点击重来恢复初始。"
+      :"演示依次执行：读a → 改写b → 读s → 删a → 检查s → 读b → 删b → 删s。";
+
+    $("next").disabled=guide>=script.length;
+    $("next").textContent=
+      guide>=script.length
+      ?"演示完成"
+      :"演示下一步 →";
+  }
+
+  $("statusTitle").textContent=title;
+  $("statusText").textContent=explain;
+}
+
+for(const [id,action] of [
+  ["readA","readA"],
+  ["readB","readB"],
+  ["readS","readS"],
+  ["readSAgain","readS"],
+  ["writeB","writeB"],
+  ["deleteA","deleteA"],
+  ["deleteB","deleteB"],
+  ["deleteS","deleteS"]
+]){
+  $(id).addEventListener("click",()=>{
+    manual(action);
+  });
+}
+
+$("next").addEventListener("click",guided);
+$("reset").addEventListener("click",reset);
+
+reset();
+
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#guideState", "#hardCount", "#targetState", "#fileContent", "#aState", "#bState", "#sState", "#readResult", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

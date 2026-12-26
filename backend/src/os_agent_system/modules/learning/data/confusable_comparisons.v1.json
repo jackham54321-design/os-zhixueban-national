@@ -1,0 +1,188 @@
+{
+  "pack_version": "2026-08-03-confusable-v1",
+  "base_content_label": "v1.9",
+  "base_workbook_sha256": "7238b5ebc676b0269414e3ff2b8c83e05074c4fa4a0f108ea1007de26e2e57a8",
+  "scope": "all_v1.9_approved_confusable_relations",
+  "comparisons": [
+    {
+      "relation_source_id": "REL-0305",
+      "from_source_id": "KP-02-038",
+      "to_source_id": "KP-02-039",
+      "core_difference": "程序是静态的指令集合；进程是程序在某个数据集合上的一次动态执行。一个程序可以被多次执行，从而形成多个进程。",
+      "from_explanation": "程序存放在某种介质上，本身没有运行状态、生命周期，也不能脱离操作系统的管理直接参与并发执行。",
+      "to_explanation": "进程由程序段、数据段和进程控制块 PCB 等构成，会经历创建、调度、阻塞、唤醒和撤销等状态变化。",
+      "judgment_tip": "题干出现“静态指令集合、存放在磁盘”时看程序；出现“正在执行、PCB、状态转换、调度”时看进程。",
+      "source_reference": "课程资料：OS2 第二章第 60—79 行",
+      "source_evidence": [
+        {
+          "material": "OS2第二章 进程的描述与控制.txt",
+          "location": "第 60—79 行：进程定义、构成及动态性"
+        }
+      ]
+    },
+    {
+      "relation_source_id": "REL-0306",
+      "from_source_id": "KP-02-039",
+      "to_source_id": "KP-02-043",
+      "core_difference": "进程主要是资源拥有与保护的单位；线程主要是处理机调度和执行的单位。同一进程中的线程共享该进程的大部分资源。",
+      "from_explanation": "进程拥有独立地址空间及文件、设备等资源，系统用 PCB 描述和管理它。",
+      "to_explanation": "线程保留独立执行所需的程序计数器、寄存器和栈，但通常共享所属进程的地址空间和资源。",
+      "judgment_tip": "题干强调地址空间、资源归属或进程间隔离时看进程；强调同一进程内并发、调度或较小切换开销时看线程。",
+      "source_reference": "课程资料：OS2 第二章第 967—1010 行",
+      "source_evidence": [
+        {
+          "material": "OS2第二章 进程的描述与控制.txt",
+          "location": "第 967—1010 行：线程引入及线程与进程比较"
+        }
+      ]
+    },
+    {
+      "relation_source_id": "REL-0307",
+      "from_source_id": "KP-02-047",
+      "to_source_id": "KP-02-048",
+      "core_difference": "同步强调并发活动之间按约定的先后次序相互配合；互斥强调同一时刻只允许一个执行者访问某个临界资源。",
+      "from_explanation": "同步通常来自进程间的直接合作关系，例如消费者必须等生产者先放入数据，重点是“谁先谁后、怎样配合”。",
+      "to_explanation": "互斥通常来自对临界资源的共享竞争，例如多个进程不能同时修改同一共享变量，重点是“同一时刻只能有一个”。",
+      "judgment_tip": "题干强调事件先后、等待另一方产生条件时看同步；强调临界区、共享资源和一次只许一个进入时看互斥。",
+      "source_reference": "课程资料：OS2 第二章第 252—269、315—331 行",
+      "source_evidence": [
+        {
+          "material": "OS2第二章 进程的描述与控制.txt",
+          "location": "第 252—269 行：两种制约关系；第 315—331 行：临界区互斥"
+        }
+      ]
+    },
+    {
+      "relation_source_id": "REL-0308",
+      "from_source_id": "KP-01-032",
+      "to_source_id": "KP-01-033",
+      "core_difference": "用户态和内核态是处理机执行代码时的两种权限级别：用户态权限受限，内核态拥有执行特权指令和访问受保护资源的高权限。",
+      "from_explanation": "应用程序通常在用户态运行，只能执行允许的指令并访问被授权的寄存器和存储区域，不能直接破坏操作系统。",
+      "to_explanation": "操作系统内核在内核态运行，可以执行特权指令、访问内核数据和管理硬件资源，但错误造成的影响也更大。",
+      "judgment_tip": "题干出现普通应用代码、权限受限时看用户态；出现系统调用后的内核服务、中断处理或特权指令时看内核态。",
+      "source_reference": "课程资料：OS2 第二章第 172—175 行",
+      "source_evidence": [
+        {
+          "material": "OS2第二章 进程的描述与控制.txt",
+          "location": "第 172—175 行：系统态与用户态的权限边界"
+        }
+      ]
+    },
+    {
+      "relation_source_id": "REL-0309",
+      "from_source_id": "KP-03-047",
+      "to_source_id": "KP-03-048",
+      "core_difference": "安全状态至少存在一个能让所有进程依次完成的安全序列；不安全状态找不到这样的安全序列，但不安全并不等于已经死锁。",
+      "from_explanation": "在安全状态下，系统可以按某个进程顺序逐步满足需求，让完成的进程释放资源，最终使所有进程完成。",
+      "to_explanation": "在不安全状态下，系统无法证明所有进程都能完成，之后可能进入死锁；但当前仍可能尚未形成相互永久等待。",
+      "judgment_tip": "能找到至少一个安全序列就是安全；找不到则不安全。不要把“不安全”直接判断成“已经死锁”。",
+      "source_reference": "课程资料：OS3 第三章第 429—445 行",
+      "source_evidence": [
+        {
+          "material": "OS3第三章 处理机调度与死锁.txt",
+          "location": "第 429—445 行：安全序列与不安全状态"
+        }
+      ]
+    },
+    {
+      "relation_source_id": "REL-0310",
+      "from_source_id": "KP-04-030",
+      "to_source_id": "KP-04-031",
+      "core_difference": "逻辑地址是程序和进程地址空间中使用的地址；物理地址是主存储器中实际存储单元的地址，二者通常由地址变换机构完成映射。",
+      "from_explanation": "CPU 执行程序时看到的是逻辑地址，它表达对象在进程地址空间中的位置，不必等同于对象实际装入内存的位置。",
+      "to_explanation": "物理地址用于真正访问内存硬件中的存储单元，是逻辑地址经过重定位、页表或段表等机制转换后的结果。",
+      "judgment_tip": "问“程序给出的、转换前的地址”看逻辑地址；问“最终送到内存、转换后的地址”看物理地址。",
+      "source_reference": "课程资料：OS4 第四章第 40—56、264—270 行",
+      "source_evidence": [
+        {
+          "material": "OS4第四章 存储器管理.txt",
+          "location": "第 40—56 行：装入与重定位；第 264—270 行：地址变换"
+        }
+      ]
+    },
+    {
+      "relation_source_id": "REL-0311",
+      "from_source_id": "KP-04-033",
+      "to_source_id": "KP-04-034",
+      "core_difference": "内部碎片位于已经分配出去的存储块内部；外部碎片位于已分配区域之间，是零散但尚未分配的空闲空间。",
+      "from_explanation": "分配单位大于实际需求时，块内剩余空间随整个块一起被占用，暂时不能再分给其他对象，这部分浪费就是内部碎片。",
+      "to_explanation": "多次分配和回收后，空闲空间被切成许多不连续小孔；总空闲量可能足够，却找不到所需大小的连续区域，这就是外部碎片。",
+      "judgment_tip": "先看浪费发生在哪里：已分配块里面是内部碎片；已分配块之间的空闲小孔是外部碎片。",
+      "source_reference": "课程资料：L7 课件第 34、58 页；OS4 第四章第 240—243 行",
+      "source_evidence": [
+        {
+          "material": "L7-Memo-Basics.md",
+          "location": "Slide 34：内碎片；Slide 58：外部碎片"
+        },
+        {
+          "material": "OS4第四章 存储器管理.txt",
+          "location": "第 240—243 行：分页的页内碎片"
+        }
+      ]
+    },
+    {
+      "relation_source_id": "REL-0312",
+      "from_source_id": "KP-04-035",
+      "to_source_id": "KP-04-039",
+      "core_difference": "页是由系统划分的固定大小物理管理单位，对程序员通常不可见；段是按程序逻辑含义划分的可变大小信息单位。",
+      "from_explanation": "分页把线性地址空间切成等大的页，再映射到等大的物理块，主要目标是便于离散分配并提高内存利用率。",
+      "to_explanation": "分段按主程序、子程序、数据或栈等逻辑内容划分，每段长度可以不同，更便于共享、保护和动态链接。",
+      "judgment_tip": "题干强调固定大小、页号和页内偏移时看页；强调逻辑模块、段名、段长和段内地址时看段。",
+      "source_reference": "课程资料：OS4 第四章第 240—243、326—377 行",
+      "source_evidence": [
+        {
+          "material": "OS4第四章 存储器管理.txt",
+          "location": "第 240—243 行：页；第 326—377 行：段及二者区别"
+        }
+      ]
+    },
+    {
+      "relation_source_id": "REL-0313",
+      "from_source_id": "KP-05-026",
+      "to_source_id": "KP-05-028",
+      "core_difference": "FIFO 按页面进入内存的先后决定淘汰对象；LRU 按页面最近一次被访问距今多久决定淘汰对象。",
+      "from_explanation": "FIFO 淘汰在内存中驻留时间最久的页面，实现简单，但不考虑页面是否经常被使用。",
+      "to_explanation": "LRU 淘汰最近最久没有被访问的页面，用最近的访问历史近似未来使用趋势，但需要更多记录或硬件支持。",
+      "judgment_tip": "题目要求维护“进入内存的队列”时看 FIFO；要求依据“最近访问时间或访问栈”时看 LRU。",
+      "source_reference": "课程资料：OS5 第五章第 176—199 行",
+      "source_evidence": [
+        {
+          "material": "OS5第五章 虚拟存储器.txt",
+          "location": "第 176—190 行：FIFO；第 192—199 行：LRU"
+        }
+      ]
+    },
+    {
+      "relation_source_id": "REL-0314",
+      "from_source_id": "KP-07-030",
+      "to_source_id": "KP-07-031",
+      "core_difference": "文件逻辑结构描述用户如何看待和组织文件中的记录或字节流；文件物理结构描述这些逻辑内容怎样映射并存放到外存盘块。",
+      "from_explanation": "逻辑结构站在用户和文件高层设计角度，关注记录、字符流以及顺序、索引等逻辑组织方式。",
+      "to_explanation": "物理结构站在文件系统低层实现角度，关注连续、链接或索引分配，以及数据具体位于哪些外存块。",
+      "judgment_tip": "问“用户看到什么、记录怎样组织”看逻辑结构；问“磁盘块放在哪里、怎样分配和定位”看物理结构。",
+      "source_reference": "课程资料：OS7 第七章第 103—111 行",
+      "source_evidence": [
+        {
+          "material": "OS7第七章 文件管理.txt",
+          "location": "第 103—111 行：文件逻辑结构与物理结构"
+        }
+      ]
+    },
+    {
+      "relation_source_id": "REL-0315",
+      "from_source_id": "KP-08-031",
+      "to_source_id": "KP-08-032",
+      "core_difference": "SSTF 每次选择离当前磁头最近的请求，不考虑既定移动方向；SCAN 优先沿当前方向服务沿途请求，到达边界后再反向。",
+      "from_explanation": "SSTF 追求当前这一次寻道距离最短，平均寻道长度通常较小，但远处请求可能长期得不到服务而发生饥饿。",
+      "to_explanation": "SCAN 像电梯一样沿一个方向移动并服务沿途请求，再反向扫描，兼顾寻道效率和公平性。",
+      "judgment_tip": "若下一请求只由“离当前位置最近”决定，看 SSTF；若还必须考虑磁头当前方向，看 SCAN。",
+      "source_reference": "课程资料：L11 课件第 42—49 页",
+      "source_evidence": [
+        {
+          "material": "L11-Disk.md",
+          "location": "Slide 42—45：SSTF；Slide 46—49：SCAN"
+        }
+      ]
+    }
+  ]
+}

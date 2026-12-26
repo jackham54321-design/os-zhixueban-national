@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第20课｜抢占与非抢占</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff;--green:#16845c}
+*{box-sizing:border-box}
+body{margin:0;background:white;color:var(--ink);font:14px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:800px;margin:auto;padding:12px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 6px}
+p{margin:0}.intro,.note{font-size:13px;color:#596579;margin-bottom:11px}
+button{font:inherit;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);padding:8px 5px}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.modes button[aria-pressed=true],#next{background:var(--b);color:white;border-color:var(--b)}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:11px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{border:1.5px solid var(--line);border-radius:10px;padding:9px}
+.card.active{border-color:var(--b);background:var(--soft)}
+.card b{display:block;font-size:17px;color:var(--b)}
+.card small{display:block;font-size:12px;color:#596579}
+.card strong{display:block;font-size:20px;margin:5px 0}
+.bar{height:8px;background:#e5e9f2;border-radius:8px;overflow:hidden}
+.fill{height:100%;width:0;background:var(--b)}
+#fillB{background:var(--green)}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.metric{border:1px solid var(--line);border-radius:9px;padding:7px 4px;text-align:center}
+.metric small{display:block;font-size:11px;color:#596579}
+.metric strong{display:block;font-size:17px;overflow-wrap:anywhere}
+h2{font-size:14px;margin:13px 0 7px}
+.timeline{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px}
+.unit{height:36px;border-radius:6px;background:#edf0f6;display:grid;place-items:center;font-weight:800;color:white}
+.unit.a{background:var(--b)}
+.unit.b{background:var(--green)}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:#596579;margin-top:4px}
+#status{margin-top:12px;border-left:4px solid var(--b);border-radius:0 9px 9px 0;background:var(--soft);padding:10px;min-height:82px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin-top:3px}
+.controls{display:flex;gap:8px;margin-top:11px}
+#next{flex:1}
+#reset{padding:8px 13px}
+.note{margin-top:10px}
+@media(max-width:290px){main{padding:8px 5px}.board{padding:9px 6px}.card{padding:7px 5px}.metric{padding:7px 2px}.metric strong{font-size:14px}.modes button{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>高优先级来了，要立刻换人吗？</h1>
+<p class="intro">单 CPU，无 I/O，忽略切换开销。A 在 t=0 到达，需 6 单位、优先级 1；B 在 t=2 到达，需 2 单位、优先级 2。数字越大，优先级越高。</p>
+
+<div class="modes" role="group" aria-label="选择优先级调度方式">
+<button id="preempt" aria-pressed="true">抢占式优先级</button>
+<button id="nonpreempt" aria-pressed="false">非抢占式优先级</button>
+</div>
+
+<section class="board">
+<div class="cards">
+<div class="card" id="cardA">
+<b>任务 A</b><small>到达 0 · 优先级 1</small>
+<strong id="remainA">剩余 6</strong>
+<div class="bar"><div class="fill" id="fillA"></div></div>
+</div>
+<div class="card" id="cardB">
+<b>任务 B</b><small>到达 2 · 优先级 2</small>
+<strong id="remainB">未到达</strong>
+<div class="bar"><div class="fill" id="fillB"></div></div>
+</div>
+</div>
+
+<div class="metrics">
+<div class="metric"><small>当前时刻</small><strong id="clock">t=0</strong></div>
+<div class="metric"><small>CPU</small><strong id="cpu">A</strong></div>
+<div class="metric"><small>就绪队列</small><strong id="ready">空</strong></div>
+</div>
+
+<h2>逐单位执行时间线</h2>
+<div class="timeline" id="timeline"></div>
+<div class="ticks"><span>t=0</span><span>t=2</span><span>t=4</span><span>t=6</span><span>t=8</span></div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">A 已经开始运行</strong>
+<p id="explain">先让时间走到 t=2，看看 B 到达后会发生什么。</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">走 1 单位 →</button>
+</div>
+</section>
+<p class="note">这里比较的是优先级调度是否允许抢占，不是因为 B 的服务时间更短才选它。首次响应时间 = 首次获得 CPU 时刻 − 到达时刻。</p>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let policy,time,left,current,history,firstB,title,explain;
+
+function chooseCPU(){
+if(time>=8)return null;
+const eligible=[];
+if(left.A>0)eligible.push("A");
+if(time>=2&&left.B>0)eligible.push("B");
+if(!eligible.length)return null;
+if(current&&eligible.includes(current)){
+if(policy==="preempt"&&current==="A"&&eligible.includes("B"))return "B";
+return current;
+}
+return eligible.includes("B")?"B":"A";
+}
+function reset(){
+time=0;left={A:6,B:2};current="A";
+history=[];firstB=null;
+title="A 已经开始运行";
+explain="先让时间走到 t=2，看看 B 到达后会发生什么。";
+render();
+}
+function advance(){
+if(time===8)return;
+const running=current;
+if(running==="B"&&firstB===null)firstB=time;
+left[running]--;
+history.push(running);
+const start=time;
+time++;
+const old=current;
+if(left[old]===0)current=null;
+current=chooseCPU();
+
+if(time===2){
+if(policy==="preempt"){
+title="t=2：B 到达并抢占 A";
+explain="B 的优先级 2 高于 A 的 1，A 尚余 4 单位，转回就绪；CPU 改为 B。";
+}else{
+title="t=2：B 到达，但 A 不让出 CPU";
+explain="B 已就绪、优先级更高，但非抢占方式允许 A 继续运行到完成。";
+}
+}else if(time===4&&policy==="preempt"){
+title="B 完成，A 恢复运行";
+explain="B 在 t=2～4 执行完毕，CPU 返回剩余 4 单位的 A。";
+}else if(time===6&&policy==="nonpreempt"){
+title="A 完成，终于轮到 B";
+explain="A 连续运行 0～6。B 虽在 t=2 到达，也要等到 t=6 才首次得到 CPU。";
+}else if(time===8){
+title="两项任务全部完成：t=8";
+explain="B 的首次响应时间为 "+(firstB-2)+
+"。本次顺序："+(policy==="preempt"?"A 0～2 / B 2～4 / A 4～8":"A 0～6 / B 6～8")+"。";
+}else{
+title="刚执行："+running+"，t="+start+"～"+time;
+explain="这一单位 CPU 只运行 "+running+"；另一已到达任务只能在就绪队列中等待。";
+}
+render();
+}
+function render(){
+$("preempt").setAttribute("aria-pressed",String(policy==="preempt"));
+$("nonpreempt").setAttribute("aria-pressed",String(policy==="nonpreempt"));
+$("clock").textContent="t="+time;
+$("cpu").textContent=current||"空闲";
+const ready=[];
+if(current!=="A"&&left.A>0)ready.push("A");
+if(time>=2&&current!=="B"&&left.B>0)ready.push("B");
+$("ready").textContent=ready.length?ready.join("、"):"空";
+$("remainA").textContent="剩余 "+left.A;
+$("remainB").textContent=time<2?"未到达":"剩余 "+left.B;
+$("fillA").style.width=((6-left.A)/6*100)+"%";
+$("fillB").style.width=((2-left.B)/2*100)+"%";
+$("cardA").classList.toggle("active",current==="A");
+$("cardB").classList.toggle("active",current==="B");
+const bar=$("timeline");bar.replaceChildren();
+for(let i=0;i<8;i++){
+const cell=document.createElement("span");
+const id=history[i];
+cell.className="unit"+(id?" "+id.toLowerCase():"");
+cell.textContent=id||"";
+cell.title="t="+i+"～"+(i+1)+(id?"："+id:"：尚未执行");
+bar.append(cell);
+}
+$("title").textContent=title;$("explain").textContent=explain;
+$("next").disabled=time===8;
+$("next").textContent=time===8?"演示结束":"走 1 单位 →";
+}
+policy="preempt";
+$("preempt").addEventListener("click",()=>{policy="preempt";reset()});
+$("nonpreempt").addEventListener("click",()=>{policy="nonpreempt";reset()});
+$("next").addEventListener("click",advance);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+</body>
+</html>

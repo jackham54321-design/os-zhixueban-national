@@ -1,0 +1,52 @@
+[Unit]
+Description=Operating Systems Course Agent independent privacy tombstone export
+After=network-online.target os-agent-postgres.service
+Wants=network-online.target os-agent-postgres.service
+ConditionPathExists=/www/os-agent-system/backend/.venv/bin/os-agent-privacy-ledger
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+WorkingDirectory=/www/os-agent-system/backend
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/etc/os-agent/os-agent-privacy-ledger.env
+LoadCredential=pgpass:/etc/os-agent/credentials/privacy_pgpass
+LoadCredential=cos_writer_secret_id:/etc/os-agent/credentials/cos_privacy_writer_secret_id
+LoadCredential=cos_writer_secret_key:/etc/os-agent/credentials/cos_privacy_writer_secret_key
+Environment=PGPASSFILE=%t/os-agent-privacy-ledger/pgpass
+Environment=OS_AGENT_PRIVACY_LEDGER_COS_WRITER_SECRET_ID_FILE=%t/os-agent-privacy-ledger/cos_writer_secret_id
+Environment=OS_AGENT_PRIVACY_LEDGER_COS_WRITER_SECRET_KEY_FILE=%t/os-agent-privacy-ledger/cos_writer_secret_key
+Environment=OS_AGENT_PRIVACY_LEDGER_RUNTIME_DIRECTORY=%t/os-agent-privacy-ledger
+Environment=OS_AGENT_PRIVACY_LEDGER_RECEIPT_LOG=%S/os-agent-privacy-ledger/receipts.jsonl
+RuntimeDirectory=os-agent-privacy-ledger
+RuntimeDirectoryMode=0700
+StateDirectory=os-agent-privacy-ledger
+StateDirectoryMode=0700
+ExecStartPre=/usr/bin/install -m 0600 %d/pgpass %t/os-agent-privacy-ledger/pgpass
+ExecStartPre=/usr/bin/install -m 0600 %d/cos_writer_secret_id %t/os-agent-privacy-ledger/cos_writer_secret_id
+ExecStartPre=/usr/bin/install -m 0600 %d/cos_writer_secret_key %t/os-agent-privacy-ledger/cos_writer_secret_key
+ExecStart=/www/os-agent-system/backend/.venv/bin/os-agent-privacy-ledger export
+UMask=0077
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=true

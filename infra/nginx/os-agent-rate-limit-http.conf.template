@@ -1,0 +1,14 @@
+# Include once in the nginx `http` context before loading the uplinkwolf.cn
+# server block. Do not put this directive inside a server or location block.
+limit_req_zone $binary_remote_addr zone=os_agent_edge:10m rate=120r/m;
+
+# Shared campus networks need separate bounded queues for account and learning
+# traffic. Password hashing is memory intensive, so cap it across all IPs.
+map "$request_method:$uri" $os_agent_password_key {
+    default "";
+    ~^POST:/api/v1/auth/(login|register|password-reset/confirm|change-password)$ $server_name;
+}
+limit_req_zone $binary_remote_addr zone=os_agent_auth_edge:10m rate=60r/m;
+limit_req_zone $os_agent_password_key zone=os_agent_password_global:1m rate=120r/m;
+limit_req_zone $binary_remote_addr zone=os_agent_learning_ip:10m rate=1200r/m;
+limit_req_zone $server_name zone=os_agent_learning_global:1m rate=1800r/m;

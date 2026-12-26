@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Operating Systems Course Agent alert sender every 10 minutes
+
+[Timer]
+OnCalendar=*:0/10
+Persistent=true
+RandomizedDelaySec=1m
+Unit=os-agent-alert.service
+
+[Install]
+WantedBy=timers.target

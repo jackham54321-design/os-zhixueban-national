@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from typing import Any
 
 from sqlalchemy import Engine, MetaData, create_engine, event
 from sqlalchemy.engine import URL, make_url
@@ -20,14 +21,27 @@ class Base(DeclarativeBase):
 
 
 class Database:
-    def __init__(self, url: str | URL) -> None:
+    def __init__(self, url: str | URL, *, runtime: bool = False) -> None:
         resolved_url = make_url(url) if isinstance(url, str) else url
         sqlite = resolved_url.get_backend_name() == "sqlite"
-        connect_args = {"check_same_thread": False} if sqlite else {}
+        connect_args: dict[str, Any] = {"check_same_thread": False} if sqlite else {}
+        pool_options: dict[str, Any] = {}
+        if runtime and resolved_url.get_backend_name() == "postgresql":
+            # Preserve role/search_path options. Do not constrain maintenance engines.
+            existing = resolved_url.query.get("options", "")
+            if not isinstance(existing, str):
+                raise ValueError("Expected one PostgreSQL options parameter")
+            connect_args["options"] = (
+                f"{existing} -c idle_in_transaction_session_timeout=30000"
+                " -c lock_timeout=10000"
+            ).strip()
+            connect_args["connect_timeout"] = 5
+            pool_options["pool_timeout"] = 5
         self.engine: Engine = create_engine(
             resolved_url,
             pool_pre_ping=True,
             connect_args=connect_args,
+            **pool_options,
         )
         if sqlite:
             event.listen(

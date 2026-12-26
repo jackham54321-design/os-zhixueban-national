@@ -1,0 +1,43 @@
+# Replace only the dedicated os.uplinkwolf.cn server blocks after exact-target GO.
+# Keep all other domains untouched. No upstream, auth, or learning writes are exposed.
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name os.uplinkwolf.cn;
+    ssl_certificate __TLS_FULLCHAIN__;
+    ssl_certificate_key __TLS_PRIVATE_KEY__;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    charset utf-8;
+    add_header Cache-Control "no-store" always;
+    add_header Retry-After "300" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    error_page 503 /maintenance.html;
+    error_page 404 =503 /maintenance.html;
+    location / { return 503; }
+    location = /maintenance.html {
+        internal;
+        alias __MAINTENANCE_ROOT__/index.html;
+    }
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name os.uplinkwolf.cn;
+    charset utf-8;
+    add_header Cache-Control "no-store" always;
+    add_header Retry-After "300" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    error_page 503 /maintenance.html;
+    error_page 404 =503 /maintenance.html;
+    location / { return 503; }
+    location = /maintenance.html {
+        internal;
+        alias __MAINTENANCE_ROOT__/index.html;
+    }
+}

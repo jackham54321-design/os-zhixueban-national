@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第58课 · 访问矩阵与权限检查</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{font-size:13px;color:var(--muted);line-height:1.65}.intro{margin-bottom:12px}
+button,select{font:inherit}
+button{min-width:0;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font-weight:750;cursor:pointer;overflow-wrap:anywhere}
+button:focus-visible,select:focus-visible{outline:3px solid #8fa5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.board{margin-top:12px;padding:13px;border:1.5px solid var(--line);border-radius:17px;background:white;box-shadow:0 3px 0 rgba(36,48,71,.04)}
+.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.field label{display:block;margin-bottom:5px;font-size:12px;font-weight:800}
+.field select{display:block;min-width:0;width:100%;height:44px;padding:7px 5px;border:1.5px solid #aebbd0;border-radius:10px;background:white;color:var(--ink);font-weight:750}
+.heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;margin:12px 0 8px}
+.heading strong{font-size:15px}
+.pill{border-radius:20px;background:#edf1ff;color:var(--b);padding:4px 10px;font-size:12px;font-weight:800}
+.views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.views button{font-size:12px}
+.views button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.permission-grid{display:grid;grid-template-columns:minmax(0,.75fr) repeat(2,minmax(0,1fr));gap:6px}
+.grid-cell{min-width:0;min-height:52px;padding:8px 5px;border:1.5px solid var(--line);border-radius:10px;background:#fff;text-align:center}
+.grid-cell.header{background:#edf1ff;border-color:#c4d2ef;font-weight:800;color:var(--b)}
+.grid-cell.rowhead{display:grid;place-items:center;background:#f5f7fb;font-weight:800;color:#526078}
+.grid-cell.permission{font-weight:850;font-size:16px}
+.grid-cell.permission.selected{background:#edf1ff;border-color:var(--b)}
+.grid-cell.permission.empty{color:#875225}
+.grid-cell.permission.allowed{color:var(--green)}
+.grid-cell small{display:block;font-size:11px;color:var(--muted);font-weight:500;margin-top:3px}
+.viewcards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.viewcard{min-width:0;padding:10px;border:1.5px solid var(--line);border-radius:11px;background:#fff}
+.viewcard.selected{border-color:var(--b);background:#edf1ff}
+.viewcard b{display:block;color:var(--purple);font-size:15px}
+.viewcard span{display:block;font-size:12px;color:#46536b;margin-top:5px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+.edit{display:flex;align-items:end;gap:8px;flex-wrap:wrap;padding:10px;margin-top:10px;border:1px solid #e3d2b9;border-radius:11px;background:#fffbf3}
+.edit>div{flex:1;min-width:0}
+.edit label{display:block;font-size:12px;font-weight:800;margin-bottom:5px}
+.edit select{display:block;width:100%;min-width:0;min-height:44px;border:1.5px solid #bba789;border-radius:10px;background:#fff;color:var(--ink);padding:7px;font:inherit}
+#apply{color:#895011;border-color:#b35a13}
+.gates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}
+.gate{min-width:0;min-height:89px;padding:9px 5px;border:1.5px solid var(--line);border-radius:11px;background:#f8faff;text-align:center}
+.gate b{display:block;font-size:12px}
+.gate strong{display:block;font-size:15px;margin-top:5px;overflow-wrap:anywhere}
+.gate.current{border-color:var(--b);background:#edf1ff}
+.gate.pass{border-color:var(--green);background:#e8f7ef}
+.gate.denied{border-color:#b8403a;background:#fff1ef}
+.decision-box{margin-top:11px;padding:10px;border:1px solid #d7e0ec;border-radius:10px;background:#fafbff}
+.decision-box small{display:block;font-size:12px;color:var(--muted)}
+#selectedCell{display:block;margin-top:4px;font-weight:800;color:var(--b)}
+#permission{display:block;font-size:13px;color:#526078;margin-top:3px}
+#decision{display:block;font-size:19px;color:var(--ink);font-weight:850;margin-top:6px}
+#decision.allow{color:var(--green)}
+#decision.deny{color:#a43732}
+.controls{display:flex;gap:8px;margin-top:12px}
+#next{flex:1}
+#status{min-height:79px;margin-top:11px;padding:11px 13px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{margin-top:4px;color:#46536b;font-size:13px}
+.note{margin-top:10px}
+@media(max-width:380px){
+main{padding:9px 6px}.board{padding:9px 7px}
+.fields{grid-template-columns:1fr 1fr}
+.field:last-child{grid-column:1/-1}
+.grid-cell{padding:7px 3px;min-height:49px}
+.viewcards{grid-template-columns:1fr}
+.gate{padding:8px 3px}
+}
+@media(max-width:270px){
+.views{grid-template-columns:1fr}
+.edit{display:grid;grid-template-columns:1fr}
+#apply{width:100%}
+.gates{grid-template-columns:1fr}
+.gate{min-height:0}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>能读文件，就一定能修改它吗？</h1>
+<p class="intro">访问矩阵按“域 × 文件”保存允许的操作。选择请求并逐关检查，还能亲手修改一格权限。</p>
+
+<section class="board">
+<div class="fields">
+<div class="field">
+<label for="domain">当前访问域</label>
+<select id="domain">
+<option value="Alice">Alice</option>
+<option value="Bob">Bob</option>
+</select>
+</div>
+<div class="field">
+<label for="file">目标文件</label>
+<select id="file">
+<option value="report">report</option>
+<option value="config">config</option>
+</select>
+</div>
+<div class="field">
+<label for="operation">请求操作</label>
+<select id="operation">
+<option value="r">r · 读</option>
+<option value="w" selected>w · 写</option>
+<option value="x">x · 执行</option>
+</select>
+</div>
+</div>
+
+<div class="heading">
+<strong>同一授权关系的三种展示</strong>
+<span class="pill" id="progress">第 0 / 3 步</span>
+</div>
+<div class="views" role="group" aria-label="权限组织视图">
+<button type="button" data-view="matrix" aria-pressed="true">访问矩阵</button>
+<button type="button" data-view="acl" aria-pressed="false">按列 ACL</button>
+<button type="button" data-view="cap" aria-pressed="false">按行权限表</button>
+</div>
+
+<div style="margin-top:10px">
+<div id="matrixView" class="permission-grid"></div>
+<div id="aclView" class="viewcards" hidden></div>
+<div id="capView" class="viewcards" hidden></div>
+</div>
+
+<div class="edit">
+<div>
+<label for="editPermission">修改当前域 / 文件交叉格的权限</label>
+<select id="editPermission">
+<option value="">无权限（空格）</option>
+<option value="r">r</option>
+<option value="w">w</option>
+<option value="x">x</option>
+<option value="rw">rw</option>
+<option value="rx">rx</option>
+<option value="wx">wx</option>
+<option value="rwx">rwx</option>
+</select>
+</div>
+<button id="apply" type="button">应用到当前格</button>
+</div>
+
+<div class="gates" aria-label="三步权限检查">
+<div class="gate current" id="gateRow"><b>① 找域对应行</b><strong id="rowState">待检查</strong></div>
+<div class="gate" id="gateCol"><b>② 找文件对应列</b><strong id="colState">待检查</strong></div>
+<div class="gate" id="gateRight"><b>③ 核对具体权利</b><strong id="rightState">待判定</strong></div>
+</div>
+
+<div class="decision-box">
+<small>当前正在查询的访问矩阵单元</small>
+<strong id="selectedCell">Alice × report</strong>
+<span id="permission">单元授权：rw</span>
+<strong id="decision">尚未判定</strong>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+</div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">准备检查 Alice 对 report 的写入</strong>
+<p id="statusText">先找Alice所在行，再找report列，最后确认该格是否包含w。</p>
+</div>
+<p class="note">权限格中的r、w、x分别表示读、写、执行；缺少某个字母就没有相应权限。ACL是按文件列组织，访问权限表是按域行组织，两者不会改变授权结果。本图修改的是教学矩阵，不操作真实系统权限。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const initial={
+Alice:{report:"rw",config:"r"},
+Bob:{report:"r",config:""}
+};
+let rights,view="matrix",step=0,answer=null;
+let title="",explain="";
+const domains=["Alice","Bob"],files=["report","config"];
+const opNames={r:"读取",w:"写入",x:"执行"};
+function selected(){return {domain:$("domain").value,file:$("file").value,op:$("operation").value}}
+function perm(){const s=selected();return rights[s.domain][s.file]}
+function make(tag,cls,text){
+const el=document.createElement(tag);el.className=cls;
+if(text!==undefined)el.textContent=text;
+return el;
+}
+function resetCheck(){
+step=0;answer=null;
+const s=selected();
+title="准备检查 "+s.domain+" 对 "+s.file+" 的"+opNames[s.op];
+explain="先找"+s.domain+"行，再查"+s.file+
+"列，最后判断交叉格是否包含"+s.op+"；不能从r推导出w或x。";
+$("editPermission").value=perm();
+render();
+}
+function reset(){
+rights=JSON.parse(JSON.stringify(initial));
+view="matrix";
+$("domain").value="Alice";
+$("file").value="report";
+$("operation").value="w";
+resetCheck();
+}
+function advance(){
+if(step===3)return;
+const s=selected();
+step++;
+if(step===1){
+title="① 找到访问域 "+s.domain;
+explain="选择访问矩阵的"+s.domain+"行。此时只确定请求者，还未作许可判定。";
+}else if(step===2){
+title="② 找到文件 "+s.file+" 列";
+explain="行列交叉定位到 "+s.domain+" × "+s.file+"，存储的授权为"+
+(perm()||"空")+"。下一步核对"+s.op+"。";
+}else{
+answer=perm().includes(s.op);
+title="③ "+opNames[s.op]+(answer?"允许":"拒绝");
+explain=answer?
+"权限格"+perm()+"包含"+s.op+"，因此允许"+
+s.domain+"对"+s.file+"执行"+opNames[s.op]+"。":
+"权限格"+(perm()||"空")+"不包含"+s.op+
+"，因此拒绝。存在读权限也不能推出写或执行权限。";
+}
+render();
+}
+function renderMatrix(){
+const box=$("matrixView");box.replaceChildren();
+box.append(make("div","grid-cell header","访问域 / 文件"));
+for(const file of files)box.append(make("div","grid-cell header",file));
+const s=selected();
+for(const domain of domains){
+box.append(make("div","grid-cell rowhead",domain));
+for(const file of files){
+const p=rights[domain][file],active=domain===s.domain&&file===s.file;
+const cell=make("div","grid-cell permission"+
+(active?" selected":"")+(p?" allowed":" empty"),p||"无权限");
+cell.append(make("small","",active?"本次查询格":"权限"));
+box.append(cell);
+}
+}
+}
+function renderLists(){
+const acl=$("aclView"),cap=$("capView");
+acl.replaceChildren();cap.replaceChildren();
+const s=selected();
+for(const file of files){
+const card=make("div","viewcard"+(file===s.file?" selected":""));
+card.append(make("b","","文件 "+file+" · ACL"));
+for(const domain of domains){
+card.append(make("span","",domain+"："+(rights[domain][file]||"无权限")));
+}
+acl.append(card);
+}
+for(const domain of domains){
+const card=make("div","viewcard"+(domain===s.domain?" selected":""));
+card.append(make("b","","访问域 "+domain+" · 权限表"));
+for(const file of files){
+card.append(make("span","",file+"："+(rights[domain][file]||"无权限")));
+}
+cap.append(card);
+}
+}
+function render(){
+const s=selected(),p=perm();
+$("progress").textContent="第 "+step+" / 3 步";
+$("matrixView").hidden=view!=="matrix";
+$("aclView").hidden=view!=="acl";
+$("capView").hidden=view!=="cap";
+document.querySelectorAll("[data-view]").forEach(b=>
+b.setAttribute("aria-pressed",String(b.dataset.view===view)));
+renderMatrix();renderLists();
+$("selectedCell").textContent=s.domain+" × "+s.file;
+$("permission").textContent="单元授权："+(p||"无权限");
+$("decision").textContent=answer===null?"尚未判定":
+answer?"允许 "+opNames[s.op]:"拒绝 "+opNames[s.op];
+$("decision").className=answer===null?"":answer?"allow":"deny";
+for(const [id,i] of [["Row",1],["Col",2],["Right",3]]){
+const gate=$("gate"+id);
+gate.className="gate"+
+(step===i-1?" current":"")+
+(step>=i?(i===3&&answer===false?" denied":" pass"):"");
+}
+$("rowState").textContent=step>=1?s.domain:"待检查";
+$("colState").textContent=step>=2?s.file:"待检查";
+$("rightState").textContent=step>=3?
+(p||"无权限")+" → "+(answer?"允许":"拒绝"):"待判定";
+$("next").disabled=step===3;
+$("next").textContent=step===3?"本次判定完成":"下一步 →";
+$("statusTitle").textContent=title;
+$("statusText").textContent=explain;
+}
+function applyEdit(){
+const s=selected(),value=$("editPermission").value;
+rights[s.domain][s.file]=value;
+resetCheck();
+title="已修改 "+s.domain+" × "+s.file+" 的权限";
+explain="现在授权为"+(value||"无权限")+
+"。上次判定已清除，请按当前矩阵重新执行三步检查。";
+render();
+}
+for(const id of ["domain","file","operation"]){
+$(id).addEventListener("change",resetCheck);
+}
+document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{
+view=b.dataset.view;render();
+}));
+$("apply").addEventListener("click",applyEdit);
+$("next").addEventListener("click",advance);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#selectedCell", "#permission", "#decision", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

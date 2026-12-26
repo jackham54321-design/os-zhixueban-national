@@ -3,12 +3,12 @@
 :root {
   --paper: #faf9f3;
   --panel: #ffffff;
-  --ink: #222333;
+  --ink: #1e233b;
   --muted: #5f626e;
   --line: #cacddc;
-  --control-line: #858897;
-  --accent: #2f4ed1;
-  --tint: #eef1fe;
+  --control-line: #777e97;
+  --accent: #2845ce;
+  --tint: #e6ebfe;
   --lime: #d6f260;
   --coral: #ffb49f;
   --lavender: #bdb4f3;

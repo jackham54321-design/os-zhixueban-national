@@ -1,0 +1,102 @@
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { mountWithRouter } from "../test/mountWithRouter";
+import { schoolFinal } from "../schoolFinal";
+import { guidedSchoolTopic, schoolQuestionReviewHash, schoolScopeWriting } from "../schoolFinalPractice";
+import SchoolFinalEssential from "./SchoolFinalEssential.vue";
+import SchoolFinalPractice from "./SchoolFinalPractice.vue";
+
+const ids = ["process-states", "critical-section", "partition-algorithms", "page-fault-interrupt", "locality-principle", "buffering-basics", "os-functions", "process-program", "system-call-basics", "deadlock-basics", "process-thread", "paging-segmentation", "io-control", "os-characteristics", "pcb-basics", "concurrent-execution", "scheduling-levels"];
+const course = schoolFinal.course_id;
+const writtenIds = ["storage-hierarchy", "linking-modes", "static-allocation", "paging-tradeoffs", "mailbox-types", "hrrn-basics"];
+const allIds = [...ids, ...writtenIds];
+describe("next school batch uses the approved judgement to independent exercise flow", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each(allIds)("%s starts with one judgement HTML and keeps answer prose folded", async id => {
+    const w = await mountWithRouter(SchoolFinalEssential, `/learn/final/essentials/${id}?courseId=${course}`);
+    expect(w.findAll('[data-guided-topic] iframe')).toHaveLength(1);
+    expect(w.find('#reading-brief').exists()).toBe(false);
+    expect(w.get('[data-topic-practice]').attributes('href')).toContain(`topic=${id}`);
+    expect(w.get('[data-topic-practice]').attributes('href')).toContain(schoolScopeWriting(id) ? 'mode=scope' : 'mode=independent');
+    const disclosure = w.get('[data-guided-reading]');
+    (disclosure.element as HTMLDetailsElement).open = true;
+    await disclosure.trigger('toggle');
+    expect(w.find('#reading-brief').exists()).toBe(true);
+    expect(w.findAll('iframe')).toHaveLength(1);
+    w.unmount();
+  });
+  it.each(ids)("%s hides original answer/steps until explicit submission and gives all four specific feedback branches", async id => {
+    const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
+    const guided = guidedSchoolTopic(id)!;
+    const w = await mountWithRouter(SchoolFinalPractice, `/learn/final/practice?courseId=${course}&topic=${id}&mode=independent`);
+    expect(w.findAll('[data-school-question]')).toHaveLength(1);
+    const q = w.get(`[data-school-question="${guided.independent.id}"]`);
+    expect(q.get('button').attributes('disabled')).toBeDefined();
+    expect(q.find('[role="status"]').exists()).toBe(false);
+    expect(q.text()).not.toContain(guided.independent.sources[1]!.locator);
+    expect(q.text()).not.toContain(guided.independent.steps![0]);
+    for (const answer of ['A','B','C','D']) {
+      await q.get(`input[value="${answer}"]`).setValue();
+      expect(q.find('[role="status"]').exists()).toBe(false);
+      await q.get('button').trigger('click');
+      expect(q.get('[role="status"]').text()).toContain(guided.independent.feedback![answer]);
+      expect(q.get('[role="status"]').findAll('ol li')).toHaveLength(3);
+      expect(q.get('[data-question-review]').attributes('href')).toContain(guided.review_hash);
+    }
+    expect(fetch).not.toHaveBeenCalled(); w.unmount();
+  });
+  it.each(allIds)("%s returns an independent answer to its actual explanatory paragraph", async id => {
+    const guided = guidedSchoolTopic(id)!;
+    const topic = schoolFinal.topics.find(t => t.id === id)!;
+    const hash = schoolQuestionReviewHash(topic, guided.independent.id);
+    expect(hash).toBe(guided.review_hash);
+    const w = await mountWithRouter(SchoolFinalEssential, `/learn/final/essentials/${id}?courseId=${course}${hash}`);
+    expect(w.get('[data-guided-reading]').attributes('open')).toBeDefined();
+    expect(w.get('#reading-detail-tab').attributes('aria-selected')).toBe('true');
+    expect(w.get(hash).text().length).toBeGreaterThan(15);
+    w.unmount();
+  });
+  it.each(writtenIds)("%s preserves teacher written questions, gates the reference and clears stale self-checks", async id => {
+    const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
+    const guided = guidedSchoolTopic(id)!;
+    const w = await mountWithRouter(SchoolFinalPractice, `/learn/final/practice?courseId=${course}&topic=${id}&mode=independent`);
+    const q = w.get(`[data-school-question="${guided.independent.id}"]`);
+    expect(q.get('legend').text()).toBe(guided.independent.question);
+    expect(q.findAll('input[type="radio"]')).toHaveLength(0);
+    expect(q.find('[role="status"]').exists()).toBe(false);
+    expect(q.text()).not.toContain(guided.independent.answer);
+    expect(q.text()).not.toContain(guided.independent.sources[1]!.locator);
+    expect(q.get('button').attributes('disabled')).toBeDefined();
+    await q.get('textarea').setValue(' \n ');
+    expect(q.get('button').attributes('disabled')).toBeDefined();
+    await q.get('textarea').setValue('我的原始作答，还需要检查');
+    expect(q.find('[role="status"]').exists()).toBe(false);
+    await q.get('button').trigger('click');
+    expect(q.get('[data-written-reference]').text()).toBe(guided.independent.answer);
+    expect(q.get('[role="status"]').text()).toContain('对照要点，自查作答');
+    expect(q.get('[role="status"]').text()).not.toContain('答对了');
+    expect(q.get('[role="status"]').classes()).not.toContain('is-correct');
+    expect(q.get('[role="status"]').findAll('ol li')).toHaveLength(3);
+    expect((q.get('textarea').element as HTMLTextAreaElement).value).toBe('我的原始作答，还需要检查');
+    expect(q.get('[data-question-review]').attributes('href')).toContain(guided.review_hash);
+    expect(q.text()).toContain(guided.independent.sources[1]!.locator);
+    await q.get('textarea').setValue(guided.independent.answer);
+    expect(q.find('[role="status"]').exists()).toBe(false);
+    expect(w.text()).toContain('本轮已核对 0 / 1');
+    expect(q.text()).not.toContain(guided.independent.sources[1]!.locator);
+    await q.get('button').trigger('click');
+    expect(q.get('[role="status"]').text()).not.toContain('答对了');
+    expect(fetch).not.toHaveBeenCalled(); w.unmount();
+  });
+  it("clears written drafts and exposed reference points when switching topics", async () => {
+    const w = await mountWithRouter(SchoolFinalPractice, `/learn/final/practice?courseId=${course}&topic=storage-hierarchy&mode=independent`);
+    await w.get('textarea').setValue('之前的草稿');
+    await w.get('[data-school-question] button').trigger('click');
+    const router = w.vm.$router;
+    await router.push(`/learn/final/practice?courseId=${course}&topic=linking-modes&mode=independent`);
+    await w.vm.$nextTick();
+    expect((w.get('textarea').element as HTMLTextAreaElement).value).toBe('');
+    expect(w.find('[role="status"]').exists()).toBe(false);
+    expect(w.get('[data-school-question] button').attributes('disabled')).toBeDefined();
+    w.unmount();
+  });
+});

@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第38课｜局部性与缺页</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,26px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{font-size:13px;color:var(--muted);margin-bottom:11px}
+button{font:inherit;font-weight:750;cursor:pointer;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;color:var(--ink);background:white;overflow-wrap:anywhere}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.modes,.controls{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.modes button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.board{margin-top:11px;padding:14px;border:1.5px solid var(--line);border-radius:17px;background:white}
+.heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:7px;margin-bottom:10px}
+.heading strong{font-size:15px}
+.tag{padding:4px 10px;border-radius:20px;background:var(--soft);font-size:12px;color:var(--b);font-weight:800}
+.layout{display:grid;grid-template-columns:1.3fr 1fr;gap:11px}
+.matrix{border:1px solid var(--line);border-radius:12px;padding:10px;background:#fafbfe}
+.matrix-title{font-size:13px;font-weight:800;margin-bottom:8px}
+.grid-row{display:grid;grid-template-columns:40px repeat(4,minmax(0,1fr));gap:4px;margin:4px 0}
+.row-label{display:grid;place-items:center;color:#526078;font-size:12px;font-weight:750}
+.cell{min-width:0;min-height:43px;border:1.5px solid #dbe2ed;border-radius:8px;background:white;display:grid;place-items:center;font-weight:800;color:#4e5b70;font-variant-numeric:tabular-nums}
+.grid-row.resident .cell{background:#e8f7ef;border-color:#b7d9c6}
+.cell.selected,.grid-row.resident .cell.selected{
+  background:#2f4ed1;border-color:#2f4ed1;color:white;
+}
+.memory{display:flex;flex-direction:column;gap:8px}
+.memory-card{border:1.5px solid var(--line);border-radius:11px;padding:10px;background:white}
+.memory-card.frame{border-color:#087c67;background:#e8f7ef}
+.memory-card.disk{border-color:#d0b8e2;background:#f7f1fc}
+.memory-card small{display:block;font-size:12px;color:var(--muted)}
+.memory-card strong{display:block;font-size:19px;color:var(--green);margin-top:4px}
+.memory-card.disk strong{color:var(--purple);font-size:15px}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
+.metric{border:1px solid var(--line);border-radius:10px;background:#f8faff;padding:8px 4px;text-align:center;min-width:0}
+.metric small{display:block;font-size:11px;color:var(--muted)}
+.metric strong{display:block;font-size:clamp(16px,3vw,21px);font-variant-numeric:tabular-nums}
+.metric:nth-child(2){border-top:3px solid #2f4ed1}
+.metric:nth-child(3){border-top:3px solid #087c67}
+.metric:nth-child(4){border-top:3px solid #b35a13}
+.detail{margin-top:10px;border:1px solid #dce3ef;border-radius:10px;background:#f8faff;padding:10px}
+.detail strong{display:block;font-size:15px}
+.detail span{display:block;font-size:13px;color:var(--muted);margin-top:4px}
+#nextTarget{margin-top:8px;font-size:13px;font-weight:750;color:var(--b)}
+.controls{display:flex;flex-wrap:wrap;margin-top:12px}
+#next{flex:1 1 135px}
+#repeat{border-color:#087c67;color:#087c67}
+#reset{background:white}
+#status{margin-top:11px;min-height:82px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft);padding:11px 13px}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:10px;line-height:1.65}
+@media(max-width:420px){
+main{padding:9px 6px}
+.board{padding:10px 7px}
+.layout{grid-template-columns:1fr}
+.memory{display:grid;grid-template-columns:1fr 1fr}
+.metrics{grid-template-columns:1fr 1fr}
+.cell{min-height:38px}
+}
+@media(max-width:260px){
+.modes{grid-template-columns:1fr}
+.memory{grid-template-columns:1fr}
+.grid-row{grid-template-columns:35px repeat(4,minmax(0,1fr));gap:2px}
+.cell{padding:0;min-height:35px;font-size:12px}
+.controls{display:grid;grid-template-columns:1fr}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+<style data-layout-repair="site-layout-reset-20261021">
+@media(max-width:340px){.controls>#reset{width:100%;min-width:44px}}
+</style>
+</head>
+<body>
+<main>
+<h1>同样访问16个元素，为什么缺页次数差这么多？</h1>
+<p class="intro">4×4 字节数组按行连续存放：每行恰好一页（4B）。物理内存只有1个数据页框，初始第0行已驻留。</p>
+<div class="modes" role="group" aria-label="选择访问顺序">
+<button id="row" type="button" aria-pressed="true">逐行访问</button>
+<button id="column" type="button" aria-pressed="false">逐列访问</button>
+</div>
+
+<section class="board">
+<div class="heading">
+<strong>数组访问实验台</strong>
+<span class="tag" id="progress">0 / 16 个新元素</span>
+</div>
+
+<div class="layout">
+<div class="matrix">
+<div class="matrix-title">数组 a[4][4] · 格内为行,列</div>
+<div id="matrix" aria-label="四行四列的数组"></div>
+</div>
+<div class="memory">
+<div class="memory-card frame">
+<small>物理数据页框 F0 · 仅1个</small>
+<strong id="resident">驻留：第0行</strong>
+</div>
+<div class="memory-card disk">
+<small>尚未驻留的页</small>
+<strong id="diskPages">页1、2、3</strong>
+</div>
+</div>
+</div>
+
+<div class="metrics">
+<div class="metric"><small>实际访问次数</small><strong id="accessCount">0</strong></div>
+<div class="metric"><small>缺页次数</small><strong id="faults">0</strong></div>
+<div class="metric"><small>命中次数</small><strong id="hits">0</strong></div>
+<div class="metric"><small>当前请求页</small><strong id="requestPage">—</strong></div>
+</div>
+
+<div class="detail">
+<strong id="lastAccess">尚未访问元素</strong>
+<span id="address">字节地址：—</span>
+<div id="nextTarget">下一次：a[0][0]</div>
+</div>
+
+<div class="controls">
+<button id="next" type="button">访问下一个元素 →</button>
+<button id="repeat" type="button" disabled>重复访问当前元素</button>
+<button id="reset" type="button">重来</button>
+</div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">初始第0行已经驻留</strong>
+<p id="statusText">第一次访问 a[0][0] 会命中。换一种访问顺序，观察后续是否频繁跨页。</p>
+</div>
+<p class="note">本例忽略代码和其他数据占用。虚拟数组有4个逻辑页，但始终只有1页驻留物理数据页框。页框不扩增，也不选择置换算法。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let mode="row",index=0,resident=0,hit=0,fault=0,accessCount=0,last=null;
+let title="",text="";
+function position(i){
+return mode==="row"
+?{r:Math.floor(i/4),c:i%4}
+:{r:i%4,c:Math.floor(i/4)};
+}
+function build(){
+const root=$("matrix");root.replaceChildren();
+for(let r=0;r<4;r++){
+const line=document.createElement("div");
+line.className="grid-row";line.id="line"+r;
+const label=document.createElement("span");
+label.className="row-label";label.textContent="页"+r;
+line.append(label);
+for(let c=0;c<4;c++){
+const cell=document.createElement("span");
+cell.className="cell";cell.id="cell-"+r+"-"+c;
+cell.textContent=r+","+c;
+cell.title="a["+r+"]["+c+"]，地址"+(r*4+c)+"B，页"+r;
+line.append(cell);
+}
+root.append(line);
+}
+}
+function reset(){
+index=0;resident=0;hit=0;fault=0;accessCount=0;last=null;
+title="初始第0行已经驻留";
+text="第一次访问 a[0][0] 会命中。换一种顺序，看看跨页有多频繁。";
+render();
+}
+function access(r,c,repeated){
+const previous=resident;
+let result;
+if(previous===r){
+hit++;result="命中";
+title=repeated?"重复访问命中：时间局部性":"命中：访问页"+r;
+text=repeated?
+"又访问同一个元素。页"+r+"仍驻留，因此不增加缺页次数。":
+mode==="row"?"同一行的相邻元素属于同一页，利用了空间局部性。":
+"当前请求页已在唯一页框中，不需要重新调页。";
+}else{
+fault++;resident=r;result="缺页";
+title="缺页：页"+previous+" 换出，页"+r+" 换入";
+text="请求跨到页"+r+"，唯一页框原本放着页"+previous+
+"。本次必须先把页"+r+"换入，缺页次数加1。";
+}
+accessCount++;
+last={r,c,result};
+if(!repeated)index++;
+render();
+}
+function next(){
+if(index>=16)return;
+const {r,c}=position(index);
+access(r,c,false);
+}
+function repeat(){
+if(!last)return;
+access(last.r,last.c,true);
+}
+function render(){
+$("progress").textContent=index+" / 16 个新元素";
+$("resident").textContent="驻留：第"+resident+"行";
+$("diskPages").textContent=[0,1,2,3].filter(p=>p!==resident).map(p=>"页"+p).join("、");
+$("faults").textContent=fault;
+$("hits").textContent=hit;
+$("accessCount").textContent=accessCount;
+$("requestPage").textContent=last?"页"+last.r:"—";
+$("lastAccess").textContent=last?
+"a["+last.r+"]["+last.c+"] · "+last.result:"尚未访问元素";
+$("address").textContent=last?
+"字节地址 "+(last.r*4+last.c)+"B；逻辑页 "+last.r:"字节地址：—";
+$("nextTarget").textContent=index<16?
+"下一次：a["+position(index).r+"]["+position(index).c+"]":
+"16个元素均已访问，可重复当前元素";
+for(let r=0;r<4;r++){
+$("line"+r).classList.toggle("resident",r===resident);
+for(let c=0;c<4;c++){
+$("cell-"+r+"-"+c).classList.toggle("selected",!!last&&r===last.r&&c===last.c);
+}
+}
+const done=index===16;
+$("statusTitle").textContent=done?
+"16个元素访问完成：累计缺页 "+fault:title;
+$("statusText").textContent=done?
+(mode==="row"?"逐行访问只发生3次缺页。":"逐列访问发生15次缺页。")+
+"初始页0已经驻留，因此首次访问命中。重复同一元素还可继续观察时间局部性。":
+text;
+$("next").disabled=done;
+$("repeat").disabled=!last;
+$("next").textContent=done?"新元素访问完成":"访问下一个元素 →";
+$("row").setAttribute("aria-pressed",String(mode==="row"));
+$("column").setAttribute("aria-pressed",String(mode==="column"));
+}
+build();
+$("row").addEventListener("click",()=>{mode="row";reset()});
+$("column").addEventListener("click",()=>{mode="column";reset()});
+$("next").addEventListener("click",next);
+$("repeat").addEventListener("click",repeat);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#resident", "#faults", "#hits", "#requestPage", "#lastAccess"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

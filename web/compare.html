@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>OS 智学伴 · 五页对照</title>
+  </head>
+  <body style="margin:0">
+    <div id="compare"></div>
+    <script type="module">
+      import {createApp} from 'vue'
+      import Comparison from './src/test/LayoutComparison.vue'
+      if(location.hostname==='127.0.0.1' && location.port==='4207') createApp(Comparison).mount('#compare')
+    </script>
+  </body>
+</html>

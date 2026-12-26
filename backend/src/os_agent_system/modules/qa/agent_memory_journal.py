@@ -6,6 +6,7 @@ text. Missing, changed or corrupt journals disable personal agent context.
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import hmac
 import json
@@ -15,9 +16,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
-
-if os.name == "posix":
-    import fcntl
 
 MAX_JOURNAL_BYTES = 8 * 1024 * 1024
 
@@ -50,8 +48,6 @@ class MemoryJournal:
         return hmac.new(self._key, user_id.encode(), hashlib.sha256).hexdigest()
 
     def _open(self) -> int:
-        if os.name != "posix":
-            raise MemoryJournalError("memory_journal_unavailable")
         try:
             if self.path.parent.resolve() != self.path.parent:
                 raise MemoryJournalError("memory_journal_unsafe_path")
@@ -157,8 +153,6 @@ class MemoryJournal:
 
     def initialize(self) -> None:
         """Explicit setup only: never invoked by a learner request or on read failure."""
-        if os.name != "posix":
-            raise MemoryJournalError("memory_journal_unavailable")
         if self.path.parent.resolve() != self.path.parent:
             raise MemoryJournalError("memory_journal_unsafe_path")
         row: dict[str, Any] = {

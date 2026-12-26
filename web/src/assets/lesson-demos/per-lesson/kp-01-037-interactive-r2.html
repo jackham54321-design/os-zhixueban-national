@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第6课｜中断与异常</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:white;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:780px;margin:auto;padding:12px 9px}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 7px}
+.intro{margin:0 0 12px;font-size:13px;color:#58657b}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+button{font:inherit;font-size:13px;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:7px 5px;background:white;color:var(--ink);overflow-wrap:anywhere}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button[aria-pressed=true],#next{background:var(--b);color:white;border-color:var(--b)}
+button:disabled{opacity:.55;cursor:default}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.metric{border:1px solid var(--line);border-radius:10px;padding:9px;min-width:0}
+.metric small{display:block;color:#5b667b;font-size:12px}
+.metric strong{display:block;font-size:15px;margin-top:3px;overflow-wrap:anywhere}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+.node{border:1.5px solid var(--line);border-radius:10px;padding:9px 5px;text-align:center;min-width:0}
+.node.active{border-color:var(--b);background:var(--soft)}
+.node b{display:block;font-size:14px}
+.node span{display:block;font-size:12px;color:#536079;margin-top:4px;overflow-wrap:anywhere}
+.clock{margin-top:10px;font-weight:750;font-size:13px;color:var(--b)}
+#status{margin-top:11px;background:var(--soft);border-left:4px solid var(--b);border-radius:0 9px 9px 0;padding:10px 12px;min-height:91px}
+#status strong{display:block}
+#status p{margin:4px 0 0;font-size:13px;color:#46536b}
+.controls{display:flex;gap:8px;margin-top:12px}
+.controls button{padding:8px 14px}
+#next{flex:1}
+.note{font-size:12px;color:#58657b;margin:10px 0 0}
+@media(max-width:290px){
+main{padding:8px 5px}
+.board{padding:9px 7px}
+.modes{grid-template-columns:1fr;gap:5px}
+.node{padding:7px 3px}
+.node b{font-size:12px}
+.node span{font-size:11px}
+.metric{padding:7px 5px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+<style data-visual-revision="first30-r1">
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+/* file: lesson-06.css */
+#n1{--tone:#2f4ed1;--wash:#edf1ff}
+#n2{--tone:#b35a13;--wash:#fff0df}
+#n3{--tone:#087c67;--wash:#e8f7f0}
+.flow .node{
+  border:1.5px solid var(--line);
+  border-radius:12px;
+  background:white;
+}
+.flow .node.active{
+  border-color:var(--tone);
+  background:var(--wash);
+}
+.flow .node b{color:var(--tone)}
+.metric{
+  background:#fff;
+  border:1px solid var(--line);
+  border-radius:11px;
+}
+.metric:nth-child(1){border-left:3px solid #b35a13}
+.metric:nth-child(2){border-left:3px solid #7753a5}
+.metric:nth-child(3){border-left:3px solid #2f4ed1}
+.metric:nth-child(4){border-left:3px solid #087c67}
+.metric strong{font-variant-numeric:tabular-nums}
+.clock{
+  display:inline-block;
+  background:#e9efff;
+  border-radius:20px;
+  padding:5px 11px;
+}
+#status{background:#f1f4ff}
+@media(max-width:330px){
+  .flow{grid-template-columns:1fr}
+  .metrics{grid-template-columns:1fr}
+  .modes{grid-template-columns:1fr}
+  .flow .node{padding:8px}
+}
+
+</style>
+</head>
+<body>
+<main>
+<h1>CPU 正在干活，谁打断了它？</h1>
+<p class="intro">从同一段用户程序出发，换一个事件，观察 CPU 进入哪条处理路径。</p>
+
+<div class="modes" role="group" aria-label="选择事件">
+<button data-kind="device" aria-pressed="true">外设中断</button>
+<button data-kind="timer" aria-pressed="false">定时器中断</button>
+<button data-kind="zero" aria-pressed="false">当前指令除零</button>
+</div>
+<div class="modes" style="margin-top:6px">
+<button data-kind="call" aria-pressed="false">普通函数调用</button>
+</div>
+
+<section class="board">
+<div class="metrics">
+<div class="metric"><small>事件来源</small><strong id="source">CPU 外部 · 外设</strong></div>
+<div class="metric"><small>CPU 模式</small><strong id="mode">用户态</strong></div>
+<div class="metric"><small>当前指令 / 动作</small><strong id="instruction">用户程序运行中</strong></div>
+<div class="metric"><small>执行流状态</small><strong id="program">正常运行</strong></div>
+</div>
+
+<div class="flow">
+<div class="node active" id="n1"><b>原执行流</b><span id="d1">用户程序</span></div>
+<div class="node" id="n2"><b id="h2">事件处理</b><span id="d2">等待事件</span></div>
+<div class="node" id="n3"><b id="h3">处理结果</b><span id="d3">尚未处理</span></div>
+</div>
+
+<div class="clock" id="progress">第 0 / 3 步</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">准备观察</strong>
+<p id="explain">点击下一步，看看事件是否改变 CPU 模式。</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">执行下一步 →</button>
+</div>
+</section>
+<p class="note">外部中断与正在执行的指令不同步；除零异常由当前指令触发。这里把中断处理简化为保存现场、处理、恢复执行流。</p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let kind="device",step=0;
+const config={
+device:{
+source:"CPU 外部 · 外设",initial:"用户程序运行中",
+states:[
+["收到外设中断","内核态","保存现场","暂停 · 现场已保存","CPU 响应外设信号，保存必要现场并进入内核处理。"],
+["处理中断","内核态","处理中断请求","原执行流暂停","内核运行相应的中断处理程序。"],
+["恢复原执行流","用户态","继续原程序","正常运行","处理结束后恢复现场，返回原来的执行流。"]
+]},
+timer:{
+source:"CPU 外部 · 定时器",initial:"用户程序运行中",
+states:[
+["收到定时器中断","内核态","保存现场","暂停 · 现场已保存","定时器发出中断，CPU 保存现场并进入内核。"],
+["处理中断","内核态","处理计时事件","原执行流暂停","内核处理定时器中断，本例随后返回原程序。"],
+["恢复原执行流","用户态","继续原程序","正常运行","恢复先前现场，继续原执行流。"]
+]},
+zero:{
+source:"CPU 内部 · 当前指令",initial:"准备执行 10 ÷ 0",
+states:[
+["发生除零异常","内核态","执行 10 ÷ 0","异常 · 无正常结果","错误来自当前指令，CPU 进入内核异常处理。"],
+["系统处理异常","内核态","检查除零错误","不能正常继续","本例选择终止出错进程，不假定能恢复该指令。"],
+["进程被终止","内核态","原进程停止","已终止","出错进程不再继续执行，系统可安排其他工作。"]
+]},
+call:{
+source:"程序内部 · 普通调用",initial:"准备调用函数 f()",
+states:[
+["执行函数调用","用户态","调用 f()","正常运行","普通函数调用转入函数代码，不因此进入内核态。"],
+["执行函数代码","用户态","函数 f() 内部","正常运行","CPU 仍执行当前程序的用户态代码。"],
+["函数正常返回","用户态","继续调用处后续代码","正常运行","函数返回调用位置，CPU 模式始终没有改变。"]
+]}
+};
+function render(){
+const c=config[kind];
+$("source").textContent=c.source;
+$("progress").textContent="第 "+step+" / 3 步";
+const s=step?c.states[step-1]:null;
+$("mode").textContent=s?s[1]:"用户态";
+$("instruction").textContent=s?s[2]:c.initial;
+$("program").textContent=s?s[3]:"正常运行";
+$("title").textContent=s?s[0]:"准备观察";
+$("explain").textContent=s?s[4]:"点击下一步，看看事件是否改变 CPU 模式。";
+$("h2").textContent=kind==="call"?"函数代码":"事件处理";
+$("h3").textContent=kind==="call"?"函数返回":"处理结果";
+$("d1").textContent=kind==="zero"?"出错指令":"用户程序";
+$("d2").textContent=step>=2?(kind==="call"?"函数运行":"系统处理"):"等待执行";
+$("d3").textContent=step===3?s[3]:"尚未结束";
+for(let i=1;i<=3;i++)$("n"+i).classList.toggle("active",(step===0?1:step===1?2:step===2?2:3)===i);
+document.querySelectorAll("[data-kind]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.kind===kind)));
+$("next").disabled=step===3;
+}
+function reset(){step=0;render()}
+document.querySelectorAll("[data-kind]").forEach(b=>b.addEventListener("click",()=>{kind=b.dataset.kind;reset()}));
+$("next").addEventListener("click",()=>{if(step<3){step++;render()}});
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script data-visual-revision="first30-r1">
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"lesson": 6, "watch": ["#mode", "#instruction", "#program", "#n2", "#n3"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

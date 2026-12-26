@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第13课｜同步与互斥</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:780px;margin:auto;padding:12px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 7px}
+.intro{font-size:13px;color:#596579;margin:0 0 11px}
+button{font:inherit;font-size:13px;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);padding:8px 5px}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.modes,.actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.modes button[aria-pressed=true],.primary{background:var(--b);border-color:var(--b);color:white}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:11px}
+.stage{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:6px}
+.card{border:1.5px solid var(--line);border-radius:11px;padding:9px 5px;text-align:center;min-width:0}
+.card.active{border-color:var(--b);background:var(--soft)}
+.avatar{width:39px;height:35px;border:2px solid var(--ink);border-radius:12px;background:var(--b);color:white;font-weight:800;display:grid;place-items:center;margin:0 auto 5px}
+#cardB .avatar{background:#16845c}
+.card b{display:block;font-size:15px}
+.card small{display:block;font-size:11px;color:#596579}
+.card strong{display:block;font-size:13px;margin-top:7px;overflow-wrap:anywhere}
+.center{border-color:var(--b);background:var(--soft)}
+.center strong{color:var(--b)}
+.connection{margin:11px 0;border:1px solid var(--line);border-radius:9px;padding:9px;font-size:13px;text-align:center}
+.connection b{color:var(--b)}
+.actions{margin-top:11px}
+#status{background:var(--soft);border-left:4px solid var(--b);border-radius:0 9px 9px 0;padding:10px;margin-top:11px;min-height:85px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin:3px 0 0}
+#reset{width:100%;margin-top:9px}
+.note{font-size:12px;color:#596579;margin:10px 0 0}
+@media(max-width:290px){
+main{padding:8px 5px}.board{padding:8px 6px}
+.stage{gap:3px}.card{padding:7px 2px}
+.card b{font-size:13px}.card strong{font-size:11px}
+.modes button{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>互斥防撞车，同步排先后</h1>
+<p class="intro">让 A、B 自己行动。看看什么时候不能一起用，什么时候必须先做完一件事。</p>
+<div class="modes" role="group" aria-label="选择演示场景">
+<button id="mutex" aria-pressed="true">互斥 · 共用打印机</button>
+<button id="sync" aria-pressed="false">同步 · 先生成再发送</button>
+</div>
+<section class="board">
+<div class="stage">
+<div class="card" id="cardA">
+<div class="avatar">A</div><b>执行者 A</b>
+<small id="taskA">打印任务</small>
+<strong id="stateA">可以申请</strong>
+</div>
+<div class="card center">
+<div class="avatar" id="icon">▤</div>
+<b id="middleTitle">共享打印机</b>
+<small id="middleType">临界资源</small>
+<strong id="middleValue">空闲</strong>
+</div>
+<div class="card" id="cardB">
+<div class="avatar">B</div><b>执行者 B</b>
+<small id="taskB">打印任务</small>
+<strong id="stateB">可以申请</strong>
+</div>
+</div>
+<div class="connection">
+<b id="ruleTitle">互斥：</b>
+<span id="ruleText">访问打印机的临界区，一次只让一人执行。</span>
+</div>
+<div class="actions">
+<button id="actA" class="primary" type="button">A 进入</button>
+<button id="actB" class="primary" type="button">B 进入</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">打印机现在空闲</strong>
+<p id="explain">先让 A 进入，再尝试让 B 进入。</p>
+</div>
+<button id="reset" type="button">重来</button>
+</section>
+<p class="note" id="note">打印机是临界资源；访问它的代码段才是临界区。</p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let mode,holder,waiting,entered,report,sent,bWaiting,title,explain;
+function reset(){
+holder=null;waiting={A:false,B:false};entered={A:false,B:false};
+report=false;sent=false;bWaiting=false;
+title=mode==="mutex"?"打印机现在空闲":"报告还没有生成";
+explain=mode==="mutex"?"先让 A 进入，再尝试让 B 进入。":"先让 B 尝试发送，再让 A 生成报告。";
+render();
+}
+function act(id){
+if(mode==="mutex"){
+if(holder===id){
+holder=null;entered[id]=true;waiting[id]=false;
+title=id+" 退出临界区";
+const other=id==="A"?"B":"A";
+explain="打印机释放了。"+(waiting[other]?other+" 可以再次申请，但尚未自动进入。":"其他执行者可以申请。");
+}else if(holder){
+waiting[id]=true;title=id+" 必须等待";
+explain="打印机正在由 "+holder+" 使用，不能让两人同时进入临界区。";
+}else{
+holder=id;waiting[id]=false;
+title=id+" 进入临界区";
+explain="获得打印机的独占使用机会。另一人现在不能进入。";
+}
+}else if(id==="A"){
+if(report)return;
+report=true;title="A 生成了报告";
+explain=bWaiting?"B 的先后条件现在满足了，可以随后执行发送。":"报告已生成，B 现在可以发送。";
+bWaiting=false;
+}else{
+if(sent)return;
+if(!report){
+bWaiting=true;title="B 想发送，但报告还不存在";
+explain="B 必须等 A 完成生成报告。当前还不能执行发送。";
+}else{
+sent=true;title="B 发送报告成功";
+explain="A 已完成，B 才执行发送；不要求 A、B 的全部代码互斥。";
+}
+}
+render();
+}
+function render(){
+const m=mode==="mutex";
+$("mutex").setAttribute("aria-pressed",String(m));
+$("sync").setAttribute("aria-pressed",String(!m));
+$("taskA").textContent=m?"打印任务":"生成报告";
+$("taskB").textContent=m?"打印任务":"发送报告";
+$("middleTitle").textContent=m?"共享打印机":"报告";
+$("middleType").textContent=m?"临界资源":"先后依赖的结果";
+$("middleValue").textContent=m?(holder?holder+" 使用中":"空闲"):(sent?"已发送":report?"已生成":"未生成");
+$("icon").textContent=m?"▤":"▣";
+$("ruleTitle").textContent=m?"互斥：":"同步：";
+$("ruleText").textContent=m?"访问打印机的临界区，一次只让一人执行。":"A 生成报告后，B 才能发送。";
+for(const id of ["A","B"]){
+$("card"+id).classList.toggle("active",m?holder===id:(!m&&(id==="A"?report:sent)));
+}
+if(m){
+for(const id of ["A","B"]){
+$("state"+id).textContent=holder===id?"正在使用":waiting[id]?(holder?"等待中":"可以再申请"):entered[id]?"已退出":"可以申请";
+$("act"+id).textContent=holder===id?id+" 退出":id+" 申请进入";
+$("act"+id).disabled=false;
+}
+}else{
+$("stateA").textContent=report?"生成完成":"尚未生成";
+$("stateB").textContent=sent?"已发送":bWaiting?"等待报告":report?"可以发送":"尚未发送";
+$("actA").textContent="A 生成报告";
+$("actB").textContent="B 尝试发送";
+$("actA").disabled=report;
+$("actB").disabled=sent;
+}
+$("note").textContent=m?"打印机是临界资源；访问它的代码段才是临界区。":"这里约束的是 A 完成在 B 之前，而不是让两个任务的所有代码互斥。";
+$("title").textContent=title;$("explain").textContent=explain;
+}
+mode="mutex";
+$("mutex").addEventListener("click",()=>{mode="mutex";reset()});
+$("sync").addEventListener("click",()=>{mode="sync";reset()});
+$("actA").addEventListener("click",()=>act("A"));
+$("actB").addEventListener("click",()=>act("B"));
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+</body>
+</html>

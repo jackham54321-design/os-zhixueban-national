@@ -1,0 +1,58 @@
+[Unit]
+Description=Operating Systems Course Agent API
+After=network-online.target os-agent-postgres.service
+Wants=network-online.target os-agent-postgres.service
+ConditionPathExists=/www/os-agent-system/backend/.venv/bin/uvicorn
+
+[Service]
+Type=simple
+User=os-agent
+Group=os-agent
+WorkingDirectory=/www/os-agent-system/backend
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/etc/os-agent/os-agent.env
+# Release/restore operators are separate from both public application processes.
+InaccessiblePaths=-/etc/os-agent/os-agent-operator.env -/etc/os-agent/recovery
+UnsetEnvironment=OS_AGENT_RELEASE_DATABASE_URL OS_AGENT_RELEASE_PREPARE_DATABASE_URL OS_AGENT_CONTENT_ADMIN_DATABASE_URL OS_AGENT_CONTENT_REVIEW_DATABASE_URL OS_AGENT_CONTENT_APPROVAL_DATABASE_URL OS_AGENT_ADMIN_DATABASE_URL OS_AGENT_PRIVACY_DATABASE_URL OS_AGENT_MAINTENANCE_DATABASE_URL OS_AGENT_BACKUP_DATABASE_URL
+LoadCredential=qwen_api_key:/etc/os-agent/credentials/qwen_api_key
+LoadCredential=auth_token_pepper:/etc/os-agent/credentials/auth_token_pepper
+LoadCredential=database_pgpass:/etc/os-agent/credentials/database_pgpass
+Environment=OS_AGENT_MODEL_API_KEY_FILE=%t/os-agent-api/qwen_api_key
+Environment=OS_AGENT_AUTH_TOKEN_PEPPER_FILE=%t/os-agent-api/auth_token_pepper
+Environment=PGPASSFILE=%t/os-agent-api/database_pgpass
+RuntimeDirectory=os-agent-api
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/bin/install -m 0600 %d/qwen_api_key %t/os-agent-api/qwen_api_key
+ExecStartPre=/usr/bin/install -m 0600 %d/auth_token_pepper %t/os-agent-api/auth_token_pepper
+ExecStartPre=/usr/bin/install -m 0600 %d/database_pgpass %t/os-agent-api/database_pgpass
+ExecStart=/www/os-agent-system/backend/.venv/bin/uvicorn os_agent_system.main:app --host 127.0.0.1 --port 8010 --workers 1
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+UMask=0077
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+PrivateDevices=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

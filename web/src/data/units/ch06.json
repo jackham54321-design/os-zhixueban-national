@@ -1,0 +1,2539 @@
+{
+  "schema": 1,
+  "chapter": 6,
+  "lessons": [
+    {
+      "kp": "KP-06-005",
+      "title": "读一块视频，谁来指挥磁盘？",
+      "sections": [
+        {
+          "id": "story",
+          "label": "两种分法",
+          "heading": "一块磁盘，怎么会有两个身份？",
+          "paragraphs": [
+            "你把一段视频拖进剪辑软件。磁盘把素材送进电脑内存，这叫输入。剪好后把成片写回磁盘，这叫输出。两件事合起来就叫 I/O（Input/Output，输入/输出）。",
+            "先看系统按什么单位请求数据。磁盘是典型的块设备。假设这次要读一块，大小为 4096 字节。在下面的例子里，中央处理器（CPU）要分多次从控制器的数据寄存器里取完这一块。键盘输入则像纸带上接连打出的字符，通常按字符流处理，属于字符设备。",
+            "再看谁能用。剪辑软件在读素材，浏览器在把下载的文件写入同一块磁盘。系统让磁盘交替处理两个程序的读写请求。这块磁盘同时也是共享设备。打印机通常要让一个作业独占打印机构，系统还可以用排队的办法，给每个程序提供一台看似专用的虚拟打印机。"
+          ],
+          "takeaway": "按什么单位传，和谁能用，是给设备分类的两个角度。"
+        },
+        {
+          "id": "lab",
+          "label": "跟着命令",
+          "heading": "按下“播放”，谁接到读盘命令？",
+          "paragraphs": [
+            "你用洗衣机时，只管选好程序、按下启动键。何时进水、滚筒怎么转，都由机器里的控制板安排。电脑里负责执行指令的 CPU 要读一块数据时，也用不着一步步操纵机械硬盘的磁头。",
+            "CPU 会执行一段专门为这款硬件写的代码，叫设备驱动程序。驱动把“读这一块”翻成具体命令，交给设备控制器。控制器是接在 CPU 和设备之间的硬件，负责安排设备动作。",
+            "把控制器上的寄存器想成几个各有用途的小格子。控制寄存器收命令，状态寄存器显示就绪、忙碌或出错等情况，数据寄存器用来交接数据。下面用一个简化的控制器试试，哪一格能告诉你现在能不能取数据？"
+          ],
+          "takeaway": "驱动程序用软件发出命令，控制器用硬件执行命令并报告状态。"
+        },
+        {
+          "id": "channel",
+          "label": "多步协作",
+          "heading": "要连做几件事，谁来照着清单办？",
+          "paragraphs": [
+            "要连续读好几块素材，有些系统还配了一种能读懂操作清单的专用硬件，叫 I/O 通道。CPU 启动它后，它就照着清单，也就是通道程序，逐项组织控制器工作。一个通道可以连接多个控制器，一个控制器也可以连接多台设备。没有通道时，CPU 仍可执行驱动代码，直接启动控制器。",
+            "清单执行到头，通道把结果和有关状态记在一份记录里，叫通道状态字。它还可以发出中断，提醒 CPU 来检查结果。少了逐项指挥的工作，CPU 仍要管开头和收尾。"
+          ],
+          "takeaway": "通道能按程序组织一组操作，没有通道时 CPU 也能直接启动控制器。"
+        }
+      ],
+      "visual": {
+        "section_id": "lab",
+        "kind": "stepper",
+        "caption": "沿着一次读盘操作往前走。亮起的格子表示这一步正在用的接口或正在工作的设备。",
+        "steps": [
+          {
+            "label": "0 下命令",
+            "status": "驱动写入读命令，目标块号已设好。",
+            "boxes": [
+              {
+                "title": "控制寄存器",
+                "value": "启动读取",
+                "active": true
+              },
+              {
+                "title": "状态寄存器",
+                "value": "就绪",
+                "active": false
+              },
+              {
+                "title": "数据寄存器",
+                "value": "无新数据",
+                "active": false
+              },
+              {
+                "title": "磁盘",
+                "value": "等命令",
+                "active": false
+              }
+            ]
+          },
+          {
+            "label": "1 等定位",
+            "status": "控制器安排磁头定位。此时查询状态会读到“忙”。",
+            "boxes": [
+              {
+                "title": "控制寄存器",
+                "value": "已接收",
+                "active": false
+              },
+              {
+                "title": "状态寄存器",
+                "value": "忙",
+                "active": true
+              },
+              {
+                "title": "数据寄存器",
+                "value": "无新数据",
+                "active": false
+              },
+              {
+                "title": "磁盘",
+                "value": "定位并读取",
+                "active": true
+              }
+            ]
+          },
+          {
+            "label": "2 能取了",
+            "status": "第一份数据已经备好。先看状态，再取内容。",
+            "boxes": [
+              {
+                "title": "控制寄存器",
+                "value": "已接收",
+                "active": false
+              },
+              {
+                "title": "状态寄存器",
+                "value": "数据就绪",
+                "active": true
+              },
+              {
+                "title": "数据寄存器",
+                "value": "块内第一小份待取",
+                "active": false
+              },
+              {
+                "title": "磁盘",
+                "value": "已读出数据",
+                "active": false
+              }
+            ]
+          },
+          {
+            "label": "3 取数据",
+            "status": "CPU 从数据寄存器取走这一块中的第一小份，随后反复查状态、取数据，直到取满 4096 字节。",
+            "boxes": [
+              {
+                "title": "控制寄存器",
+                "value": "已接收",
+                "active": false
+              },
+              {
+                "title": "状态寄存器",
+                "value": "本次可读",
+                "active": false
+              },
+              {
+                "title": "数据寄存器",
+                "value": "交出首份数据",
+                "active": true
+              },
+              {
+                "title": "磁盘",
+                "value": "提供后续数据",
+                "active": true
+              }
+            ]
+          }
+        ]
+      },
+      "guided_predictions": [
+        {
+          "id": "pred_06005_error",
+          "prompt": "读取失败了。驱动要先确认控制器是否报错，该读哪一格？",
+          "options": [
+            {
+              "id": "data",
+              "label": "数据寄存器"
+            },
+            {
+              "id": "status",
+              "label": "状态寄存器"
+            },
+            {
+              "id": "cmd",
+              "label": "控制寄存器"
+            }
+          ],
+          "feedback_by_option": {
+            "data": "这一格交接的是内容。读到一串零也可能是视频本来的数据。",
+            "status": "对，先看状态才能知道这次操作是否出了错。",
+            "cmd": "这里写的是要做的事，接到命令并不能说明做成了。"
+          },
+          "demo": {
+            "engine": "predict-choice",
+            "correct_option_id": "status"
+          }
+        },
+        {
+          "id": "pred_06005_channel",
+          "prompt": "机房电脑没有专用通道，驱动和磁盘控制器都正常。它还能读视频吗？",
+          "options": [
+            {
+              "id": "no",
+              "label": "不能，少了必经的一站"
+            },
+            {
+              "id": "yes",
+              "label": "能，CPU 可以直接启动控制器"
+            }
+          ],
+          "feedback_by_option": {
+            "no": "通道可以替 CPU 组织多项操作，单次读盘并不以配有通道为前提。",
+            "yes": "对，CPU 执行驱动代码就能发命令，磁盘动作仍由控制器管理。"
+          },
+          "demo": {
+            "engine": "predict-choice",
+            "correct_option_id": "yes"
+          }
+        }
+      ],
+      "quick_card_bullets": [
+        "磁盘按块传，也可以由多个程序共享。",
+        "驱动是软件，控制器是硬件。三类寄存器分别收命令、报状态、传数据。",
+        "通道执行通道程序，CPU 负责启动和处理完成通知。"
+      ],
+      "zero_typing_check": {
+        "schema": 1,
+        "kp": "KP-06-005",
+        "lessonTitle": "读一块视频，谁来指挥磁盘？",
+        "misconceptions": {
+          "axis": {
+            "belief": "我觉得按块读写的磁盘一次交出一整块，就只能让一个程序独占。"
+          },
+          "driver": {
+            "belief": "我觉得驱动程序就是装在磁盘上的那块控制电路。"
+          },
+          "register": {
+            "belief": "我觉得把命令写进控制寄存器，再读同一个格子就能拿到数据和执行结果。"
+          },
+          "direct": {
+            "belief": "我觉得读哪个块由 CPU 指定，所以磁头每一步也得由 CPU 直接控制。"
+          },
+          "channel": {
+            "belief": "我觉得所有读盘请求都得交给通道，有了通道就不用 CPU 过问了。"
+          }
+        },
+        "scenarios": [
+          {
+            "id": "kp06005_primary",
+            "title": "两款软件共用一块盘",
+            "prompt": "小汪的电脑没有专用通道。浏览器和剪辑软件都没退出，同一块机械硬盘已经交替处理了它们的多次读写请求。现在系统又选中了剪辑软件的读请求，驱动已发出命令，控制器显示忙，磁头正在定位。",
+            "board": {
+              "instruction": "点出此刻符合这台电脑实际情况的格子。",
+              "cells": [
+                {
+                  "id": "block",
+                  "group": "磁盘身份",
+                  "label": "块设备",
+                  "gloss": "按数据块组织传送"
+                },
+                {
+                  "id": "share",
+                  "group": "磁盘身份",
+                  "label": "共享设备",
+                  "gloss": "系统协调两个程序使用"
+                },
+                {
+                  "id": "ctrl",
+                  "group": "定位分工",
+                  "label": "控制器安排",
+                  "gloss": "硬件管理磁头动作"
+                },
+                {
+                  "id": "cpu",
+                  "group": "定位分工",
+                  "label": "CPU 逐步定位",
+                  "gloss": "每一步移动都由 CPU 指挥"
+                },
+                {
+                  "id": "busy",
+                  "group": "接口读数",
+                  "label": "状态寄存器显示忙",
+                  "gloss": "可查询本次操作进展"
+                },
+                {
+                  "id": "data",
+                  "group": "接口读数",
+                  "label": "控制寄存器传数据",
+                  "gloss": "从命令所在格取视频"
+                }
+              ],
+              "expected": [
+                "block",
+                "share",
+                "ctrl",
+                "busy"
+              ],
+              "cellMisconception": {
+                "block": "axis",
+                "share": "axis",
+                "ctrl": "direct",
+                "cpu": "direct",
+                "busy": "register",
+                "data": "register"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "磁盘在两个程序运行期间交替处理它们的读写请求，说明这块磁盘可以共享。",
+                "holds": true,
+                "why": "两个程序都能在运行期间轮流使用磁盘。仅凭系统收下了第二份请求，还无法判断设备是否共享，因为独占设备也能让后来的请求排队。"
+              },
+              {
+                "text": "此刻需要驱动程序亲自推动磁头。",
+                "holds": false,
+                "why": "驱动把读命令交给控制器，机械动作由硬件完成。",
+                "misconception": "driver"
+              },
+              {
+                "text": "缺少通道，这次读取就无法完成。",
+                "holds": false,
+                "why": "这台电脑可以由 CPU 通过驱动直接操作控制器。",
+                "misconception": "channel"
+              }
+            ],
+            "cause": {
+              "stem": "小汪的 CPU 为什么不用为磁头的每次移动发一条指令？",
+              "options": [
+                {
+                  "text": "因为磁盘每次按块交付数据。",
+                  "causal": false,
+                  "whyNot": "块的大小说明一次交多少数据，没说明谁负责定位。",
+                  "misconception": "axis"
+                },
+                {
+                  "text": "因为控制器能解释读命令并管理设备动作。",
+                  "causal": true
+                },
+                {
+                  "text": "因为浏览器也在使用这块盘。",
+                  "causal": false,
+                  "whyNot": "即使只有剪辑软件在用，磁头也由硬件控制。"
+                },
+                {
+                  "text": "因为驱动程序本身就是磁盘的控制电路。",
+                  "causal": false,
+                  "whyNot": "驱动是 CPU 执行的软件，控制电路才是硬件。",
+                  "misconception": "driver"
+                }
+              ]
+            }
+          },
+          {
+            "id": "kp06005_variant",
+            "title": "档案机房的批量读取",
+            "prompt": "档案机配有一条通道，连着两台控制器，各管一组磁盘。这台档案机允许在一份通道程序里指定不同设备。CPU 已启动这样一份通道程序，要求依次从两组磁盘读取照片，结束时用中断通知。",
+            "board": {
+              "instruction": "从启动到收尾，点出这份安排中实际发生的事。",
+              "cells": [
+                {
+                  "id": "list",
+                  "group": "组织任务",
+                  "label": "通道读清单",
+                  "gloss": "执行通道程序"
+                },
+                {
+                  "id": "repeat",
+                  "group": "组织任务",
+                  "label": "CPU 逐项启动",
+                  "gloss": "每一项都由 CPU 另发启动命令"
+                },
+                {
+                  "id": "hardware",
+                  "group": "执行动作",
+                  "label": "控制器管磁盘",
+                  "gloss": "各自管理所接设备"
+                },
+                {
+                  "id": "soft",
+                  "group": "执行动作",
+                  "label": "驱动代替电路",
+                  "gloss": "软件直接承担控制电路的工作"
+                },
+                {
+                  "id": "record",
+                  "group": "完成通知",
+                  "label": "通道记结果",
+                  "gloss": "写入通道状态字"
+                },
+                {
+                  "id": "interrupt",
+                  "group": "完成通知",
+                  "label": "CPU 处理通知",
+                  "gloss": "响应中断并检查结果"
+                }
+              ],
+              "expected": [
+                "list",
+                "hardware",
+                "record",
+                "interrupt"
+              ],
+              "cellMisconception": {
+                "list": "channel",
+                "repeat": "channel",
+                "hardware": "direct",
+                "soft": "driver",
+                "record": "channel",
+                "interrupt": "channel"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "通道和控制器可以同时出现在这条读盘路径上。",
+                "holds": true,
+                "why": "通道安排操作的次序，控制器负责具体设备。"
+              },
+              {
+                "text": "只要通道已启动，CPU 连结果也不用检查。",
+                "holds": false,
+                "why": "这里约定了完成中断，CPU 还要响应并处理结果。",
+                "misconception": "channel"
+              },
+              {
+                "text": "两组磁盘挂在同一通道下，就只能共用一个控制器。",
+                "holds": false,
+                "why": "一个通道可以连接多个控制器，题中的两组磁盘就各有一个。",
+                "misconception": "channel"
+              }
+            ],
+            "cause": {
+              "stem": "和 CPU 逐项发起操作相比，这台档案机靠什么省下了组织多次读取的工作？",
+              "options": [
+                {
+                  "text": "两组磁盘存的都是照片。",
+                  "causal": false,
+                  "whyNot": "换成两组文档，安排操作的方式也一样。"
+                },
+                {
+                  "text": "控制器能显示设备忙不忙。",
+                  "causal": false,
+                  "whyNot": "状态能说明进展，却不会自行决定清单的下一项。",
+                  "misconception": "register"
+                },
+                {
+                  "text": "两组磁盘各有自己的控制器。",
+                  "causal": false,
+                  "whyNot": "控制器分管设备，并不说明谁把两次读取串起来。"
+                },
+                {
+                  "text": "通道可以自己执行事先写好的操作清单。",
+                  "causal": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kp": "KP-06-016",
+      "title": "读一块数据，CPU 忙在哪儿？",
+      "sections": [
+        {
+          "id": "wait",
+          "label": "等与搬",
+          "heading": "外卖到了，谁下楼去拿？",
+          "paragraphs": [
+            "你在宿舍等外卖，可以一直站在窗前往下看，也可以先写作业，等骑手打电话。两种办法都能知道饭到了。可接到电话后，谁下楼去拿呢？",
+            "从设备向内存读数据时，也要分开看“等”和“搬”。用程序查询时，CPU 发出命令后反复查看控制器的状态，直到数据就绪才把数据取出、存进内存。一直循环查看的这段时间叫忙等。",
+            "换成中断驱动的程序传送，CPU 可以先去做别的事。控制器每准备好一小份数据，就发一个中断来通知它。接到通知，CPU 再执行搬运指令。电话省了守在窗前的时间，下楼的活儿还在。"
+          ],
+          "takeaway": "程序查询让 CPU 忙等，中断通知能省下反复查询的工夫。"
+        },
+        {
+          "id": "lab",
+          "label": "整块传送",
+          "heading": "把送达地址写好，整块交给硬件",
+          "paragraphs": [
+            "这回请人直接送到宿舍门口。用 DMA（Direct Memory Access，直接内存访问）读盘时，CPU 先告诉硬件从哪个设备读、往内存哪里放、传多少字节，还要设好传送方向，再启动传送。",
+            "假设要读 4096 字节。DMA 硬件负责把这一块从设备送到内存，CPU 可以趁机做其他工作。这里约定整块传完才发一次完成中断。CPU 响应中断，执行一段专门的处理程序，检查有没有出错。"
+          ],
+          "takeaway": "DMA 接手成批搬运，CPU 仍要设置传送参数、启动和处理结果。"
+        },
+        {
+          "id": "range",
+          "label": "一组操作",
+          "heading": "从搬一箱，到照清单跑好几站",
+          "paragraphs": [
+            "通道程序是由专用 I/O（Input/Output，输入/输出）通道执行的操作清单，比如连续向同一台设备发出多条命令。前面那台档案机还支持在一份清单里指定不同设备，所以能依次从两组磁盘取数据。CPU 负责启动通道并处理完成通知。",
+            "操作系统中负责管理设备和保护资源的核心部分叫内核。程序请求内核读文件时，可以执行一条专门的指令，把控制权交给内核。这个受控的请求叫系统调用，这里由指令引起的控制转移叫陷入。陷入发生在程序执行到这条指令时，所以是同步的。设备稍后发来完成中断时，CPU 也许正在给别的程序算分数。通知何时到通常不取决于当前执行的指令，叫异步。"
+          ],
+          "takeaway": "比较控制方式时，依次看谁等通知、谁搬数据、谁组织多项操作。"
+        }
+      ],
+      "visual": {
+        "section_id": "lab",
+        "kind": "compare",
+        "caption": "同读 4096 字节。前两种方式每次取 4 字节，中断驱动时每份通知一次，DMA 整块通知一次。",
+        "actions": [
+          {
+            "label": "程序查询",
+            "status": "一次取 4 字节，共取 1024 次。查询次数还取决于设备有多快。",
+            "items": [
+              {
+                "title": "等数据时",
+                "value": "CPU 反复查状态",
+                "active": true
+              },
+              {
+                "title": "数据搬运",
+                "value": "CPU 取 1024 次",
+                "active": true
+              },
+              {
+                "title": "设备中断",
+                "value": "不用中断",
+                "active": false
+              }
+            ]
+          },
+          {
+            "label": "中断驱动",
+            "status": "CPU 不必守着设备，每次收到通知还得亲自取走 4 字节。",
+            "items": [
+              {
+                "title": "等数据时",
+                "value": "先做其他事",
+                "active": false
+              },
+              {
+                "title": "数据搬运",
+                "value": "CPU 取 1024 次",
+                "active": true
+              },
+              {
+                "title": "设备中断",
+                "value": "就绪通知 1024 次",
+                "active": true
+              }
+            ]
+          },
+          {
+            "label": "整块 DMA",
+            "status": "CPU 先给出地址和长度，硬件连续传送，整块结束后再通知。",
+            "items": [
+              {
+                "title": "等数据时",
+                "value": "先做其他事",
+                "active": false
+              },
+              {
+                "title": "数据搬运",
+                "value": "硬件传 4096 字节",
+                "active": true
+              },
+              {
+                "title": "设备中断",
+                "value": "完成通知 1 次",
+                "active": true
+              }
+            ]
+          }
+        ]
+      },
+      "guided_predictions": [
+        {
+          "id": "pred_06016_unit",
+          "prompt": "录音卡每攒好 2 字节就中断一次，CPU 每次取走这 2 字节。录满 100 字节，要取几次？",
+          "options": [
+            {
+              "id": "one",
+              "label": "1 次"
+            },
+            {
+              "id": "fifty",
+              "label": "50 次"
+            },
+            {
+              "id": "none",
+              "label": "0 次"
+            }
+          ],
+          "feedback_by_option": {
+            "one": "录满 100 字节是这段录音的目标，每次就绪的只有 2 字节。",
+            "fifty": "对，100 ÷ 2 ＝ 50。每次中断都要由 CPU 取走一份。",
+            "none": "有中断只说明设备会通知，题中仍由 CPU 搬数据。"
+          },
+          "demo": {
+            "engine": "predict-choice",
+            "correct_option_id": "fifty"
+          }
+        },
+        {
+          "id": "pred_06016_source",
+          "prompt": "读盘已经启动，CPU 正在算另一道题。这时磁盘发来完成通知，谁触发了这次中断？",
+          "options": [
+            {
+              "id": "instruction",
+              "label": "刚执行的算术指令"
+            },
+            {
+              "id": "device",
+              "label": "外部设备"
+            }
+          ],
+          "feedback_by_option": {
+            "instruction": "即便换成另一条指令，磁盘也可能恰好在这时完成。",
+            "device": "对，时机取决于设备何时完成，和那道算术题没有直接关系。"
+          },
+          "demo": {
+            "engine": "predict-choice",
+            "correct_option_id": "device"
+          }
+        }
+      ],
+      "quick_card_bullets": [
+        "程序查询忙着看状态，中断驱动等通知，两者在这里都由 CPU 搬数据。",
+        "DMA 成块传送，通道能按程序组织一组操作。",
+        "程序主动请求服务是同步陷入，设备发来的完成中断通常是异步的。"
+      ],
+      "zero_typing_check": {
+        "schema": 1,
+        "kp": "KP-06-016",
+        "lessonTitle": "读一块数据，CPU 忙在哪儿？",
+        "misconceptions": {
+          "poll": {
+            "belief": "我觉得CPU 只要在等设备，就得一直读状态寄存器。"
+          },
+          "notify": {
+            "belief": "我觉得设备能发中断，数据就一定已经自动搬进内存了。"
+          },
+          "absent": {
+            "belief": "我觉得用了 DMA，连地址、长度和传送结果都不用 CPU 管了。"
+          },
+          "source": {
+            "belief": "我觉得只要进入内核，就是当前程序主动发起了系统调用。"
+          },
+          "scope": {
+            "belief": "我觉得硬件只要能搬一整块数据，就一定在执行通道程序。"
+          }
+        },
+        "scenarios": [
+          {
+            "id": "kp06016_primary",
+            "title": "采集笔迹的小板子",
+            "prompt": "手写板每收齐 4 字节就发一次中断，CPU 响应后从板上取走这 4 字节，存入内存。两次通知之间 CPU 可以排版。现在收到了完整的 40 字节笔迹，没有其他通知。",
+            "board": {
+              "instruction": "点出这段采集过程中符合记录的格子。",
+              "cells": [
+                {
+                  "id": "spin",
+                  "group": "等候方式",
+                  "label": "反复查询",
+                  "gloss": "CPU 全程循环检查状态"
+                },
+                {
+                  "id": "edit",
+                  "group": "等候方式",
+                  "label": "空档排版",
+                  "gloss": "两次通知间能做别的事"
+                },
+                {
+                  "id": "cpu",
+                  "group": "搬运分工",
+                  "label": "CPU 取数据",
+                  "gloss": "每次由指令取走 4 字节"
+                },
+                {
+                  "id": "auto",
+                  "group": "搬运分工",
+                  "label": "硬件直送内存",
+                  "gloss": "中断前数据已自动入内存"
+                },
+                {
+                  "id": "ten",
+                  "group": "通知来源",
+                  "label": "10 次设备中断",
+                  "gloss": "每 4 字节引发一次"
+                },
+                {
+                  "id": "call",
+                  "group": "通知来源",
+                  "label": "10 次主动陷入",
+                  "gloss": "排版程序每次主动请求"
+                }
+              ],
+              "expected": [
+                "edit",
+                "cpu",
+                "ten"
+              ],
+              "cellMisconception": {
+                "spin": "poll",
+                "edit": "poll",
+                "cpu": "notify",
+                "auto": "notify",
+                "ten": "notify",
+                "call": "source"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "最后一份刚在板上备好时，还得由 CPU 去取。",
+                "holds": true,
+                "why": "板子通知的是“可以取了”，最后 4 字节也要执行搬运指令。"
+              },
+              {
+                "text": "每次都是排版程序主动要求进入内核。",
+                "holds": false,
+                "why": "通知来自手写板，排版程序刚好在运行也不会改变通知来源。",
+                "misconception": "source"
+              },
+              {
+                "text": "改成每 8 字节通知一次，同样 40 字节只需通知 5 次。",
+                "holds": true,
+                "why": "每份变成两倍，40 ÷ 8 ＝ 5，通知次数减半。"
+              }
+            ],
+            "cause": {
+              "stem": "为什么 CPU 在笔迹还没凑齐下一份时可以继续排版？",
+              "options": [
+                {
+                  "text": "手写板每一份只有 4 字节。",
+                  "causal": false,
+                  "whyNot": "即便每份只有 1 字节，采用循环查询仍会忙等。",
+                  "misconception": "poll"
+                },
+                {
+                  "text": "每份数据都要存入内存。",
+                  "causal": false,
+                  "whyNot": "最终存放位置决定不了等待时要做什么。"
+                },
+                {
+                  "text": "手写板准备好会主动发中断，CPU 无需反复查询。",
+                  "causal": true
+                },
+                {
+                  "text": "手写板已经替 CPU 搬完了数据。",
+                  "causal": false,
+                  "whyNot": "这里由 CPU 在收到通知后取数据。",
+                  "misconception": "notify"
+                }
+              ]
+            }
+          },
+          {
+            "id": "kp06016_variant",
+            "title": "扫描仪整页传送",
+            "prompt": "扫描仪改用 DMA，不配专用通道。CPU 已设好内存起点、方向和一页的字节数并启动传送。约定整页传完只发一次中断，期间 CPU 正在给图片加日期。",
+            "board": {
+              "instruction": "点出从启动后到处理完成通知为止会发生的事。",
+              "cells": [
+                {
+                  "id": "bulk",
+                  "group": "传送期间",
+                  "label": "硬件搬整页",
+                  "gloss": "按设定的范围写内存"
+                },
+                {
+                  "id": "byte",
+                  "group": "传送期间",
+                  "label": "CPU 逐字节搬",
+                  "gloss": "逐个取出扫描数据"
+                },
+                {
+                  "id": "list",
+                  "group": "传送期间",
+                  "label": "通道跑清单",
+                  "gloss": "一次整页传送必用通道"
+                },
+                {
+                  "id": "irq",
+                  "group": "一页传完",
+                  "label": "设备发中断",
+                  "gloss": "硬件报告本页传送结束"
+                },
+                {
+                  "id": "trap",
+                  "group": "一页传完",
+                  "label": "加日期触发陷入",
+                  "gloss": "由日期处理指令发起通知"
+                },
+                {
+                  "id": "check",
+                  "group": "一页传完",
+                  "label": "CPU 查结果",
+                  "gloss": "响应通知并核对状态"
+                }
+              ],
+              "expected": [
+                "bulk",
+                "irq",
+                "check"
+              ],
+              "cellMisconception": {
+                "bulk": "notify",
+                "byte": "notify",
+                "list": "scope",
+                "irq": "source",
+                "trap": "source",
+                "check": "absent"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "设置内存起点能让硬件知道本页数据要送到哪里。",
+                "holds": true,
+                "why": "设备给出图像内容，目标地址告诉硬件从内存的哪一处开始写。"
+              },
+              {
+                "text": "只有这一次中断，说明 CPU 从未参与本页传送的准备。",
+                "holds": false,
+                "why": "中断次数只统计通知，开始前 CPU 已设置参数。",
+                "misconception": "absent"
+              },
+              {
+                "text": "能整页传送就足以证明机器配有专用通道。",
+                "holds": false,
+                "why": "按地址和长度传一整页，用 DMA 即可，不能据此断定有通道。",
+                "misconception": "scope"
+              },
+              {
+                "text": "通知到达时，CPU 可能正在执行与扫描无关的指令。",
+                "holds": true,
+                "why": "扫描进度由设备决定，完成通知通常与当前指令流异步。"
+              }
+            ],
+            "cause": {
+              "stem": "为什么扫描期间 CPU 不必为整页的每一个字节执行取数、存数指令？",
+              "options": [
+                {
+                  "text": "DMA 硬件按预先设置的地址和长度完成这批搬运。",
+                  "causal": true
+                },
+                {
+                  "text": "设备只在整页结束时发一次中断。",
+                  "causal": false,
+                  "whyNot": "通知次数描述何时打招呼，真正省去搬运指令还得有人接手传送。",
+                  "misconception": "notify"
+                },
+                {
+                  "text": "加日期的程序执行得很快。",
+                  "causal": false,
+                  "whyNot": "哪怕加日期很慢，负责搬运的硬件也不会改变。"
+                },
+                {
+                  "text": "系统不再需要确认扫描是否成功。",
+                  "causal": false,
+                  "whyNot": "结束通知到了，还要检查传送结果。",
+                  "misconception": "absent"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kp": "KP-06-003",
+      "title": "读一份文件，为什么要分这么多层？",
+      "sections": [
+        {
+          "id": "entry",
+          "label": "提出请求",
+          "heading": "借书时，你会自己去开密集书架吗？",
+          "paragraphs": [
+            "到图书馆借书，你把书名和索书号交给服务台。哪排书架要用钥匙，哪排要转手柄，借书的人用不着操心。读文件时，应用也只想说清楚三件事。读哪个文件？放到哪儿？要读多少？",
+            "假设播放器要读一段音频。它在普通程序运行的环境里，也就是用户态，调用 read 库函数，把打开的文件、接收数据的内存区域和长度交给它。这是用户层 I/O（Input/Output，输入/输出）软件提供的接口。",
+            "管理设备和保护资源是操作系统核心部分，也就是内核的职责。这次 read 要请内核帮忙，就通过系统调用这个受控入口进入内核。库函数本身仍是用户层软件。比如另一个库函数只是把内存里的数字排成一行文字，就可以全程留在用户态。"
+          ],
+          "takeaway": "库函数给程序提供方便的用法，需要内核服务时再通过系统调用进入内核。"
+        },
+        {
+          "id": "lab",
+          "label": "逐层下达",
+          "heading": "谁查借书证，谁知道书架怎么开？",
+          "paragraphs": [
+            "服务台先查你能不能借，再找这本书归哪个库房管。进入内核后，设备独立性软件也会按统一规则处理访问权限、设备选择和缓冲区管理。缓冲区就是临时存放数据的一片内存。",
+            "假设检查通过，内存里还没有要读的内容，得去读盘。请求就交给对应的设备驱动程序。它知道这款控制器的命令怎么写、参数放哪里，于是设置好参数，启动控制器。到这里，接手的已经是硬件了。"
+          ],
+          "takeaway": "设备独立性软件管通用规则，驱动程序把请求翻成具体设备听得懂的命令。"
+        },
+        {
+          "id": "return",
+          "label": "收到回信",
+          "heading": "书还没取到，怎么会先收到取书通知？",
+          "paragraphs": [
+            "把用户层软件、设备独立性软件、设备驱动程序、中断处理程序依次写下来，就是常见的四层 I/O 软件。驱动启动读盘时，不用先叫中断处理程序来转交命令。",
+            "这次读盘采用中断通知。等磁盘读完，控制器才发来完成中断。中断处理程序响应通知，确认状态，再和内核其他部分配合，唤醒等这段音频的播放器。换成另一款磁盘，驱动可能得换，播放器仍可以照原样提出请求。"
+          ],
+          "takeaway": "四层描述各自的职责，完成中断到来后才需要处理这次完成通知。"
+        }
+      ],
+      "visual": {
+        "section_id": "lab",
+        "kind": "stepper",
+        "caption": "一次确实要读盘的请求。注意最后一步，消息从硬件传回了软件。",
+        "steps": [
+          {
+            "label": "0 说需求",
+            "status": "播放器把文件、接收地址和长度交给库函数。",
+            "boxes": [
+              {
+                "title": "用户层",
+                "value": "调用 read",
+                "active": true
+              },
+              {
+                "title": "通用管理",
+                "value": "尚未接手",
+                "active": false
+              },
+              {
+                "title": "驱动与控制器",
+                "value": "尚未启动",
+                "active": false
+              },
+              {
+                "title": "中断处理",
+                "value": "无完成通知",
+                "active": false
+              }
+            ]
+          },
+          {
+            "label": "1 进内核",
+            "status": "经系统调用进入内核，检查能否读取并确定设备。",
+            "boxes": [
+              {
+                "title": "用户层",
+                "value": "已提出请求",
+                "active": false
+              },
+              {
+                "title": "通用管理",
+                "value": "检查与选择",
+                "active": true
+              },
+              {
+                "title": "驱动与控制器",
+                "value": "等待请求",
+                "active": false
+              },
+              {
+                "title": "中断处理",
+                "value": "无完成通知",
+                "active": false
+              }
+            ]
+          },
+          {
+            "label": "2 发命令",
+            "status": "驱动按控制器的要求设置参数。硬件开始读盘。",
+            "boxes": [
+              {
+                "title": "用户层",
+                "value": "等待数据",
+                "active": false
+              },
+              {
+                "title": "通用管理",
+                "value": "检查通过",
+                "active": false
+              },
+              {
+                "title": "驱动与控制器",
+                "value": "驱动启动控制器",
+                "active": true
+              },
+              {
+                "title": "中断处理",
+                "value": "尚未收到通知",
+                "active": false
+              }
+            ]
+          },
+          {
+            "label": "3 报完成",
+            "status": "控制器发中断，内核确认结果并安排唤醒。",
+            "boxes": [
+              {
+                "title": "用户层",
+                "value": "等待被唤醒",
+                "active": false
+              },
+              {
+                "title": "通用管理",
+                "value": "配合交付",
+                "active": false
+              },
+              {
+                "title": "驱动与控制器",
+                "value": "硬件报告完成",
+                "active": true
+              },
+              {
+                "title": "中断处理",
+                "value": "响应并查状态",
+                "active": true
+              }
+            ]
+          }
+        ]
+      },
+      "guided_predictions": [
+        {
+          "id": "pred_06003_denied",
+          "prompt": "图书馆的录音档案禁止访客读取。内核检查时拒绝了这次请求，还要让驱动先读出录音吗？",
+          "options": [
+            {
+              "id": "start",
+              "label": "要，先读出再决定"
+            },
+            {
+              "id": "stop",
+              "label": "不用，拒绝后返回错误"
+            }
+          ],
+          "feedback_by_option": {
+            "start": "检查已经拒绝了请求，无需为这个访客启动读取。",
+            "stop": "对，通用规则能在下达设备命令前挡住这次访问。"
+          },
+          "demo": {
+            "engine": "predict-choice",
+            "correct_option_id": "stop"
+          }
+        },
+        {
+          "id": "pred_06003_swap",
+          "prompt": "换了磁盘，控制器的命令格式也变了。统一读取接口保持不变，谁最需要适配？",
+          "options": [
+            {
+              "id": "app",
+              "label": "播放器"
+            },
+            {
+              "id": "driver",
+              "label": "设备驱动程序"
+            },
+            {
+              "id": "entry",
+              "label": "系统调用入口"
+            }
+          ],
+          "feedback_by_option": {
+            "app": "播放器交给系统的仍是文件、接收地址和长度。",
+            "driver": "对，把请求写成新控制器接受的格式，正是驱动的工作。",
+            "entry": "进入内核的办法可以保持不变，变的是下方硬件的用法。"
+          },
+          "demo": {
+            "engine": "predict-choice",
+            "correct_option_id": "driver"
+          }
+        }
+      ],
+      "quick_card_bullets": [
+        "用户层可调用库函数，需要内核服务时通过系统调用进入。",
+        "通用层管权限、命名和缓冲，驱动按设备要求发命令。",
+        "控制器是硬件，完成中断由中断处理程序响应。"
+      ],
+      "zero_typing_check": {
+        "schema": 1,
+        "kp": "KP-06-003",
+        "lessonTitle": "读一份文件，为什么要分这么多层？",
+        "misconceptions": {
+          "library": {
+            "belief": "我觉得每调用一次库函数，就一定进入一次内核。"
+          },
+          "common": {
+            "belief": "我觉得应用有统一读取接口，就能跳过权限检查。"
+          },
+          "translate": {
+            "belief": "我觉得每换一款控制器，应用都得重写它的寄存器操作。"
+          },
+          "order": {
+            "belief": "我觉得驱动每次启动硬件前，必须先让中断处理程序转发命令。"
+          },
+          "hardware": {
+            "belief": "我觉得控制器就是第四层软件，驱动才是硬件。"
+          }
+        },
+        "scenarios": [
+          {
+            "id": "kp06003_primary",
+            "title": "给录音加一行标题",
+            "prompt": "小陈的程序先调用一个库函数，只在用户内存中把日期排成标题。随后调用 read，通过系统调用读取一段有权访问的录音。驱动刚启动磁盘，读盘尚未完成。",
+            "board": {
+              "instruction": "截至这一刻，点出已经发生的事。",
+              "cells": [
+                {
+                  "id": "format",
+                  "group": "用户程序",
+                  "label": "排好日期",
+                  "gloss": "库函数在用户态生成标题"
+                },
+                {
+                  "id": "trap",
+                  "group": "用户程序",
+                  "label": "排版进入内核",
+                  "gloss": "仅为排日期发起系统调用"
+                },
+                {
+                  "id": "entry",
+                  "group": "读取请求",
+                  "label": "请求内核读取",
+                  "gloss": "通过系统调用提交需求"
+                },
+                {
+                  "id": "check",
+                  "group": "读取请求",
+                  "label": "核对权限",
+                  "gloss": "通用层确认可以访问"
+                },
+                {
+                  "id": "start",
+                  "group": "设备一侧",
+                  "label": "启动控制器",
+                  "gloss": "驱动发出设备命令"
+                },
+                {
+                  "id": "done",
+                  "group": "设备一侧",
+                  "label": "处理完成中断",
+                  "gloss": "已响应这次读盘的完成通知"
+                }
+              ],
+              "expected": [
+                "format",
+                "entry",
+                "check",
+                "start"
+              ],
+              "cellMisconception": {
+                "format": "library",
+                "trap": "library",
+                "entry": "library",
+                "check": "common",
+                "start": "hardware",
+                "done": "order"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "生成标题和读取录音都用到了库函数。",
+                "holds": true,
+                "why": "两步都使用库提供的接口，只有后一步在这里还需要内核服务。"
+              },
+              {
+                "text": "驱动要把读命令先交给中断处理程序才能送到控制器。",
+                "holds": false,
+                "why": "驱动可以直接设置并启动控制器，完成通知稍后才来。",
+                "misconception": "order"
+              },
+              {
+                "text": "读盘开始时，参与工作的控制器属于硬件。",
+                "holds": true,
+                "why": "软件驱动写入命令，控制器接收命令并管理磁盘动作。"
+              }
+            ],
+            "cause": {
+              "stem": "两步都调用了库函数，为什么只有读取录音这一步需要系统调用？",
+              "options": [
+                {
+                  "text": "日期比录音短。",
+                  "causal": false,
+                  "whyNot": "很短的受保护文件也需要由内核提供读取服务。"
+                },
+                {
+                  "text": "日期能在用户内存里排好，读取这个文件需要内核提供服务。",
+                  "causal": true
+                },
+                {
+                  "text": "read 这个名字给了函数直接访问硬件的权限。",
+                  "causal": false,
+                  "whyNot": "函数名不授予权限，程序仍需走受控入口。",
+                  "misconception": "library"
+                },
+                {
+                  "text": "磁盘稍后会报告完成中断。",
+                  "causal": false,
+                  "whyNot": "这解释了硬件如何报信，没解释请求为何要先进入内核。",
+                  "misconception": "order"
+                }
+              ]
+            }
+          },
+          {
+            "id": "kp06003_variant",
+            "title": "换了盘，没换借阅证",
+            "prompt": "学校把有声书迁到新磁盘，控制器只认新命令。系统已装好配套驱动，保留原来的文件接口和借阅规则。老师和访客都用原来的播放器，通过原来的文件接口请求同一段录音。老师通过了权限检查。所需录音不在内存中，系统从新磁盘读出录音后，播放器正常播放。访客的请求在权限检查时被拒绝。",
+            "board": {
+              "instruction": "点出对这两次请求的正确描述。",
+              "cells": [
+                {
+                  "id": "api",
+                  "group": "共同入口",
+                  "label": "沿用读取接口",
+                  "gloss": "两人都用原来的播放器"
+                },
+                {
+                  "id": "bypass",
+                  "group": "共同入口",
+                  "label": "统一放行",
+                  "gloss": "使用同一接口就都能读"
+                },
+                {
+                  "id": "new",
+                  "group": "老师的请求",
+                  "label": "新驱动发命令",
+                  "gloss": "按新格式启动控制器"
+                },
+                {
+                  "id": "app",
+                  "group": "老师的请求",
+                  "label": "播放器写寄存器",
+                  "gloss": "播放器亲自适配新硬件"
+                },
+                {
+                  "id": "deny",
+                  "group": "访客的请求",
+                  "label": "通用检查拒绝",
+                  "gloss": "返回无权访问的结果"
+                },
+                {
+                  "id": "irq",
+                  "group": "访客的请求",
+                  "label": "完成中断拒绝",
+                  "gloss": "读盘完成才决定能否借阅"
+                }
+              ],
+              "expected": [
+                "api",
+                "new",
+                "deny"
+              ],
+              "cellMisconception": {
+                "api": "translate",
+                "bypass": "common",
+                "new": "translate",
+                "app": "translate",
+                "deny": "common",
+                "irq": "order"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "同一个播放器可以在换盘前后继续提出相同形式的请求。",
+                "holds": true,
+                "why": "应用使用统一接口，设备差别留给相应驱动。"
+              },
+              {
+                "text": "只要配套驱动安装成功，访客就能打开老师能听的书。",
+                "holds": false,
+                "why": "驱动解决设备怎么用，借阅规则仍限制谁能用。",
+                "misconception": "common"
+              },
+              {
+                "text": "访客这次被拒绝，无须为他等待一次新的读盘完成中断。",
+                "holds": true,
+                "why": "检查时就已拒绝，没有为这次请求启动设备读取。"
+              }
+            ],
+            "cause": {
+              "stem": "新控制器只认新命令，老师为什么还能沿用原来的播放器？",
+              "options": [
+                {
+                  "text": "老师的借阅资格没有变化。",
+                  "causal": false,
+                  "whyNot": "资格说明允许读取，不能把旧命令翻成新格式。",
+                  "misconception": "common"
+                },
+                {
+                  "text": "新磁盘里还是原来的有声书。",
+                  "causal": false,
+                  "whyNot": "内容相同，控制器的命令格式仍然变了。"
+                },
+                {
+                  "text": "中断处理程序会在读盘前把旧命令改写一遍。",
+                  "causal": false,
+                  "whyNot": "完成中断在读盘之后到，发命令是驱动的工作。",
+                  "misconception": "order"
+                },
+                {
+                  "text": "上层接口保持稳定，配套驱动负责生成新命令。",
+                  "causal": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kp": "KP-06-025",
+      "title": "多放一个缓冲区，能省下哪段时间？",
+      "sections": [
+        {
+          "id": "story",
+          "label": "一只托盘",
+          "heading": "店员还在装袋，托盘能拿走吗？",
+          "paragraphs": [
+            "面包师把一炉面包放到托盘里，店员把面包移到柜台上，再逐个装袋。托盘一空，面包师就能放下一炉，哪怕店员还没装完上一炉。内存里的中转缓冲区就像这只托盘。设备可以整块送来，程序再按需要一点点处理。",
+            "现在让扫描仪连续送来大小相同的图像块。设备把一块数据装进缓冲区要 8 毫秒，这段输入时间记作 T。接着 CPU 用 2 毫秒把它搬到程序自己的内存里，也就是用户区，记作 M。最后 CPU 用 5 毫秒计算这块图像，记作 C。搬和算由同一个 CPU 依次做。只要不用争同一个缓冲区，扫描仪就能和 CPU 同时工作。下面假设每一步能开始就立即开始，忽略其他开销。",
+            "从空托盘起步，第一块得走完这三步，花了 8＋2＋5＝15 毫秒。多摆一只空托盘，也不能让第一块还没搬完就提前算好。"
+          ],
+          "takeaway": "缓冲区临时接住数据，让速度或交接单位不同的两边有机会各做各的事。"
+        },
+        {
+          "id": "single",
+          "label": "单缓冲",
+          "heading": "第 8 毫秒，唯一的托盘还没空",
+          "paragraphs": [
+            "第 8 毫秒，第一块刚装满。接下来两毫秒，CPU 还在从这块缓冲区搬数据。扫描仪得等等，否则可能把没搬走的内容盖掉。",
+            "第 10 毫秒，第一块搬完了。扫描仪从第 10 到第 18 毫秒输入第二块，CPU 同时从第 10 到第 15 毫秒计算第一块。等两边都做完，CPU 再搬第二块、算第二块，到第 25 毫秒完成。",
+            "从第一块算完到第二块算完，隔了 25－15＝10 毫秒。连续处理稳定后，相邻两块的完成间隔叫稳态周期。用 max 表示取较大值，单缓冲的周期就是 max(T, C)＋M。"
+          ],
+          "takeaway": "单缓冲下，下一块输入能和上一块计算重叠，搬移时间要单独算。"
+        },
+        {
+          "id": "lab",
+          "label": "双缓冲",
+          "heading": "旁边再摆一只空托盘",
+          "paragraphs": [
+            "准备甲、乙两个缓冲区，每个都能放下一整块数据，轮流使用。第 8 毫秒，CPU 开始从甲搬数据，扫描仪立刻就能往乙送第二块。到第 16 毫秒，第二块已装好。再搬 2 毫秒、算 5 毫秒，第 23 毫秒就完成了。",
+            "这一轮，扫描仪用 8 毫秒，CPU 连搬带算用 7 毫秒。两边可以同时开工，较慢的一边决定节奏。完成间隔是 23－15＝8 毫秒。省下的两毫秒，恰好是扫描仪原先等托盘腾空的时间。"
+          ],
+          "takeaway": "双缓冲下，下一块的输入可以和上一块的搬移加计算重叠，周期是 max(T, M＋C)。"
+        },
+        {
+          "id": "pool",
+          "label": "缓冲池",
+          "heading": "好几个窗口都要托盘，怎么分？",
+          "paragraphs": [
+            "如果扫描仪、录音程序都需要中转空间，系统可以把许多缓冲区集中起来管理，组成缓冲池。要接数据就领一块空的，装好后排队等处理，用完再还回去。空的全借走了，新请求仍可能要等。",
+            "再多托盘也不会让 CPU 算得更快。只有题目明确忽略搬移时间，才可以把双缓冲周期里的 M 当作零，简写成 max(T, C)。"
+          ],
+          "takeaway": "缓冲池让多个请求按需借还缓冲区，能省多少等待仍取决于哪一边更慢。"
+        }
+      ],
+      "visual": {
+        "section_id": "lab",
+        "kind": "compare",
+        "caption": "切换托盘数量，对照第二块什么时候能开始输入。所有时刻从第一块开始输入算起，单位为毫秒。",
+        "actions": [
+          {
+            "label": "一块缓冲区",
+            "status": "8 到 10 还在搬第一块，扫描仪只能等。两次完成相隔 10 毫秒。",
+            "items": [
+              {
+                "title": "第一块",
+                "value": "0—8 输入，8—10 搬，10—15 算",
+                "active": false
+              },
+              {
+                "title": "第二块输入",
+                "value": "10—18 使用甲",
+                "active": true
+              },
+              {
+                "title": "第二块完成",
+                "value": "18—20 搬，20—25 算",
+                "active": true
+              }
+            ]
+          },
+          {
+            "label": "两块缓冲区",
+            "status": "8 到 10 可以一边从甲搬，一边往乙装。两次完成相隔 8 毫秒。",
+            "items": [
+              {
+                "title": "第一块",
+                "value": "0—8 输入，8—10 搬，10—15 算",
+                "active": false
+              },
+              {
+                "title": "第二块输入",
+                "value": "8—16 使用乙",
+                "active": true
+              },
+              {
+                "title": "第二块完成",
+                "value": "16—18 搬，18—23 算",
+                "active": true
+              }
+            ]
+          }
+        ]
+      },
+      "guided_predictions": [
+        {
+          "id": "pred_06025_nine",
+          "prompt": "从第 0 毫秒开始，到了第 9 毫秒，单缓冲和双缓冲哪边已经在接第二块？",
+          "options": [
+            {
+              "id": "both",
+              "label": "两边都在接"
+            },
+            {
+              "id": "two",
+              "label": "只有双缓冲"
+            },
+            {
+              "id": "neither",
+              "label": "都得等到第 15 毫秒"
+            }
+          ],
+          "feedback_by_option": {
+            "both": "单缓冲还在搬第一块，唯一的缓冲区要等到第 10 毫秒才空。",
+            "two": "对，CPU 正从甲搬，乙已经可以接第二块。",
+            "neither": "数据一搬到用户区，原来的缓冲区就能重用，无需等计算结束。"
+          },
+          "demo": {
+            "engine": "predict-choice",
+            "correct_option_id": "two"
+          }
+        },
+        {
+          "id": "pred_06025_slow",
+          "prompt": "如果改成输入 4 毫秒、搬移 2 毫秒、计算 9 毫秒，双缓冲稳定后每隔多久算完一块？",
+          "options": [
+            {
+              "id": "nine",
+              "label": "9 毫秒"
+            },
+            {
+              "id": "eleven",
+              "label": "11 毫秒"
+            },
+            {
+              "id": "all",
+              "label": "15 毫秒"
+            }
+          ],
+          "feedback_by_option": {
+            "nine": "计算前还得由同一个 CPU 搬 2 毫秒，两项要相加。",
+            "eleven": "对，CPU 要忙 2＋9＝11 毫秒，比输入的 4 毫秒更长。",
+            "all": "15 毫秒是首块走完三步的时间，后续输入能和上一块的处理重叠。"
+          },
+          "demo": {
+            "engine": "predict-choice",
+            "correct_option_id": "eleven"
+          }
+        }
+      ],
+      "quick_card_bullets": [
+        "首块用时＝输入 T＋搬移 M＋计算 C，稳态看相邻两块的完成间隔。",
+        "单缓冲周期 max(T, C)＋M，双缓冲周期 max(T, M＋C)。",
+        "缓冲池按需借还空间，缓冲能减少等待，不能改变硬件本身的速度。"
+      ],
+      "zero_typing_check": {
+        "schema": 1,
+        "kp": "KP-06-025",
+        "lessonTitle": "多放一个缓冲区，能省下哪段时间？",
+        "misconceptions": {
+          "overwrite": {
+            "belief": "我觉得第一块刚装满，设备就能立刻覆盖同一块缓冲区。"
+          },
+          "hold": {
+            "belief": "我觉得搬到用户区后还得一直占着原缓冲区，直到算完。"
+          },
+          "first": {
+            "belief": "我觉得稳态每隔几毫秒完成一块，第一块就只花几毫秒。"
+          },
+          "parallel": {
+            "belief": "我觉得有了双缓冲，同一个 CPU 就能同时搬数据和做计算。"
+          },
+          "double": {
+            "belief": "我觉得缓冲区多一块，输入速度和每秒完成的块数就都翻倍。"
+          }
+        },
+        "scenarios": [
+          {
+            "id": "kp06025_primary",
+            "title": "社团相册连续扫描",
+            "prompt": "扫描仪有两个图像块要送来。每块输入 8 毫秒，CPU 搬到用户区用 2 毫秒，再计算 5 毫秒。只有一个中转缓冲区，从第 0 毫秒开始，能做下一步时就马上做。",
+            "board": {
+              "instruction": "把时钟停在第 12 毫秒，点出此刻的实际情况。",
+              "cells": [
+                {
+                  "id": "next",
+                  "group": "中转区",
+                  "label": "正在接第二块",
+                  "gloss": "第二块从第 10 毫秒开始输入"
+                },
+                {
+                  "id": "locked",
+                  "group": "中转区",
+                  "label": "仍被第一块占用",
+                  "gloss": "要等第一块算完才放手"
+                },
+                {
+                  "id": "old",
+                  "group": "用户区",
+                  "label": "已有完整第一块",
+                  "gloss": "第一块已搬到用户区"
+                },
+                {
+                  "id": "done",
+                  "group": "用户区",
+                  "label": "第一块算完了",
+                  "gloss": "第 10 毫秒已完成计算"
+                },
+                {
+                  "id": "compute",
+                  "group": "CPU",
+                  "label": "计算第一块",
+                  "gloss": "正在处理用户区中的图像"
+                },
+                {
+                  "id": "copy",
+                  "group": "CPU",
+                  "label": "同时搬第二块",
+                  "gloss": "一边算第一块一边搬第二块"
+                }
+              ],
+              "expected": [
+                "next",
+                "old",
+                "compute"
+              ],
+              "cellMisconception": {
+                "next": "hold",
+                "locked": "hold",
+                "old": "hold",
+                "done": "first",
+                "compute": "parallel",
+                "copy": "parallel"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "第 9 毫秒就向同一缓冲区写入第二块，可能破坏第一块。",
+                "holds": true,
+                "why": "第一块还在搬，先覆盖可能让 CPU 读到第二块的内容。"
+              },
+              {
+                "text": "第 15 毫秒第一块算完时，第二块也已经全部输入。",
+                "holds": false,
+                "why": "第二块从第 10 毫秒才开始输入，到第 18 毫秒才装完。",
+                "misconception": "overwrite"
+              },
+              {
+                "text": "第二块在第 25 毫秒算完。",
+                "holds": true,
+                "why": "第 18 毫秒起搬 2 毫秒，再算 5 毫秒，正好到第 25 毫秒。"
+              }
+            ],
+            "cause": {
+              "stem": "为什么第 12 毫秒只有一块中转区，扫描仪和 CPU 却都能干活？",
+              "options": [
+                {
+                  "text": "第一块已经搬到用户区，扫描仪可以重用腾出的中转区。",
+                  "causal": true
+                },
+                {
+                  "text": "扫描仪只要写满就可以覆盖原内容。",
+                  "causal": false,
+                  "whyNot": "还要等 CPU 搬完，才能安全地写下一块。",
+                  "misconception": "overwrite"
+                },
+                {
+                  "text": "CPU 同时在做搬移和计算。",
+                  "causal": false,
+                  "whyNot": "此刻 CPU 只算第一块，输入由扫描仪负责。",
+                  "misconception": "parallel"
+                },
+                {
+                  "text": "第一块在第 10 毫秒已经算完。",
+                  "causal": false,
+                  "whyNot": "第 10 毫秒是搬完的时刻，之后还要算 5 毫秒。",
+                  "misconception": "first"
+                }
+              ]
+            }
+          },
+          {
+            "id": "kp06025_variant",
+            "title": "换了更费时的图像滤镜",
+            "prompt": "修复老照片时改用双缓冲。设备每块输入只需 3 毫秒，同一个 CPU 每块先搬 2 毫秒，再算 8 毫秒。连续处理很多块，起初两块缓冲区都空，忽略其他开销。",
+            "board": {
+              "instruction": "点出这条时间线上正确的用时和分工。",
+              "cells": [
+                {
+                  "id": "first",
+                  "group": "第一块",
+                  "label": "13 毫秒完成",
+                  "gloss": "输入、搬移、计算走完一遍"
+                },
+                {
+                  "id": "early",
+                  "group": "第一块",
+                  "label": "10 毫秒完成",
+                  "gloss": "开工后只等搬移和计算"
+                },
+                {
+                  "id": "period",
+                  "group": "稳定以后",
+                  "label": "每 10 毫秒一块",
+                  "gloss": "相邻两次计算完成的间隔"
+                },
+                {
+                  "id": "half",
+                  "group": "稳定以后",
+                  "label": "每 5 毫秒一块",
+                  "gloss": "把单缓冲周期减半"
+                },
+                {
+                  "id": "input",
+                  "group": "限制速度的一方",
+                  "label": "设备输入",
+                  "gloss": "每块输入 3 毫秒决定节奏"
+                },
+                {
+                  "id": "cpu",
+                  "group": "限制速度的一方",
+                  "label": "CPU 处理",
+                  "gloss": "每块连续忙 2＋8 毫秒"
+                }
+              ],
+              "expected": [
+                "first",
+                "period",
+                "cpu"
+              ],
+              "cellMisconception": {
+                "first": "first",
+                "early": "first",
+                "period": "parallel",
+                "half": "double",
+                "input": "double",
+                "cpu": "parallel"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "第二块可以在第一块还在搬移时开始输入。",
+                "holds": true,
+                "why": "第一块在甲里，第二块可以写入乙。"
+              },
+              {
+                "text": "换回单缓冲，稳态周期仍是 10 毫秒。",
+                "holds": true,
+                "why": "输入 3 毫秒能藏在计算的 8 毫秒里，再加搬移的 2 毫秒，仍是 10 毫秒。"
+              },
+              {
+                "text": "如果把输入缩到 1 毫秒，双缓冲就能每毫秒完成一块。",
+                "holds": false,
+                "why": "CPU 每块仍要忙 10 毫秒，输入再快也得等它。",
+                "misconception": "double"
+              },
+              {
+                "text": "算首块用时可以跳过输入的 3 毫秒。",
+                "holds": false,
+                "why": "起初两块都空，CPU 要等第一块装好才能搬。",
+                "misconception": "first"
+              }
+            ],
+            "cause": {
+              "stem": "这次多放一块缓冲区，为什么没缩短稳态完成间隔？",
+              "options": [
+                {
+                  "text": "双缓冲也必须等第一块算完才能接第二块。",
+                  "causal": false,
+                  "whyNot": "第二块可以提前进乙，只是进得早也得等 CPU。",
+                  "misconception": "hold"
+                },
+                {
+                  "text": "两块缓冲区使搬移和计算可以同时进行。",
+                  "causal": false,
+                  "whyNot": "它们都由同一个 CPU 依次完成。",
+                  "misconception": "parallel"
+                },
+                {
+                  "text": "单缓冲时输入已能完全放在计算时间里，CPU 每块仍需连续工作 10 毫秒。",
+                  "causal": true
+                },
+                {
+                  "text": "第一块在两种安排下都要 13 毫秒。",
+                  "causal": false,
+                  "whyNot": "首块同样慢，后续间隔仍有可能不同，得再看哪段工作能重叠。",
+                  "misconception": "first"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kp": "KP-06-024",
+      "title": "打印任务已提交，纸怎么还没出来？",
+      "sections": [
+        {
+          "id": "queue",
+          "label": "先交稿",
+          "heading": "只开了一台打印机，三个人都拿到了取件条",
+          "paragraphs": [
+            "打印店里，小林的讲义还在一页页往外出。你把报告交给店员，他存好文件，给了你一张取件条。身后的同学也交了稿。你们都能先去吃饭，可店里那台打印机仍在印小林的讲义。",
+            "操作系统也能当这位店员。这种办法叫 SPOOL（Simultaneous Peripheral Operations On-Line，假脱机技术）。系统先把待打印的数据存到磁盘上专门暂放输出内容的区域，叫输出井，再把任务信息排进队列。后台程序会按约定的次序取出任务，送给打印机。",
+            "每个程序都能先交自己的稿子，好像各有一台虚拟打印机。真正落到纸上时，这台打印机一次只执行一个作业。这就是物理上独占、逻辑上共享。"
+          ],
+          "takeaway": "假脱机把提交任务和实际输出分开，让多个程序能共享一台独占设备的服务。"
+        },
+        {
+          "id": "lab",
+          "label": "排出时刻",
+          "heading": "第 1 分钟，谁能拿到完整的一份？",
+          "paragraphs": [
+            "把三张取件条排好。第 0 分钟，讲义、报告、海报都已提交，按这个顺序先到先印。它们各需 2 分钟、1 分钟、2 分钟。假设设备随时可用，忽略准备和换作业的时间。",
+            "报告只印 1 分钟。要判断你能在第几分钟拿到它，先沿着时间轴找找，第一分钟里打印机到底在忙谁的活儿。"
+          ],
+          "takeaway": "提交时刻看系统何时收下任务，完成时刻要把前面的等待和自己的打印时间都算上。"
+        },
+        {
+          "id": "path",
+          "label": "检查路径",
+          "heading": "出纸口空着，为什么队首还在等？",
+          "paragraphs": [
+            "店员准备送下一份稿子时，打印机已经空了，连接它的控制器却正忙着替另一台设备传数据。假设这个控制器一次只能接一项任务，你的报告就得再等一会儿。",
+            "操作系统决定哪个请求何时能用设备，这叫设备分配。沿着实际连接往回看，除了打印机和控制器，如果还经过专用通道，也要确认通道有能力接下这次操作。哪一环暂时接不了，后台就得等，已经交上去的任务仍可以在队里。"
+          ],
+          "takeaway": "设备分配还要检查这次操作实际需要的控制器和通道是否可用。"
+        }
+      ],
+      "visual": {
+        "section_id": "lab",
+        "kind": "stepper",
+        "caption": "三份作业都已提交。往前拨动时钟，只在整份印完时把它计入取件数。",
+        "steps": [
+          {
+            "label": "第 0 分钟 · 开始打印",
+            "status": "第 0 分钟，三份都已收到回执，打印机接下第一份。",
+            "boxes": [
+              {
+                "title": "正在打印",
+                "value": "讲义，需 2 分钟",
+                "active": true
+              },
+              {
+                "title": "排队等印",
+                "value": "报告、海报",
+                "active": false
+              },
+              {
+                "title": "可以取走",
+                "value": "0 份",
+                "active": false
+              }
+            ]
+          },
+          {
+            "label": "第 2 分钟 · 讲义印完",
+            "status": "第 2 分钟，讲义印完，终于轮到你的报告。",
+            "boxes": [
+              {
+                "title": "正在打印",
+                "value": "报告，需 1 分钟",
+                "active": true
+              },
+              {
+                "title": "排队等印",
+                "value": "海报",
+                "active": false
+              },
+              {
+                "title": "可以取走",
+                "value": "讲义",
+                "active": true
+              }
+            ]
+          },
+          {
+            "label": "第 3 分钟 · 报告印完",
+            "status": "第 3 分钟，报告印完，海报上机，等待队列空了。",
+            "boxes": [
+              {
+                "title": "正在打印",
+                "value": "海报，需 2 分钟",
+                "active": true
+              },
+              {
+                "title": "排队等印",
+                "value": "无人排队",
+                "active": false
+              },
+              {
+                "title": "可以取走",
+                "value": "讲义、报告",
+                "active": true
+              }
+            ]
+          },
+          {
+            "label": "第 5 分钟 · 海报印完",
+            "status": "第 5 分钟，最后一份也印完了，打印机空闲。",
+            "boxes": [
+              {
+                "title": "正在打印",
+                "value": "空闲",
+                "active": false
+              },
+              {
+                "title": "排队等印",
+                "value": "无人排队",
+                "active": false
+              },
+              {
+                "title": "可以取走",
+                "value": "全部 3 份",
+                "active": true
+              }
+            ]
+          }
+        ]
+      },
+      "guided_predictions": [
+        {
+          "id": "pred_06024_short",
+          "prompt": "第 0 分钟三份都已交好，到第 1 分钟时，这份只需印 1 分钟的报告怎么样了？",
+          "options": [
+            {
+              "id": "done",
+              "label": "已经印完"
+            },
+            {
+              "id": "wait",
+              "label": "已提交，还在等"
+            },
+            {
+              "id": "refuse",
+              "label": "还不能提交"
+            }
+          ],
+          "feedback_by_option": {
+            "done": "1 分钟是它自己占用机器的时间，前面还有一份讲义。",
+            "wait": "对，讲义要印到第 2 分钟，报告才能开始。",
+            "refuse": "输出井能先收下数据，打印机忙不妨碍这里的提交。"
+          },
+          "demo": {
+            "engine": "predict-choice",
+            "correct_option_id": "wait"
+          }
+        },
+        {
+          "id": "pred_06024_empty",
+          "prompt": "第 3 分钟刚过，等待队列空了。现在能取走海报吗？",
+          "options": [
+            {
+              "id": "yes",
+              "label": "能，队里没人了"
+            },
+            {
+              "id": "no",
+              "label": "还得再等"
+            }
+          ],
+          "feedback_by_option": {
+            "yes": "打印中的任务已经离开等待队列，队列空了也可能还有一份在印。",
+            "no": "对，海报才刚上机，到第 5 分钟才能整份取走。"
+          },
+          "demo": {
+            "engine": "predict-choice",
+            "correct_option_id": "no"
+          }
+        }
+      ],
+      "quick_card_bullets": [
+        "输出井在磁盘上暂存数据，后台程序按队列安排输出。",
+        "提交成功只表示已收件，一台独占打印机仍逐份打印。",
+        "启动前看设备、控制器，以及实际用到的通道。"
+      ],
+      "zero_typing_check": {
+        "schema": 1,
+        "kp": "KP-06-024",
+        "lessonTitle": "打印任务已提交，纸怎么还没出来？",
+        "misconceptions": {
+          "receipt": {
+            "belief": "我觉得收到提交成功的回执，就能到出纸口取走整份文件。"
+          },
+          "exclusive": {
+            "belief": "我觉得打印机被一个人占用时，别人连任务也交不上去。"
+          },
+          "copies": {
+            "belief": "我觉得每人有一台虚拟打印机，就能在同一台机器上同时印好几份作业。"
+          },
+          "idle": {
+            "belief": "我觉得看打印机能否开工，只看机器空不空就行，不用管实际连接了哪些设备资源。"
+          },
+          "queue": {
+            "belief": "我觉得任务一离开等待队列，就肯定已经全部印完。"
+          }
+        },
+        "scenarios": [
+          {
+            "id": "kp06024_primary",
+            "title": "午休前的两张回执",
+            "prompt": "只有一台打印机，按提交顺序连续打印，忽略切换时间。第 0 分钟，小程先提交实验册，打印机立即开印，需 4 分钟。第 1 分钟，小何成功提交封面，需印 1 分钟。没有其他作业。现在是第 2 分钟。",
+            "board": {
+              "instruction": "点出此刻与这两份作业相符的格子。",
+              "cells": [
+                {
+                  "id": "book",
+                  "group": "实验册",
+                  "label": "正在打印",
+                  "gloss": "占用唯一的打印机构"
+                },
+                {
+                  "id": "taken",
+                  "group": "实验册",
+                  "label": "可整本取走",
+                  "gloss": "已完成全部输出"
+                },
+                {
+                  "id": "saved",
+                  "group": "封面",
+                  "label": "已在输出井",
+                  "gloss": "待印数据已由系统保存"
+                },
+                {
+                  "id": "wait",
+                  "group": "封面",
+                  "label": "排队中",
+                  "gloss": "要等实验册印完"
+                },
+                {
+                  "id": "printing",
+                  "group": "封面",
+                  "label": "同时印封面",
+                  "gloss": "与实验册一起占用机器"
+                },
+                {
+                  "id": "leave",
+                  "group": "小何",
+                  "label": "可以继续写作业",
+                  "gloss": "封面已提交，后台会送印，小何不用等到出纸就能继续写作业。"
+                }
+              ],
+              "expected": [
+                "book",
+                "saved",
+                "wait",
+                "leave"
+              ],
+              "cellMisconception": {
+                "book": "copies",
+                "taken": "receipt",
+                "saved": "exclusive",
+                "wait": "copies",
+                "printing": "copies",
+                "leave": "exclusive"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "小何拿到回执，说明系统已经接收了封面。",
+                "holds": true,
+                "why": "提交时数据已暂存在输出井，后台会接手。"
+              },
+              {
+                "text": "封面只要 1 分钟，所以第 2 分钟肯定能拿到。",
+                "holds": false,
+                "why": "它要等到第 4 分钟才上机，第 5 分钟才印完。",
+                "misconception": "receipt"
+              },
+              {
+                "text": "第 4 分钟刚开始印封面时，等待队列可以是空的。",
+                "holds": true,
+                "why": "实验册已结束，封面已经上机，没有第三份等着。"
+              },
+              {
+                "text": "多给小何一台虚拟打印机就能让两份同时出纸。",
+                "holds": false,
+                "why": "虚拟打印机提供提交服务，实际执行的打印机构仍只有一套。",
+                "misconception": "copies"
+              }
+            ],
+            "cause": {
+              "stem": "实验册占着打印机，小何为什么还能完成提交？",
+              "options": [
+                {
+                  "text": "封面印得快，只要 1 分钟。",
+                  "causal": false,
+                  "whyNot": "即使换成厚讲义，只要暂存空间足够，也能先接收。"
+                },
+                {
+                  "text": "系统先把封面存入输出井，让后台稍后送印。",
+                  "causal": true
+                },
+                {
+                  "text": "打印机把两份作业同时印在不同的纸上。",
+                  "causal": false,
+                  "whyNot": "机器此刻只在印实验册。",
+                  "misconception": "copies"
+                },
+                {
+                  "text": "后台已经把封面移出了等待队列。",
+                  "causal": false,
+                  "whyNot": "它还在等，成功提交时并不要求立刻出队。",
+                  "misconception": "queue"
+                }
+              ]
+            }
+          },
+          {
+            "id": "kp06024_variant",
+            "title": "空闲的标签打印机",
+            "prompt": "仓库的标签打印机空闲，唯一的控制器正为扫描器服务，一次只能管一项操作，还要忙 2 分钟。这里没有专用通道。新标签已提交，排在队首，打印需 1 分钟。控制器一空就开印，忽略切换时间。",
+            "board": {
+              "instruction": "从现在开始计时，点出正确的状态和时刻。",
+              "cells": [
+                {
+                  "id": "free",
+                  "group": "当前资源",
+                  "label": "打印机空闲",
+                  "gloss": "此刻没有标签在印"
+                },
+                {
+                  "id": "busy",
+                  "group": "当前资源",
+                  "label": "控制器被占用",
+                  "gloss": "扫描器还要用 2 分钟"
+                },
+                {
+                  "id": "channel",
+                  "group": "当前资源",
+                  "label": "等通道释放",
+                  "gloss": "还要申请一条专用通道"
+                },
+                {
+                  "id": "queued",
+                  "group": "标签任务",
+                  "label": "已经收件",
+                  "gloss": "后台保存了标签任务"
+                },
+                {
+                  "id": "now",
+                  "group": "标签任务",
+                  "label": "现在就开印",
+                  "gloss": "队首作业直接启动"
+                },
+                {
+                  "id": "end",
+                  "group": "标签任务",
+                  "label": "3 分钟后印完",
+                  "gloss": "等待 2 分钟再印 1 分钟"
+                }
+              ],
+              "expected": [
+                "free",
+                "busy",
+                "queued",
+                "end"
+              ],
+              "cellMisconception": {
+                "free": "idle",
+                "busy": "idle",
+                "channel": "idle",
+                "queued": "exclusive",
+                "now": "idle",
+                "end": "receipt"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "标签排在第一位，前面没有别的打印任务。",
+                "holds": true,
+                "why": "此刻让它等待的是共用的控制器。"
+              },
+              {
+                "text": "控制器忙，刚才收到的提交回执就失效了。",
+                "holds": false,
+                "why": "收件已经完成，控制器忙只推迟实际启动。",
+                "misconception": "exclusive"
+              },
+              {
+                "text": "如果控制器现在就能接手，其他条件不变，1 分钟后就能印完。",
+                "holds": true,
+                "why": "去掉 2 分钟的资源等待，只剩标签自己的打印时间。"
+              },
+              {
+                "text": "即使控制器空了，也要等系统再装一条通道。",
+                "holds": false,
+                "why": "这条路径没有专用通道，控制器可直接接受启动命令。",
+                "misconception": "idle"
+              }
+            ],
+            "cause": {
+              "stem": "队首的标签为什么还要等 2 分钟才能开始印？",
+              "options": [
+                {
+                  "text": "标签要在磁盘上存满 2 分钟才能送印。",
+                  "causal": false,
+                  "whyNot": "输出井没有规定的最短存放时间。"
+                },
+                {
+                  "text": "排在队首说明上一份标签还没印完。",
+                  "causal": false,
+                  "whyNot": "题中打印机空闲，没有上一份正在印。",
+                  "misconception": "queue"
+                },
+                {
+                  "text": "这次打印必经的控制器暂时只能为扫描器服务。",
+                  "causal": true
+                },
+                {
+                  "text": "打印本身要花 1 分钟。",
+                  "causal": false,
+                  "whyNot": "这 1 分钟从开印起才算，解释不了开印前的等待。"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kp": "KP-06-035",
+      "title": "换了打印机，报名程序为什么不用改？",
+      "sections": [
+        {
+          "id": "name",
+          "label": "按名找设备",
+          "heading": "收件人写“教务处”，搬了办公室也能送到",
+          "paragraphs": [
+            "你给教务处送材料，信封上写的是“教务处”。暑假教务处从一楼搬到三楼，收发室只要更新房间对照表，信封上的字就不用改。",
+            "校运会报名程序也这样找打印机。它一直用 printer 这个逻辑设备名申请打印服务。系统查一张叫逻辑设备表的对照表，找到具体哪台机器来印，以及从哪里调用它的驱动程序。",
+            "旧机器换成新机器，管理员可以把 printer 改指向新机，配好相应驱动。只要新机支持原来的服务，程序仍能照常提交。这种做法叫设备独立性。至于谁有资格打印，系统还要另外检查。"
+          ],
+          "takeaway": "设备独立性让程序按逻辑名请求服务，系统负责找到实际设备和对应驱动。"
+        },
+        {
+          "id": "request",
+          "label": "先读名单",
+          "heading": "打印之前，报名程序先得拿到名单",
+          "paragraphs": [
+            "报名表上要印姓名，先得从磁盘读出名单。我们跟着这次 I/O（Input/Output，输入/输出）走一遍。假设内核暂存数据的缓冲区里没有名单，程序又必须等读完才能继续，这就是一次需要实际读盘的阻塞式读取。",
+            "报名程序调用 read 库函数，通过系统调用进入内核。内核检查请求、安排缓冲区，磁盘驱动再配置并启动控制器。到这里，读命令发下去了，姓名还没读回来。",
+            "等名单的报名进程进入阻塞态，让出 CPU。此时计分进程已经准备好，调度程序就可以选它去算跳远成绩。磁盘在读名单，CPU 在算分，两件事可以同时进行。"
+          ],
+          "takeaway": "阻塞式读取缺少数据时，请求者可以让出 CPU，其他就绪进程仍能运行。"
+        },
+        {
+          "id": "lab",
+          "label": "等到通知",
+          "heading": "名单读到了，为什么还没填进表格？",
+          "paragraphs": [
+            "这次由 DMA（Direct Memory Access，直接内存访问）硬件把名单从磁盘经控制器送进内核缓冲区。传送成功后，控制器发出完成中断。CPU 暂时停下手头的计算，执行内核的中断处理程序。",
+            "内核核对状态，唤醒报名进程。想想候诊室里等报告的人，报告到了，他就可以重新排队，至于什么时候轮到他，还得看医生叫号。报名进程也一样，刚被唤醒时处于就绪态。"
+          ],
+          "takeaway": "完成中断让内核有机会确认结果并唤醒请求者，唤醒后还要等调度。"
+        },
+        {
+          "id": "delivery",
+          "label": "交到手里",
+          "heading": "把命令和名单分开追一次",
+          "paragraphs": [
+            "轮到报名进程使用 CPU 后，它接着在内核里完成这次读取。内核把名单从内核缓冲区复制到程序指定的用户缓冲区，系统调用返回。现在程序才从自己的缓冲区取出姓名，填好表格，再向 printer 提交打印任务。",
+            "回头看，读请求经过库函数、系统调用入口、内核通用处理和驱动，最后到控制器。名单本身走的是另一条路。这次它从磁盘经控制器和 DMA 硬件进入内核缓冲区，再复制到用户缓冲区。沿途用不着给每段软件都留一份名单。"
+          ],
+          "takeaway": "命令按职责往下传，数据按缓冲区的安排交付，经过一层软件不代表复制一遍。"
+        }
+      ],
+      "visual": {
+        "section_id": "lab",
+        "kind": "stepper",
+        "caption": "单核电脑上的一次成功读取。这里约定唤醒后先让计分进程继续算一会儿，再调度报名进程。",
+        "steps": [
+          {
+            "label": "0 启动读盘",
+            "status": "请求已通过检查，磁盘驱动正在设置传送参数。",
+            "boxes": [
+              {
+                "title": "报名进程",
+                "value": "运行中",
+                "active": true
+              },
+              {
+                "title": "CPU 正忙什么",
+                "value": "执行驱动代码",
+                "active": true
+              },
+              {
+                "title": "名单的位置",
+                "value": "磁盘上",
+                "active": false
+              }
+            ]
+          },
+          {
+            "label": "1 等名单",
+            "status": "名单还没传完，报名进程暂时无法往下做。",
+            "boxes": [
+              {
+                "title": "报名进程",
+                "value": "阻塞",
+                "active": true
+              },
+              {
+                "title": "CPU 正忙什么",
+                "value": "计算跳远成绩",
+                "active": true
+              },
+              {
+                "title": "名单的位置",
+                "value": "正在传入内核缓冲区",
+                "active": false
+              }
+            ]
+          },
+          {
+            "label": "2 刚唤醒",
+            "status": "完成中断已处理完，名单已到内核，报名进程尚未获选。",
+            "boxes": [
+              {
+                "title": "报名进程",
+                "value": "就绪",
+                "active": true
+              },
+              {
+                "title": "CPU 正忙什么",
+                "value": "继续计分",
+                "active": true
+              },
+              {
+                "title": "名单的位置",
+                "value": "内核缓冲区",
+                "active": true
+              }
+            ]
+          },
+          {
+            "label": "3 交给程序",
+            "status": "报名进程获选，内核复制数据并返回，程序可以填表了。",
+            "boxes": [
+              {
+                "title": "报名进程",
+                "value": "运行中",
+                "active": true
+              },
+              {
+                "title": "CPU 正忙什么",
+                "value": "完成读取并填表",
+                "active": true
+              },
+              {
+                "title": "名单的位置",
+                "value": "用户缓冲区已有名单",
+                "active": true
+              }
+            ]
+          }
+        ]
+      },
+      "guided_predictions": [
+        {
+          "id": "pred_06035_name",
+          "prompt": "新机已经接好，但逻辑设备表里的 printer 仍指向已拆走的旧机。要保留程序里的原名，先改哪里？",
+          "options": [
+            {
+              "id": "app",
+              "label": "把程序里的名字换成新机编号"
+            },
+            {
+              "id": "table",
+              "label": "更新表项并核对驱动"
+            },
+            {
+              "id": "access",
+              "label": "给所有人开放打印权限"
+            }
+          ],
+          "feedback_by_option": {
+            "app": "这样又把程序绑到具体机器上了，题目还要求保留原名。",
+            "table": "对，让原名找到新机，再由合适的驱动发命令。",
+            "access": "放宽权限不能修正指向旧机的表项。"
+          },
+          "demo": {
+            "engine": "predict-choice",
+            "correct_option_id": "table"
+          }
+        },
+        {
+          "id": "pred_06035_wake",
+          "prompt": "名单已完整到达内核缓冲区，内核刚唤醒报名进程，尚未重新调度。它现在缺什么？",
+          "options": [
+            {
+              "id": "disk",
+              "label": "等磁盘再读一次"
+            },
+            {
+              "id": "cpu",
+              "label": "等 CPU 轮到它"
+            },
+            {
+              "id": "paper",
+              "label": "等打印机出纸"
+            }
+          ],
+          "feedback_by_option": {
+            "disk": "这次读取已经成功，内核里有完整名单。",
+            "cpu": "对，进程已经就绪，获选后才继续完成交付。",
+            "paper": "现在还在读名单，填好表后才会提交打印任务。"
+          },
+          "demo": {
+            "engine": "predict-choice",
+            "correct_option_id": "cpu"
+          }
+        }
+      ],
+      "quick_card_bullets": [
+        "逻辑名经系统映射找到物理设备和驱动，访问权限另查。",
+        "读盘等待时阻塞，唤醒后就绪，获选后运行。",
+        "本例的数据先到内核缓冲区，再到用户缓冲区，命令经过的层数不等于复制次数。"
+      ],
+      "zero_typing_check": {
+        "schema": 1,
+        "kp": "KP-06-035",
+        "lessonTitle": "换了打印机，报名程序为什么不用改？",
+        "misconceptions": {
+          "binding": {
+            "belief": "我觉得程序用的名字就是硬件地址，换机器就得改每个程序。"
+          },
+          "grant": {
+            "belief": "我觉得只要知道逻辑设备名，谁都能绕过权限检查。"
+          },
+          "freeze": {
+            "belief": "我觉得只要名单还没填进表，报名进程就一直阻塞，CPU 也只能停下来等。"
+          },
+          "wake": {
+            "belief": "我觉得完成中断一到，报名进程就会立刻抢到 CPU。"
+          },
+          "copy": {
+            "belief": "我觉得读请求每经过一层，那里就会多一份数据，所以唤醒时用户区早就有了名单。"
+          }
+        },
+        "scenarios": [
+          {
+            "id": "kp06035_primary",
+            "title": "报名处换机试印",
+            "prompt": "报名处换了打印机，新机支持同样的表格，但控制命令不同。管理员已把 printer 改指向新机并配好驱动，权限沿用原规则。老师有打印权限，访客没有，两人都用原来的报名程序试印。",
+            "board": {
+              "instruction": "点出换机后仍成立的映射和访问结果。",
+              "cells": [
+                {
+                  "id": "same",
+                  "group": "程序一侧",
+                  "label": "沿用 printer",
+                  "gloss": "报名程序仍使用原逻辑名"
+                },
+                {
+                  "id": "hard",
+                  "group": "程序一侧",
+                  "label": "写入新机地址",
+                  "gloss": "程序必须改用物理地址"
+                },
+                {
+                  "id": "mapping",
+                  "group": "系统一侧",
+                  "label": "表项指向新机",
+                  "gloss": "用旧名字查到新设备"
+                },
+                {
+                  "id": "driver",
+                  "group": "系统一侧",
+                  "label": "新驱动发命令",
+                  "gloss": "按新机要求组织控制信息"
+                },
+                {
+                  "id": "teacher",
+                  "group": "访问结果",
+                  "label": "老师可以提交",
+                  "gloss": "保留原有打印权限"
+                },
+                {
+                  "id": "guest",
+                  "group": "访问结果",
+                  "label": "访客也能提交成功",
+                  "gloss": "知道名称就能获准打印"
+                }
+              ],
+              "expected": [
+                "same",
+                "mapping",
+                "driver",
+                "teacher"
+              ],
+              "cellMisconception": {
+                "same": "binding",
+                "hard": "binding",
+                "mapping": "binding",
+                "driver": "binding",
+                "teacher": "grant",
+                "guest": "grant"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "换机前后，printer 可以指向不同的物理设备。",
+                "holds": true,
+                "why": "逻辑名由程序使用，对应哪台设备由系统的表项决定。"
+              },
+              {
+                "text": "应用没有改动，说明新旧打印机的控制命令一定相同。",
+                "holds": false,
+                "why": "新驱动可以用不同的命令实现同一项服务。",
+                "misconception": "binding"
+              },
+              {
+                "text": "访客和老师使用同一个名字，也可能收到不同的访问结果。",
+                "holds": true,
+                "why": "系统还会检查各自的访问权限。"
+              }
+            ],
+            "cause": {
+              "stem": "假定打印权限检查已经通过。新旧打印机的控制命令不同，为什么报名程序仍能使用原来的逻辑名 printer 和调用方式，不用改写代码？",
+              "options": [
+                {
+                  "text": "老师知道新机器摆在哪个房间。",
+                  "causal": false,
+                  "whyNot": "知道地点不能让程序生成新机的控制命令。"
+                },
+                {
+                  "text": "老师本来就有打印权限。",
+                  "causal": false,
+                  "whyNot": "权限只解释能否获准，无法解决两台机器命令不同的问题。",
+                  "misconception": "grant"
+                },
+                {
+                  "text": "系统把原逻辑名映射到新机，由配套驱动处理命令差异。",
+                  "causal": true
+                },
+                {
+                  "text": "逻辑名里藏着所有打印机的物理地址。",
+                  "causal": false,
+                  "whyNot": "具体目标要查系统维护的映射，名字本身没有列出硬件地址。",
+                  "misconception": "binding"
+                }
+              ]
+            }
+          },
+          {
+            "id": "kp06035_variant",
+            "title": "名单已到，计分还在继续",
+            "prompt": "这次只看打印前的读盘。单核电脑上，报名进程为等名单而阻塞，计分进程接着运行。磁盘已把名单送入内核缓冲区，完成中断已处理，报名进程已被唤醒。此刻计分进程继续运行，约定等报名进程获选后再复制给用户。",
+            "board": {
+              "instruction": "把画面停在此刻，点出进程状态和名单所在的位置。",
+              "cells": [
+                {
+                  "id": "blocked",
+                  "group": "报名进程",
+                  "label": "仍在阻塞",
+                  "gloss": "还在等这次磁盘传送"
+                },
+                {
+                  "id": "ready",
+                  "group": "报名进程",
+                  "label": "已经就绪",
+                  "gloss": "正在等调度"
+                },
+                {
+                  "id": "run",
+                  "group": "报名进程",
+                  "label": "正在运行",
+                  "gloss": "已开始填写报名表"
+                },
+                {
+                  "id": "count",
+                  "group": "单核 CPU",
+                  "label": "正在计分",
+                  "gloss": "继续执行计分进程的指令"
+                },
+                {
+                  "id": "kernel",
+                  "group": "数据交付",
+                  "label": "内核已有名单",
+                  "gloss": "这次传送已完成"
+                },
+                {
+                  "id": "user",
+                  "group": "数据交付",
+                  "label": "用户区已有新名单",
+                  "gloss": "读取结果已复制给报名程序"
+                }
+              ],
+              "expected": [
+                "ready",
+                "count",
+                "kernel"
+              ],
+              "cellMisconception": {
+                "blocked": "freeze",
+                "ready": "wake",
+                "run": "wake",
+                "count": "freeze",
+                "kernel": "copy",
+                "user": "copy"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "报名进程等数据时，计分进程可以使用 CPU。",
+                "holds": true,
+                "why": "阻塞的是缺名单的进程，计分进程有自己的数据可以处理。"
+              },
+              {
+                "text": "完成中断已经处理，说明报名程序的 read 一定返回了。",
+                "holds": false,
+                "why": "它还没获选，题设中的复制和返回都没发生。",
+                "misconception": "wake"
+              },
+              {
+                "text": "名单要在每一层软件里各复制一份才能交付。",
+                "holds": false,
+                "why": "请求由各层分工处理，本例数据从内核缓冲区复制到用户缓冲区即可。",
+                "misconception": "copy"
+              },
+              {
+                "text": "下一次选中报名进程后，它可以接着完成数据交付。",
+                "holds": true,
+                "why": "磁盘读取已成功，接下来可以从内核缓冲区向用户缓冲区复制。"
+              }
+            ],
+            "cause": {
+              "stem": "名单已读到，报名进程为什么还没开始填表？",
+              "options": [
+                {
+                  "text": "它还得等磁盘把同一份名单重新读一遍。",
+                  "causal": false,
+                  "whyNot": "这次传送已成功，内核缓冲区里已经有了所需数据。",
+                  "misconception": "freeze"
+                },
+                {
+                  "text": "每个软件层都得先保存自己的名单副本。",
+                  "causal": false,
+                  "whyNot": "命令的传递层次没有规定数据要逐层复制。",
+                  "misconception": "copy"
+                },
+                {
+                  "text": "计分进程还在运行，所以完成中断一定没来。",
+                  "causal": false,
+                  "whyNot": "CPU 可以处理完中断再继续计分。",
+                  "misconception": "wake"
+                },
+                {
+                  "text": "唤醒只让它回到就绪态，它还没获选去完成复制和返回。",
+                  "causal": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

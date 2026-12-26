@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>一个 S = 0，怎么让 B 等 A？</title>
+<style>
+:root{
+  --blue:#2f4ed1;
+  --ink:#202a40;
+  --muted:#647087;
+  --line:#dce3ef;
+  --soft:#f3f6ff;
+  --green:#16845c;
+  --orange:#a76512;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:#fff;
+  color:var(--ink);
+  font:15px/1.5 system-ui,-apple-system,
+  "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{max-width:720px;margin:auto;padding:14px 12px}
+h1{
+  font-size:clamp(21px,4.8vw,27px);
+  line-height:1.35;
+  margin:0 0 6px;
+}
+.intro{font-size:14px;color:var(--muted);margin:0 0 13px}
+.intro strong{color:var(--ink)}
+button{
+  font:inherit;
+  font-weight:700;
+  cursor:pointer;
+  min-height:44px;
+  border-radius:11px;
+}
+button:focus-visible{
+  outline:3px solid #91a5ff;
+  outline-offset:3px;
+}
+button:disabled{opacity:.55;cursor:default}
+.choices{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:9px;
+  margin-bottom:12px;
+}
+.choices button{
+  background:#fff;
+  border:1.5px solid var(--line);
+  color:var(--ink);
+}
+.choices button[aria-pressed="true"]{
+  background:var(--blue);
+  border-color:var(--blue);
+  color:#fff;
+}
+.board{
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:13px;
+}
+.top{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  margin-bottom:12px;
+}
+.top strong{font-size:15px}
+#progress{
+  font-size:12px;
+  font-weight:750;
+  color:var(--blue);
+  background:var(--soft);
+  border-radius:20px;
+  padding:5px 10px;
+  white-space:nowrap;
+}
+.processes{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+}
+.process{
+  min-width:0;
+  border:1.5px solid var(--line);
+  border-radius:13px;
+  padding:11px;
+  background:#fff;
+}
+.process.active{
+  border-color:var(--blue);
+  background:#f5f7ff;
+}
+.process.waiting{
+  border-color:#e4b66c;
+  background:#fffaf1;
+}
+.person{
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.avatar{
+  width:42px;
+  height:51px;
+  position:relative;
+  flex-shrink:0;
+}
+.head{
+  position:absolute;
+  top:0;
+  left:10px;
+  width:23px;
+  height:23px;
+  border:2px solid var(--ink);
+  border-radius:50%;
+  background:#ffe0bc;
+}
+.torso{
+  position:absolute;
+  bottom:0;
+  left:3px;
+  width:36px;
+  height:29px;
+  border:2px solid var(--ink);
+  border-radius:11px 11px 6px 6px;
+  background:var(--blue);
+  color:white;
+  text-align:center;
+  line-height:25px;
+  font-size:12px;
+  font-weight:800;
+}
+.p2 .torso{background:var(--green)}
+.name{font-size:18px;font-weight:800}
+.task{font-size:12px;color:var(--muted)}
+.state{
+  margin:10px 0;
+  min-height:43px;
+  padding:7px 4px;
+  border-radius:8px;
+  background:#f0f3f8;
+  font-size:13px;
+  font-weight:700;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  text-align:center;
+}
+.process.active .state{
+  color:var(--blue);
+  background:#e1e9ff;
+}
+.process.waiting .state{
+  color:#865900;
+  background:#fff0d2;
+}
+.code{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:center;
+  gap:5px;
+}
+.op{
+  font:700 14px ui-monospace,monospace;
+  padding:6px 10px;
+  border-radius:7px;
+  border:1px solid transparent;
+  background:#edf0f6;
+}
+.op.on{
+  color:var(--blue);
+  background:#e4eaff;
+  border-color:var(--blue);
+}
+.arrow{color:#8995aa}
+.metrics{
+  display:grid;
+  grid-template-columns:.7fr 1fr 1.2fr;
+  gap:8px;
+  margin-top:12px;
+}
+.metric{
+  min-width:0;
+  padding:10px 6px;
+  border:1px solid var(--line);
+  border-radius:11px;
+  background:#f8faff;
+  text-align:center;
+}
+.label{
+  font-size:12px;
+  font-weight:700;
+  color:var(--muted);
+}
+.value{
+  min-height:43px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:14px;
+  font-weight:750;
+  line-height:1.35;
+}
+#signal{
+  font-size:34px;
+  font-weight:850;
+  color:var(--blue);
+  font-variant-numeric:tabular-nums;
+}
+.green{color:var(--green)}
+.orange{color:var(--orange)}
+.action{
+  margin-top:12px;
+  min-height:91px;
+  padding:11px 13px;
+  border-left:4px solid var(--blue);
+  border-radius:0 10px 10px 0;
+  background:var(--soft);
+}
+.action strong{
+  display:block;
+  font-size:16px;
+  margin-bottom:3px;
+}
+.action p{
+  margin:0;
+  font-size:14px;
+  color:#46536b;
+}
+.controls{
+  display:flex;
+  gap:9px;
+  margin-top:12px;
+}
+.controls button{padding:9px 18px}
+#next{
+  flex:1;
+  background:var(--blue);
+  color:white;
+  border:1px solid var(--blue);
+}
+#reset{
+  background:#fff;
+  color:var(--ink);
+  border:1px solid #bcc7da;
+}
+#ending{
+  min-height:22px;
+  margin:12px 2px 0;
+  text-align:center;
+  color:var(--blue);
+  font-size:13px;
+  font-weight:700;
+}
+@media(max-width:390px){
+  main{padding:10px 7px}
+  .board{padding:10px 8px}
+  .processes{gap:7px}
+  .process{padding:9px 6px}
+  .person{gap:4px}
+  .avatar{transform:scale(.85);transform-origin:left center;width:37px}
+  .name{font-size:16px}
+  .task{font-size:11px}
+  .state{font-size:12px;min-height:48px}
+  .op{font-size:12px;padding:6px 7px}
+  .metrics{gap:5px}
+  .metric{padding:8px 3px}
+  .label{font-size:11px}
+  .value{font-size:12px;min-height:48px}
+  .action{min-height:105px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+  }
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>一个 S = 0，怎么让 B 等 A？</h1>
+
+<p class="intro">
+  P1 生成报告（A），P2 发送报告（B），各执行一次。
+  要求只有一个：<strong>A 完成后，B 才能执行。</strong>
+</p>
+
+<div class="choices" role="group" aria-label="选择运行顺序">
+  <button id="firstA" type="button" aria-pressed="true">A 先走</button>
+  <button id="firstB" type="button" aria-pressed="false">B 先走</button>
+</div>
+
+<section class="board" aria-label="一次性同步演示">
+
+  <div class="top">
+    <strong>两个进程，一次配合</strong>
+    <span id="progress">第 0 / 4 步</span>
+  </div>
+
+  <div class="processes">
+
+    <div class="process p1" id="card1">
+      <div class="person">
+        <div class="avatar" aria-hidden="true">
+          <div class="head"></div>
+          <div class="torso">P1</div>
+        </div>
+        <div>
+          <div class="name">P1</div>
+          <div class="task">生成报告</div>
+        </div>
+      </div>
+
+      <div class="state" id="state1">就绪 · 尚未执行</div>
+
+      <div class="code" aria-label="P1先执行A再执行V(S)">
+        <span class="op" id="opA">A</span>
+        <span class="arrow">→</span>
+        <span class="op" id="opV">V(S)</span>
+      </div>
+    </div>
+
+    <div class="process p2" id="card2">
+      <div class="person">
+        <div class="avatar" aria-hidden="true">
+          <div class="head"></div>
+          <div class="torso">P2</div>
+        </div>
+        <div>
+          <div class="name">P2</div>
+          <div class="task">发送报告</div>
+        </div>
+      </div>
+
+      <div class="state" id="state2">就绪 · 尚未执行</div>
+
+      <div class="code" aria-label="P2先执行P(S)再执行B">
+        <span class="op" id="opP">P(S)</span>
+        <span class="arrow">→</span>
+        <span class="op" id="opB">B</span>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="metrics">
+    <div class="metric">
+      <div class="label">信号量 S</div>
+      <output class="value" id="signal">0</output>
+    </div>
+
+    <div class="metric">
+      <div class="label">报告状态</div>
+      <div class="value" id="report">未生成</div>
+    </div>
+
+    <div class="metric">
+      <div class="label">通知状态</div>
+      <div class="value" id="notice">尚未发出</div>
+    </div>
+  </div>
+
+  <div class="action" aria-live="polite" aria-atomic="true">
+    <strong id="actionTitle">准备开始</strong>
+    <p id="actionText">
+      S 初始为 0。点击“下一步”，看看两个进程如何配合。
+    </p>
+  </div>
+
+  <div class="controls">
+    <button id="reset" type="button">重来</button>
+    <button id="next" type="button">下一步 →</button>
+  </div>
+
+</section>
+
+<p id="ending">
+  只用一个 S = 0，就能安排这次先后关系。
+</p>
+
+</main>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+let order = "A";
+let index = 0;
+
+/*
+  S：记录型信号量数值。
+  report：报告是否生成或发送。
+  notice：V通知的状态。
+  三者分别记录，不能混为一谈。
+*/
+
+const sequences = {
+  A: [
+    {
+      s:0,
+      p1:"A 完成 · 待通知",
+      p2:"就绪 · 尚未执行",
+      report:"已生成",
+      notice:"尚未发出",
+      who:1,
+      op:"A",
+      title:"① P1 完成 A",
+      text:"报告生成了！但还没执行 V(S)，所以 S 仍是 0。"
+    },
+    {
+      s:1,
+      p1:"V 完成 · 已结束",
+      p2:"就绪 · 尚未执行",
+      report:"已生成",
+      notice:"已发出 · 待接收",
+      who:1,
+      op:"V",
+      title:"② P1 执行 V(S)：0 → 1",
+      text:"还没人因 P(S) 阻塞，通知就先记在 S 里。"
+    },
+    {
+      s:0,
+      p1:"已完成",
+      p2:"P 通过 · 可以继续",
+      report:"已生成",
+      notice:"已接收",
+      who:2,
+      op:"P",
+      title:"③ P2 执行 P(S)：1 → 0",
+      text:"减后不是负数，P2 不必阻塞，可以继续执行 B。"
+    },
+    {
+      s:0,
+      p1:"已完成",
+      p2:"B 完成 · 已结束",
+      report:"已发送",
+      notice:"已接收",
+      who:2,
+      op:"B",
+      title:"④ P2 执行 B",
+      text:"报告成功发送！A 在 B 之前完成，S 保持 0。"
+    }
+  ],
+
+  B: [
+    {
+      s:-1,
+      p1:"就绪 · 尚未执行",
+      p2:"阻塞 · 等待通知",
+      report:"未生成",
+      notice:"尚未发出",
+      who:2,
+      op:"P",
+      waiting:true,
+      title:"① P2 执行 P(S)：0 → -1",
+      text:"减后小于 0，P2 阻塞。报告还没生成，B 不能执行。"
+    },
+    {
+      s:-1,
+      p1:"A 完成 · 待通知",
+      p2:"阻塞 · 等待通知",
+      report:"已生成",
+      notice:"尚未发出",
+      who:1,
+      op:"A",
+      waiting:true,
+      title:"② P1 完成 A",
+      text:"报告已经生成！但 V(S) 尚未执行，P2 仍在等待，S 仍是 -1。"
+    },
+    {
+      s:0,
+      p1:"V 完成 · 已结束",
+      p2:"已唤醒 · 就绪",
+      report:"已生成",
+      notice:"已送达 · P2 被唤醒",
+      who:1,
+      op:"V",
+      title:"③ P1 执行 V(S)：-1 → 0",
+      text:"加后 ≤ 0，唤醒 P2。注意：P2 只是就绪，还没有执行 B！"
+    },
+    {
+      s:0,
+      p1:"已完成",
+      p2:"B 完成 · 已结束",
+      report:"已发送",
+      notice:"已接收",
+      who:2,
+      op:"B",
+      title:"④ 调度到 P2，执行 B",
+      text:"P2 获得 CPU 后，从 P(S) 返回并执行 B。报告发送成功，S 仍是 0。"
+    }
+  ]
+};
+
+function initial(){
+  return {
+    s:0,
+    p1:"就绪 · 尚未执行",
+    p2:"就绪 · 尚未执行",
+    report:"未生成",
+    notice:"尚未发出",
+    who:0,
+    op:"",
+    waiting:false,
+    title:"准备开始",
+    text:"S 初始为 0。点击“下一步”，看看两个进程如何配合。"
+  };
+}
+
+let current = initial();
+
+function render(){
+  const done = index === 4;
+
+  $("signal").textContent = current.s;
+  $("state1").textContent = current.p1;
+  $("state2").textContent = current.p2;
+  $("report").textContent = current.report;
+  $("notice").textContent = current.notice;
+
+  $("report").classList.toggle(
+    "green",current.report !== "未生成"
+  );
+
+  $("notice").classList.toggle(
+    "green",
+    current.notice.includes("已送达") ||
+    current.notice === "已接收"
+  );
+
+  $("notice").classList.toggle(
+    "orange",current.notice.includes("待接收")
+  );
+
+  $("card1").classList.toggle(
+    "active",current.who === 1
+  );
+
+  $("card2").classList.toggle(
+    "active",current.who === 2 && !current.waiting
+  );
+
+  $("card2").classList.toggle(
+    "waiting",Boolean(current.waiting)
+  );
+
+  for(const op of ["A","V","P","B"]){
+    $("op"+op).classList.toggle(
+      "on",current.op === op
+    );
+  }
+
+  $("progress").textContent = `第 ${index} / 4 步`;
+  $("actionTitle").textContent = current.title;
+  $("actionText").textContent = current.text;
+
+  $("firstA").setAttribute(
+    "aria-pressed",String(order === "A")
+  );
+
+  $("firstB").setAttribute(
+    "aria-pressed",String(order === "B")
+  );
+
+  $("next").disabled = done;
+  $("next").textContent = done ? "演示结束" : "下一步 →";
+
+  $("ending").textContent = done
+    ? "两种运行先后都保证 A 完成后才执行 B。一次性同步，一个 S = 0 就够了。"
+    : "只用一个 S = 0，就能安排这次先后关系。";
+}
+
+function next(){
+  if(index >= 4)return;
+
+  current = {...sequences[order][index]};
+  index++;
+  render();
+}
+
+function reset(){
+  index = 0;
+  current = initial();
+  render();
+}
+
+function choose(value){
+  order = value;
+  reset();
+}
+
+$("next").addEventListener("click",next);
+$("reset").addEventListener("click",reset);
+
+$("firstA").addEventListener("click",()=>{
+  choose("A");
+});
+
+$("firstB").addEventListener("click",()=>{
+  choose("B");
+});
+
+render();
+</script>
+</body>
+</html>

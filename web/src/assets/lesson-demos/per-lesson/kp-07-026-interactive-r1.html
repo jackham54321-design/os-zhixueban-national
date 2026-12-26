@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第50课 · 文件的创建、打开、读写与关闭</title>
+<style>
+:root{
+  --b:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif
+}
+main{
+  width:100%;
+  max-width:850px;
+  margin:auto;
+  padding:14px 10px;
+  overflow-wrap:anywhere
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  margin:0 0 7px
+}
+p{margin:0}
+.intro,.note{
+  color:var(--muted);
+  font-size:13px;
+  line-height:1.65
+}
+.intro{margin-bottom:12px}
+button,input{font:inherit}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #91a5ff;
+  outline-offset:3px
+}
+button:disabled{opacity:.52;cursor:default}
+.modes,.permissions{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:7px
+}
+.modes button[aria-pressed=true],
+.permissions button[aria-pressed=true],
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white
+}
+.board{
+  margin-top:12px;
+  padding:14px;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  background:white
+}
+.heading{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:7px;
+  margin:0 0 9px
+}
+.heading strong{font-size:15px}
+.pill{
+  padding:4px 10px;
+  border-radius:20px;
+  background:#edf1ff;
+  color:var(--b);
+  font-size:12px;
+  font-weight:800
+}
+.inputs{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px
+}
+.field{min-width:0}
+.field label{
+  display:block;
+  font-size:12px;
+  font-weight:800;
+  margin-bottom:5px
+}
+.field input{
+  display:block;
+  width:100%;
+  min-width:0;
+  height:44px;
+  padding:7px 9px;
+  border:1.5px solid #aebbd0;
+  border-radius:10px;
+  color:var(--ink);
+  background:white;
+  font-weight:750
+}
+.field input[aria-invalid=true]{
+  border-color:#b8403a;
+  background:#fff7f5
+}
+.hint{
+  margin-top:6px;
+  font-size:12px;
+  color:var(--muted)
+}
+.permission-title{
+  margin:12px 0 6px;
+  font-size:13px;
+  font-weight:800
+}
+.permissions button[aria-pressed=true]{
+  border-color:var(--amber);
+  background:#fff0df;
+  color:#89500d
+}
+.permissions #rw[aria-pressed=true]{
+  border-color:var(--green);
+  background:#e8f7ef;
+  color:#075e50
+}
+.scene{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:9px;
+  margin-top:14px;
+  align-items:stretch
+}
+.card{
+  min-width:0;
+  border:1.5px solid var(--line);
+  border-radius:13px;
+  padding:12px;
+  background:white
+}
+.card.file-card{
+  border-top:4px solid var(--green);
+  background:#f5fbf7
+}
+.card.buffer-card{
+  border-top:4px solid var(--purple);
+  background:#faf7fd
+}
+.card-head{
+  display:flex;
+  justify-content:space-between;
+  gap:7px;
+  align-items:center;
+  flex-wrap:wrap
+}
+.card-head b{font-size:15px}
+.state-tag{
+  padding:4px 8px;
+  border-radius:20px;
+  background:#e3f5eb;
+  color:var(--green);
+  font-size:11px;
+  font-weight:800
+}
+.state-tag.closed{
+  background:#fff0df;
+  color:#89500d
+}
+.state-tag.absent{
+  background:#f0f2f6;
+  color:#536078
+}
+.file-name{
+  margin-top:11px;
+  font-size:clamp(17px,3vw,22px);
+  font-weight:850;
+  color:var(--green);
+  overflow-wrap:anywhere
+}
+.meta{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+  margin-top:9px
+}
+.meta div{
+  min-width:0;
+  padding:8px 5px;
+  border:1px solid #d8e5dc;
+  border-radius:9px;
+  background:white
+}
+.meta small{
+  display:block;
+  color:var(--muted);
+  font-size:11px
+}
+.meta strong{
+  display:block;
+  margin-top:3px;
+  font-size:16px;
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums
+}
+.content-label{
+  display:block;
+  margin-top:11px;
+  color:var(--muted);
+  font-size:12px;
+  font-weight:750
+}
+.content-paper{
+  display:flex;
+  align-items:center;
+  min-height:55px;
+  margin-top:6px;
+  padding:10px;
+  border:1.5px dashed #a7c9b6;
+  border-radius:10px;
+  background:white
+}
+.content-paper strong{
+  font:850 clamp(19px,4vw,27px) ui-monospace,
+    SFMono-Regular,Consolas,monospace;
+  color:var(--ink);
+  letter-spacing:.07em;
+  overflow-wrap:anywhere
+}
+.buffer-card .content-paper{
+  border-color:#c8b4df;
+  background:#fff
+}
+.buffer-card .content-paper strong{color:var(--purple)}
+#fileContent.empty,
+#userBuffer.empty{
+  color:#8190a1;
+  font-size:17px;
+  font-family:inherit;
+  font-weight:650;
+  letter-spacing:0
+}
+.operations{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:7px;
+  margin-top:12px
+}
+.operations button{font-size:13px}
+#open{border-color:var(--green);color:var(--green)}
+#read{border-color:var(--purple);color:var(--purple)}
+#write{border-color:var(--amber);color:#89500d}
+#close{border-color:#8794a8}
+#rename{border-color:#8f78af;color:#7753a5}
+#create{border-color:var(--b);color:var(--b)}
+.progress-box{
+  margin-top:12px;
+  padding:10px;
+  border:1px solid #dce3ee;
+  border-radius:11px;
+  background:#f8faff
+}
+.progress-box strong{
+  display:block;
+  font-size:14px
+}
+.progress-box p{
+  margin-top:4px;
+  font-size:12px;
+  color:var(--muted)
+}
+.controls{
+  display:grid;
+  grid-template-columns:1fr 1.5fr;
+  gap:8px;
+  margin-top:12px
+}
+#next{background:var(--b);color:white}
+#status{
+  margin-top:12px;
+  padding:11px 13px;
+  min-height:82px;
+  border-left:4px solid var(--b);
+  border-radius:0 10px 10px 0;
+  background:var(--soft)
+}
+#status strong{
+  display:block;
+  font-size:15px
+}
+#status p{
+  margin-top:4px;
+  font-size:13px;
+  color:#46536b
+}
+.note{margin-top:10px}
+@media(max-width:400px){
+  main{padding:9px 6px}
+  .board{padding:10px 7px}
+  .scene{grid-template-columns:1fr}
+  .card{padding:10px}
+  .operations{grid-template-columns:1fr 1fr}
+}
+@media(max-width:270px){
+  .inputs,.modes,.permissions{grid-template-columns:1fr}
+  .meta{grid-template-columns:1fr 1fr}
+  .controls{grid-template-columns:1fr}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important
+  }
+}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>打开文件以后，内容就到程序手里了吗？</h1>
+<p class="intro">
+  试着新建、打开、读取、写入和关闭一个小文件。
+  文件卡代表保存的对象，紫色纸条代表程序真正读到的数据。
+</p>
+
+<div class="modes" role="group" aria-label="选择初始文件场景">
+<button id="existing" type="button" aria-pressed="true">
+  已有 ABCD 文件
+</button>
+<button id="missing" type="button" aria-pressed="false">
+  文件尚不存在
+</button>
+</div>
+
+<section class="board">
+<div class="heading">
+<strong>文件名与访问条件</strong>
+<span class="pill" id="progress">准备开始</span>
+</div>
+
+<div class="inputs">
+<div class="field">
+<label for="targetName">打开 / 新建时使用的文件名</label>
+<input id="targetName" type="text" value="report.txt"
+maxlength="40" autocomplete="off" spellcheck="false">
+</div>
+<div class="field">
+<label for="newName">准备重命名为</label>
+<input id="newName" type="text" value="notes.txt"
+maxlength="40" autocomplete="off" spellcheck="false">
+</div>
+</div>
+<p class="hint">
+文件名限1～20个字符：英文字母、数字、下划线、
+连字符和点；不能包含路径分隔符。
+</p>
+
+<div class="permission-title">文件权限（新建时作为初始权限）</div>
+<div class="permissions" role="group" aria-label="选择文件权限">
+<button id="rw" type="button" aria-pressed="true">
+  可读写
+</button>
+<button id="ro" type="button" aria-pressed="false">
+  只读
+</button>
+</div>
+
+<div class="scene">
+<section class="card file-card" aria-label="模拟保存的文件对象">
+<div class="card-head">
+<b>文件对象 · 名字、属性和内容</b>
+<span class="state-tag closed" id="openState">已关闭</span>
+</div>
+<div class="file-name" id="fileName">report.txt</div>
+<div class="meta">
+<div><small>文件大小</small><strong id="fileSize">4 字符</strong></div>
+<div><small>访问权限</small><strong id="filePerm">可读写</strong></div>
+</div>
+<span class="content-label">文件中保存的内容</span>
+<div class="content-paper">
+<strong id="fileContent">ABCD</strong>
+</div>
+</section>
+
+<section class="card buffer-card" aria-label="程序读取结果">
+<div class="card-head">
+<b>用户程序 · 读取纸条</b>
+<span class="state-tag absent" id="bufferState">尚未读取</span>
+</div>
+<div class="file-name" style="color:var(--purple)">
+用户缓冲区
+</div>
+<div class="meta">
+<div><small>下次读取位置（从0起）</small><strong id="readPos">0</strong></div>
+<div><small>本次打开以来累计交付</small><strong id="delivered">0 字符</strong></div>
+</div>
+<span class="content-label">最近一次真正读取到的内容</span>
+<div class="content-paper">
+<strong id="userBuffer" class="empty">空</strong>
+</div>
+</section>
+</div>
+
+<div class="operations" role="group" aria-label="手动执行文件操作">
+<button id="create" type="button">新建空文件</button>
+<button id="open" type="button">打开</button>
+<button id="read" type="button">读取2字符</button>
+<button id="write" type="button">写入XY</button>
+<button id="close" type="button">关闭</button>
+<button id="rename" type="button">重命名</button>
+</div>
+
+<div class="progress-box">
+<strong>推荐操作路径</strong>
+<p id="guideHint">
+已有文件：打开 → 读取2字符 → 关闭。
+</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+</div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">report.txt 已存在，但尚未打开</strong>
+<p id="statusText">
+内容ABCD保存在文件中。打开文件不会自动把AB交到用户缓冲区。
+</p>
+</div>
+
+<p class="note">
+本实验只在网页JavaScript内存中模拟一个文件，不操作真实文件。
+写入XY约定覆盖文件开头两个字符，并将下次读取位置重置为0。
+重新打开也从位置0开始；读取到末尾不凭空产生字符。
+本例为简化演示，仅允许关闭时重命名。
+</p>
+<p class="note">
+普通文件保存内容；目录文件用于组织文件；特殊文件用于表示设备等对象。
+关闭窗口不是撕掉档案，文件还在。
+</p>
+</section>
+</main>
+
+<script>
+(function(){
+"use strict";
+
+const $=id=>document.getElementById(id);
+
+let preset="existing";
+let file=null;
+let opened=false;
+let selectedPerm="rw";
+
+let cursor=0;
+let buffer="";
+let delivered=0;
+let readAttempted=false;
+let wroteSinceOpen=false;
+let guideFinished=false;
+
+let title="";
+let explanation="";
+
+const safeName=/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,19}$/;
+
+function nameOf(id){
+  const value=$(id).value.trim();
+  return safeName.test(value)?value:null;
+}
+
+function permissionText(value){
+  return value==="rw"?"可读写":"只读";
+}
+
+function message(heading,body){
+  title=heading;
+  explanation=body;
+}
+
+function reset(){
+  file=preset==="existing"
+    ?{name:"report.txt",content:"ABCD",perm:"rw"}
+    :null;
+
+  opened=false;
+  selectedPerm="rw";
+  cursor=0;
+  buffer="";
+  delivered=0;
+  readAttempted=false;
+  wroteSinceOpen=false;
+  guideFinished=false;
+
+  $("targetName").value="report.txt";
+  $("newName").value="notes.txt";
+
+  if(file){
+    message(
+      "report.txt 已存在，但尚未打开",
+      "内容ABCD保存在文件中。打开文件不会自动把AB交到用户缓冲区。"
+    );
+  }else{
+    message(
+      "当前没有文件",
+      "直接打开会失败。必须先执行“新建空文件”，再打开和使用。"
+    );
+  }
+
+  render();
+}
+
+/*
+ * 所有操作共用同一状态机。
+ * 手动操作不会改变文件以外的隐含向导状态。
+ * 下一步根据当前真实状态决定操作。
+ */
+
+function createFile(){
+  const name=nameOf("targetName");
+
+  if(!name){
+    message(
+      "新建失败：文件名无效",
+      "请填写1～20个安全字符的文件名。原文件状态不变。"
+    );
+    return false;
+  }
+
+  if(file){
+    message(
+      "新建失败：文件已经存在",
+      "当前文件是 "+file.name+
+      "。本例只模拟一个文件对象，不能用“新建”覆盖它的内容。"
+    );
+    return false;
+  }
+
+  file={name,content:"",perm:selectedPerm};
+
+  message(
+    "已新建空文件 "+name,
+    "文件大小为0，权限为"+permissionText(file.perm)+
+    "。创建成功但仍处于关闭状态；需要再打开才能读取或写入。"
+  );
+
+  return true;
+}
+
+function openFile(){
+  const name=nameOf("targetName");
+
+  if(!name){
+    message(
+      "打开失败：文件名无效",
+      "请输入有效文件名。没有读取数据，也没有改变文件开闭状态。"
+    );
+    return false;
+  }
+
+  if(opened){
+    message(
+      "文件已经打开",
+      "本例一个程序只打开同一个文件一次。可以继续读写，或者先关闭。"
+    );
+    return false;
+  }
+
+  if(!file||file.name!==name){
+    message(
+      "打开失败：找不到 "+name,
+      "打开不会自动创建文件。"+
+      (file?"当前文件实际名称是 "+file.name+"。":"当前没有文件对象。")
+    );
+    return false;
+  }
+
+  opened=true;
+  cursor=0;
+  buffer="";
+  delivered=0;
+  readAttempted=false;
+  wroteSinceOpen=false;
+
+  message(
+    "已打开 "+name,
+    "文件内容尚未读取。下次读取位置为0，用户缓冲区仍为空，实际交付0字符。"
+  );
+
+  return true;
+}
+
+function readFile(){
+  if(!opened||!file){
+    message(
+      "读取失败：文件没有打开",
+      "read必须先有已打开的文件。本次没有向用户缓冲区交付数据。"
+    );
+    return false;
+  }
+
+  const start=cursor;
+  const piece=file.content.slice(cursor,cursor+2);
+
+  buffer=piece;
+  cursor+=piece.length;
+  delivered+=piece.length;
+  readAttempted=true;
+
+  if(piece.length===0){
+    message(
+      "已经读到文件末尾",
+      "从位置"+start+"开始，没有可读取的字符。本次交付0字符，累计交付仍为"+
+      delivered+"。"
+    );
+  }else{
+    message(
+      "读取成功："+piece,
+      "从位置"+start+"读取"+piece.length+
+      "字符，交付给用户缓冲区。下一读取位置为"+cursor+
+      "；本次打开以来累计交付"+delivered+"字符。"
+    );
+  }
+
+  return true;
+}
+
+function writeFile(){
+  if(!opened||!file){
+    message(
+      "写入失败：文件没有打开",
+      "必须先打开文件。文件内容和大小没有改变。"
+    );
+    return false;
+  }
+
+  if(file.perm==="ro"){
+    message(
+      "写入被拒绝：文件只读",
+      "可以打开和读取这个文件，但没有写权限。原内容"+
+      (file.content||"（空）")+"保持不变。"
+    );
+    return false;
+  }
+
+  const before=file.content;
+
+  file.content="XY"+file.content.slice(2);
+
+  cursor=0;
+  buffer="";
+  readAttempted=false;
+  wroteSinceOpen=true;
+
+  message(
+    "成功从头写入XY",
+    "原内容"+(before||"（空）")+"变为"+file.content+
+    "，大小为"+file.content.length+
+    "字符。读取位置已重置为0，下一次读取会从头开始。"
+  );
+
+  return true;
+}
+
+function closeFile(){
+  if(!opened){
+    message(
+      "关闭失败：当前没有打开的文件",
+      "没有需要关闭的文件使用过程，磁盘中的文件对象不受影响。"
+    );
+    return false;
+  }
+
+  opened=false;
+
+  message(
+    "已关闭 "+file.name,
+    "关闭结束了当前使用过程，没有删除文件。"+
+    "文件仍叫"+file.name+"，大小"+file.content.length+
+    "字符，内容"+(file.content||"为空")+"。"
+  );
+
+  return true;
+}
+
+function renameFile(){
+  if(!file){
+    message(
+      "重命名失败：文件不存在",
+      "必须先创建文件，才能改变它的名称。"
+    );
+    return false;
+  }
+
+  if(opened){
+    message(
+      "请先关闭再重命名",
+      "这是本实验的操作约束；文件内容尚未改变。"
+    );
+    return false;
+  }
+
+  const name=nameOf("newName");
+
+  if(!name){
+    message(
+      "重命名失败：新名称无效",
+      "请输入1～20个安全字符。文件名称和内容保持不变。"
+    );
+    return false;
+  }
+
+  const old=file.name;
+  file.name=name;
+
+  message(
+    "文件已从 "+old+" 改名为 "+name,
+    "内容"+(file.content||"为空")+"、大小和权限都没有改变。"+
+    "操作文件名输入框仍是原来的值；如果要再次打开，请填写新名称。"
+  );
+
+  return true;
+}
+
+function perform(action,manual){
+  let success=false;
+
+  if(action==="create")success=createFile();
+  else if(action==="open")success=openFile();
+  else if(action==="read")success=readFile();
+  else if(action==="write")success=writeFile();
+  else if(action==="close")success=closeFile();
+  else if(action==="rename")success=renameFile();
+
+  if(manual){
+    guideFinished=false;
+  }else if(action==="close"&&success){
+    guideFinished=true;
+  }
+
+  render();
+  return success;
+}
+
+/*
+ * 下一步不保存可能过期的固定指令编号。
+ * 直接依据当前文件、开闭与读写状态选择。
+ */
+function guidedNext(){
+  if(guideFinished)return;
+
+  if(!file){
+    perform("create",false);
+    return;
+  }
+
+  if(!opened){
+    perform("open",false);
+    return;
+  }
+
+  if(preset==="missing"&&!wroteSinceOpen){
+    if(file.perm==="ro"){
+      message(
+        "引导暂停：只读文件不能写入XY",
+        "可以手动读取空文件，或者切换为可读写后再继续本次引导。"+
+        "当前文件与读取位置保持不变。"
+      );
+      render();
+      return;
+    }
+
+    perform("write",false);
+    return;
+  }
+
+  if(!readAttempted){
+    perform("read",false);
+    return;
+  }
+
+  perform("close",false);
+}
+
+function guideAction(){
+  if(guideFinished)return "操作链完成";
+  if(!file)return "新建空文件";
+  if(!opened)return "打开 "+($("targetName").value.trim()||"目标文件");
+
+  if(preset==="missing"&&!wroteSinceOpen){
+    return file.perm==="ro"
+      ?"等待可写权限"
+      :"写入XY";
+  }
+
+  if(!readAttempted)return "读取2字符";
+
+  return "关闭文件";
+}
+
+function render(){
+  const exists=!!file;
+
+  $("fileName").textContent=exists?file.name:"尚不存在";
+  $("fileSize").textContent=exists
+    ?file.content.length+" 字符"
+    :"—";
+
+  $("filePerm").textContent=exists
+    ?permissionText(file.perm)
+    :"尚未创建";
+
+  $("fileContent").textContent=exists
+    ?(file.content||"空文件")
+    :"无文件内容";
+
+  $("fileContent").classList.toggle(
+    "empty",!exists||file.content.length===0
+  );
+
+  $("openState").textContent=!exists
+    ?"不存在"
+    :opened?"已打开":"已关闭";
+
+  $("openState").className="state-tag "+(
+    !exists?"absent":opened?"":"closed"
+  );
+
+  $("readPos").textContent=cursor;
+  $("delivered").textContent=delivered+" 字符";
+
+  $("userBuffer").textContent=buffer||"空";
+  $("userBuffer").classList.toggle("empty",!buffer);
+
+  $("bufferState").textContent=buffer
+    ?"已读取 "+buffer.length+" 字符"
+    :"当前为空";
+
+  $("progress").textContent=guideFinished
+    ?"操作链完成"
+    :opened?"文件已打开"
+    :exists?"文件已关闭":"文件不存在";
+
+  $("rw").setAttribute(
+    "aria-pressed",String(selectedPerm==="rw")
+  );
+  $("ro").setAttribute(
+    "aria-pressed",String(selectedPerm==="ro")
+  );
+
+  $("existing").setAttribute(
+    "aria-pressed",String(preset==="existing")
+  );
+  $("missing").setAttribute(
+    "aria-pressed",String(preset==="missing")
+  );
+
+  $("targetName").setAttribute(
+    "aria-invalid",
+    String(nameOf("targetName")===null)
+  );
+
+  $("newName").setAttribute(
+    "aria-invalid",
+    String(nameOf("newName")===null)
+  );
+
+  $("rename").disabled=opened;
+  $("next").disabled=guideFinished;
+
+  $("guideHint").textContent=(
+    preset==="existing"
+      ?"已有文件建议：打开 → 读取2字符 → 关闭。"
+      :"不存在文件建议：新建 → 打开 → 写入XY → 读取2字符 → 关闭。"
+  )+" 当前下一项："+guideAction()+"。";
+
+  $("next").textContent=guideFinished
+    ?"引导完成"
+    :"下一步："+guideAction()+" →";
+
+  $("statusTitle").textContent=title;
+  $("statusText").textContent=explanation;
+}
+
+$("existing").addEventListener("click",()=>{
+  preset="existing";
+  reset();
+});
+
+$("missing").addEventListener("click",()=>{
+  preset="missing";
+  reset();
+});
+
+for(const [id,permission] of [
+  ["rw","rw"],
+  ["ro","ro"]
+]){
+  $(id).addEventListener("click",()=>{
+    selectedPerm=permission;
+
+    if(file){
+      file.perm=permission;
+      message(
+        "文件权限改为"+permissionText(permission),
+        "本实验直接修改文件对象的权限属性，"+
+        "不改变名称、内容或大小。只读仍允许读取，但写入会被拒绝。"
+      );
+    }else{
+      message(
+        "新建文件的预设权限："+permissionText(permission),
+        "当前仍没有文件。这项设置将在创建空文件时成为文件权限。"
+      );
+    }
+
+    guideFinished=false;
+    render();
+  });
+}
+
+for(const action of [
+  "create","open","read","write","close","rename"
+]){
+  $(action).addEventListener("click",()=>{
+    perform(action,true);
+  });
+}
+
+$("targetName").addEventListener("input",()=>{
+  guideFinished=false;
+  render();
+});
+
+$("newName").addEventListener("input",render);
+
+$("next").addEventListener("click",guidedNext);
+$("reset").addEventListener("click",reset);
+
+reset();
+
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#fileName", "#fileSize", "#filePerm", "#fileContent", "#openState", "#readPos", "#userBuffer", "#delivered", "#guideHint", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

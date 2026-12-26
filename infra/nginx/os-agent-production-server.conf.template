@@ -1,0 +1,190 @@
+# Dedicated-origin production contract. Do not enable until the exact
+# os.uplinkwolf.cn DNS record and certificate are verified.
+server {
+    # Compatible with Ubuntu 24.04's Nginx 1.24 as well as newer versions.
+    # Newer Nginx may warn about this syntax; do not disable HTTP/2 to silence it.
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name os.uplinkwolf.cn;
+
+    ssl_certificate __TLS_FULLCHAIN__;
+    ssl_certificate_key __TLS_PRIVATE_KEY__;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:os_agent_tls:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    root __WEB_DIST__;
+    index index.html;
+
+    # Only build-generated, sandboxed course documents may be embedded.
+    # Their executable/style blocks are external, content-addressed resources.
+    location ~ ^/assets/course-diagram-[A-Za-z0-9_-]+\.html$ {
+        try_files $uri =404;
+        add_header Content-Security-Policy "default-src 'none'; script-src https://os.uplinkwolf.cn; style-src https://os.uplinkwolf.cn 'unsafe-inline'; style-src-elem https://os.uplinkwolf.cn; style-src-attr 'unsafe-inline'; img-src https://os.uplinkwolf.cn data:; font-src https://os.uplinkwolf.cn; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors https://os.uplinkwolf.cn" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Content-Security-Policy "default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # 题目视觉资产: 打开一套题面板会并行拉取每题 primary+supplemental
+    # (期末诊断一次 150+ 请求), 不适用 os_agent_edge 边缘限流, 否则 burst
+    # 桶瞬间打爆、429 挡死诊断; 认证与归属校验由后端路由依赖保持。
+    location ~ ^/api/v1/learning/sessions/[^/]+/stage-attempts/[^/]+/questions/[^/]+/assets/[^/]+/[^/]+$ {
+        client_max_body_size 64k;
+        proxy_pass http://127.0.0.1:8010;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # Temporarily pause public student registration. Existing login and password
+    # reset endpoints remain with the identity service below.
+    location = /api/v1/auth/register {
+        default_type application/json;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        return 403 '{"detail":{"code":"registration_paused"}}';
+    }
+    location = /api/v1/auth/register/ {
+        default_type application/json;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        return 403 '{"detail":{"code":"registration_paused"}}';
+    }
+    location = /api/v1/auth/send-code {
+        default_type application/json;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        return 403 '{"detail":{"code":"registration_paused"}}';
+    }
+    location = /api/v1/auth/send-code/ {
+        default_type application/json;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        return 403 '{"detail":{"code":"registration_paused"}}';
+    }
+
+    # A class may restore many already-authenticated sessions at once. Keep
+    # those reads in the bounded learning pool, not the password budget.
+    location = /api/v1/auth/session {
+        limit_req zone=os_agent_learning_ip burst=100 delay=20;
+        limit_req zone=os_agent_learning_global burst=120 delay=30;
+        limit_req_status 429;
+        client_max_body_size 64k;
+        proxy_pass http://127.0.0.1:8011;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # Identity routes are owned by the isolated 8011 process.  ^~ prevents a
+    # later regex or generic API location from silently routing them to runtime.
+    location ^~ /api/v1/auth/ {
+        limit_req zone=os_agent_auth_edge burst=60 nodelay;
+        limit_req zone=os_agent_password_global burst=120;
+        limit_req_status 429;
+        client_max_body_size 64k;
+        proxy_pass http://127.0.0.1:8011;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    location ^~ /api/v1/admin/roles/ {
+        limit_req zone=os_agent_edge burst=30 nodelay;
+        limit_req_status 429;
+        client_max_body_size 64k;
+        proxy_pass http://127.0.0.1:8011;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    location /api/ {
+        limit_req zone=os_agent_learning_ip burst=100 delay=20;
+        limit_req zone=os_agent_learning_global burst=120 delay=30;
+        limit_req_status 429;
+        client_max_body_size 64k;
+        proxy_pass http://127.0.0.1:8010/api/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 120s;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    location = /health/live {
+        proxy_pass http://127.0.0.1:8010/health/live;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-store" always;
+    }
+
+    location = /health/ready {
+        proxy_pass http://127.0.0.1:8010/health/ready;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Cache-Control "no-store" always;
+    }
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name os.uplinkwolf.cn;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/lib/letsencrypt;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 308 https://$host$request_uri;
+    }
+}

@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第44课 · 设备、控制器与通道</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{color:var(--muted);font-size:13px;line-height:1.65}.intro{margin-bottom:11px}
+button{font:inherit;font-weight:750;cursor:pointer;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);overflow-wrap:anywhere}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.group{margin-top:10px}
+.group>strong{display:block;font-size:13px;margin-bottom:5px}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.choices button[aria-pressed=true],#next{background:var(--b);color:white;border-color:var(--b)}
+.board{margin-top:12px;padding:13px;border:1.5px solid var(--line);border-radius:17px;background:white}
+.heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 9px}
+.heading strong{font-size:15px}
+.pill{padding:4px 10px;border-radius:20px;background:#edf1ff;color:var(--b);font-size:12px;font-weight:800}
+.path{padding:9px 10px;border:1px solid #dce3ef;border-radius:10px;background:#f8faff;margin-top:10px}
+.path small{display:block;color:var(--muted);font-size:11px}
+.path strong{display:block;margin-top:3px;color:#34466e;font-size:13px}
+.nodes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:12px}
+.node{min-width:0;padding:10px 6px;border:1.5px solid var(--line);border-radius:12px;background:white;text-align:center}
+.node:nth-child(1){--tone:var(--b);--wash:#edf1ff}
+.node:nth-child(2){--tone:var(--purple);--wash:#f1eafb}
+.node:nth-child(3){--tone:var(--amber);--wash:#fff0df}
+.node:nth-child(4){--tone:var(--green);--wash:#e8f7ef}
+.node.active{border-color:var(--tone);background:var(--wash)}
+.node b{display:block;font-size:14px;color:var(--tone)}
+.node small{display:block;font-size:11px;color:var(--muted);margin-top:5px}
+#channelCard[hidden]{display:none}
+.nodes.no-channel{grid-template-columns:repeat(3,minmax(0,1fr))}
+.registers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}
+.reg{min-width:0;padding:9px 6px;border:1px solid var(--line);border-radius:10px;background:#f8faff}
+.reg:nth-child(1){border-top:3px solid var(--amber)}
+.reg:nth-child(2){border-top:3px solid var(--green)}
+.reg:nth-child(3){border-top:3px solid var(--purple)}
+.reg small{display:block;font-size:11px;color:var(--muted)}
+.reg strong{display:block;font-size:13px;margin-top:5px;overflow-wrap:anywhere}
+#cswBox{margin-top:9px;padding:9px;border:1px solid #d5c8e6;border-radius:10px;background:#f7f2fc}
+#cswBox[hidden]{display:none}
+#cswBox small{display:block;color:var(--muted)}
+#csw{display:block;font-weight:800;color:var(--purple)}
+.result{margin-top:10px;padding:10px;border:1px solid #d9e3ee;border-radius:10px;background:#fafbfe}
+.result small{display:block;font-size:12px;color:var(--muted)}
+#result{display:block;font-size:15px;color:var(--b);margin-top:3px}
+.controls{display:flex;gap:8px;margin-top:12px}
+#next{flex:1}
+#status{margin-top:12px;min-height:83px;padding:11px 13px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+[hidden]{display:none!important}
+@media(max-width:390px){
+main{padding:9px 6px}.board{padding:10px 7px}
+.nodes,.nodes.no-channel{grid-template-columns:1fr 1fr}
+.registers{grid-template-columns:1fr}
+.reg{padding:7px 9px}
+}
+@media(max-width:260px){
+.choices,.nodes,.nodes.no-channel{grid-template-columns:1fr}
+.node{padding:8px}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+:is(.controls,.mode-group,.actions,.modes,.choices,.buttons,.tabs,.presets,.job,.row-actions,.operation-actions,.quick,.stepBar)>button{text-wrap:balance;min-height:44px}
+</style>
+</head>
+<body>
+<main>
+<h1>设备命令究竟由谁接力执行？</h1>
+<p class="intro">CPU、通道、控制器和设备分工不同。改变设备就绪条件，再逐步观察一条真实命令的执行。</p>
+
+<div class="group">
+<strong>① CPU 如何发起请求？</strong>
+<div class="choices" role="group" aria-label="命令组织方式">
+<button id="direct" type="button" aria-pressed="true">CPU直接启动控制器</button>
+<button id="channel" type="button" aria-pressed="false">CPU启动通道程序</button>
+</div>
+</div>
+<div class="group">
+<strong>② 选择设备请求</strong>
+<div class="choices" role="group" aria-label="设备请求">
+<button id="disk" type="button" aria-pressed="true">读磁盘 · 1块</button>
+<button id="printer" type="button" aria-pressed="false">打印字符 A</button>
+</div>
+</div>
+<div class="group">
+<strong>③ 当前设备能否接受命令？</strong>
+<div class="choices" role="group" aria-label="设备就绪条件">
+<button id="ready" type="button" aria-pressed="true">设备就绪</button>
+<button id="busy" type="button" aria-pressed="false">设备忙</button>
+</div>
+</div>
+<div class="group">
+<strong>④ 本次设备操作结果</strong>
+<div class="choices" role="group" aria-label="设备操作结果">
+<button id="normal" type="button" aria-pressed="true">正常完成</button>
+<button id="error" type="button" aria-pressed="false">设备报错</button>
+</div>
+</div>
+
+<section class="board">
+<div class="heading">
+<strong>命令执行现场</strong>
+<span class="pill" id="progress">第 0 / 5 步</span>
+</div>
+<div class="path">
+<small>命令路径 · 下发控制信息</small>
+<strong id="commandPath">CPU → 控制器 → 磁盘</strong>
+</div>
+<div class="path">
+<small>数据路径 · 与命令路径区分</small>
+<strong id="dataPath">磁盘 → 控制器数据寄存器 → 内存</strong>
+</div>
+
+<div class="nodes" id="nodes">
+<div class="node" id="cpuCard">
+<b>CPU</b><small id="cpuState">准备提交</small>
+</div>
+<div class="node" id="channelCard" hidden>
+<b>通道</b><small id="channelState">未启动</small>
+</div>
+<div class="node" id="controllerCard">
+<b>控制器</b><small id="controllerState">等待命令</small>
+</div>
+<div class="node" id="deviceCard">
+<b id="deviceName">磁盘</b><small id="deviceState">就绪</small>
+</div>
+</div>
+<p class="note" style="margin-top:8px" id="deviceType">
+磁盘：按传输单位属于块设备；按共享性质可作为共享设备，由系统协调访问。
+</p>
+
+<div class="heading" style="margin-top:14px"><strong>控制器硬件寄存器</strong></div>
+<div class="registers">
+<div class="reg"><small>控制 / 命令寄存器</small><strong id="commandReg">—</strong></div>
+<div class="reg"><small>数据寄存器</small><strong id="dataReg">—</strong></div>
+<div class="reg"><small>状态寄存器</small><strong id="statusReg">就绪 · 等待命令</strong></div>
+</div>
+<div id="cswBox" hidden>
+<small>通道状态字 CSW</small>
+<strong id="csw">尚未完成</strong>
+</div>
+<div class="result">
+<small>最终请求结果</small>
+<strong id="result">尚无完成通知</strong>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">CPU 准备发起读磁盘请求</strong>
+<p id="statusText">控制器是硬件，它负责接收命令并控制设备；设备完成后才会发出中断通知。</p>
+</div>
+<p class="note">本图将磁盘读简化为1块4个数据单位，字符打印简化为1个字符。设备可共享不代表底层所有操作都能同时进行。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let config="direct",kind="disk",failure=false,deviceReady=true;
+let index=0,accepted=false,cpu,channel,controller,device,command,data,status,csw,result,title,explain;
+function steps(){
+const list=["submit"];
+if(config==="channel")list.push("channel");
+return list.concat(["controller","action","state","irq"]);
+}
+function reset(){
+index=0;accepted=false;
+cpu="准备提交";channel="尚未启动";controller="等待命令";
+device=deviceReady?"就绪":"忙";
+command="—";data="—";
+status=deviceReady?"就绪 · 等待命令":"忙 · 暂不能接收命令";
+csw="尚未完成";result="尚无完成通知";
+title="CPU 准备发起"+(kind==="disk"?"磁盘读":"字符打印")+"请求";
+explain="先提交请求；控制器必须等设备就绪才能正式接受执行。";
+render();
+}
+function step(){
+const plan=steps();
+if(index>=plan.length)return;
+const action=plan[index];
+if(action==="submit"){
+cpu=config==="channel"?"已提交通道程序":"已提交控制命令";
+title="CPU 提交 I/O 请求";
+explain=config==="channel"?
+"CPU 发起通道程序，由通道组织后续设备命令。":
+"CPU 直接启动控制器，控制器仍须检查设备是否就绪。";
+}else if(action==="channel"){
+channel="执行通道程序 · 下发命令";
+title="通道执行命令序列";
+explain="通道接管本次命令组织，再把设备命令交给控制器；通道不取代控制器硬件。";
+}else if(action==="controller"){
+if(!deviceReady){
+controller="等待设备就绪";
+status="设备忙 · 命令未执行";
+title="设备仍忙，控制器无法启动";
+explain="本次下一步只是检查状态。设备不就绪，不能制造完成结果；请设置为“设备就绪”后重试。";
+render();return;
+}
+accepted=true;
+command=kind==="disk"?"读取磁盘块 · 4单位":"打印字符 A";
+controller="命令已接收 · 控制设备";
+status="正在执行";
+device="正在执行";
+title="控制器硬件接收命令";
+explain="命令写入控制寄存器，控制器据此驱动"+(kind==="disk"?"磁盘":"打印设备")+"。";
+}else if(action==="action"){
+if(failure){
+device="操作异常";
+data="无有效结果";
+title="设备执行时发生错误";
+explain="设备动作失败，不能把数据寄存器当作成功数据。仍需记录错误状态并报告完成中断。";
+}else{
+device="动作完成 · 待确认状态";
+data=kind==="disk"?"已接收1块 · 4单位":"字符 A 已送达打印设备";
+title=kind==="disk"?"磁盘读出一块数据":"打印设备完成字符 A";
+explain=kind==="disk"?
+"数据经控制器数据寄存器送往内存；命令下发方向和数据流向不同。":
+"字符从内存经控制器送往打印设备；数据流向与磁盘读不同。";
+}
+}else if(action==="state"){
+status=failure?"完成 · 错误":"完成 · 正常";
+controller=failure?"记录失败状态":"记录完成状态";
+device="就绪 · 本次操作结束";
+if(config==="channel")csw=failure?"完成 · 错误":"完成 · 正常";
+title="控制器更新完成状态";
+explain=(failure?"记录设备错误，不提供成功数据。":"记录本次操作正常完成。")+
+(config==="channel"?" 通道状态字CSW同步标明完成状态。":"")+" 下一步通知CPU。";
+}else if(action==="irq"){
+cpu="收到完成中断";
+result=failure?"操作失败 · 没有成功数据":
+kind==="disk"?"成功 · 已读入磁盘块4单位":"成功 · 已打印字符 A";
+title=failure?"完成中断报告失败":"完成中断报告成功";
+explain="中断把最终状态报告给CPU；"+
+(failure?"本次不产生成功输出。":"本次请求完成。");
+}
+index++;
+render();
+}
+function render(){
+const plan=steps(),next=plan[index];
+$("progress").textContent="第 "+index+" / "+plan.length+" 步";
+$("commandPath").textContent=config==="channel"?
+"CPU → 通道 → 控制器 → "+(kind==="disk"?"磁盘":"打印设备"):
+"CPU → 控制器 → "+(kind==="disk"?"磁盘":"打印设备");
+$("dataPath").textContent=kind==="disk"?
+"磁盘 → 控制器数据寄存器 → 内存":
+"内存 → 控制器数据寄存器 → 打印设备";
+$("cpuState").textContent=cpu;
+$("channelState").textContent=channel;
+$("controllerState").textContent=controller;
+$("deviceState").textContent=device;
+$("deviceName").textContent=kind==="disk"?"磁盘":"打印设备";
+$("commandReg").textContent=command;
+$("dataReg").textContent=data;
+$("statusReg").textContent=status;
+$("csw").textContent=csw;
+$("result").textContent=result;
+$("cswBox").hidden=config!=="channel";
+$("channelCard").hidden=config!=="channel";
+$("nodes").classList.toggle("no-channel",config!=="channel");
+$("deviceType").textContent=kind==="disk"?
+"磁盘：按传输单位属于块设备；按共享性质可作为共享设备，由系统协调访问。":
+"本例打印设备：按传输单位属于字符设备；按共享性质作为独占设备使用。";
+for(const [id,on] of [
+["direct",config==="direct"],["channel",config==="channel"],
+["disk",kind==="disk"],["printer",kind==="printer"],
+["ready",deviceReady],["busy",!deviceReady],
+["normal",!failure],["error",failure]
+])$(id).setAttribute("aria-pressed",String(on));
+for(const id of ["ready","busy"])$(id).disabled=accepted;
+for(const id of ["cpuCard","channelCard","controllerCard","deviceCard"]){
+$(id).classList.remove("active");
+}
+const owner=next==="submit"||next==="irq"?"cpuCard":
+next==="channel"?"channelCard":next==="controller"||next==="state"?"controllerCard":"deviceCard";
+if(next)$(owner).classList.add("active");
+$("next").disabled=index===plan.length;
+$("next").textContent=index===plan.length?"操作结束":"下一步 →";
+$("statusTitle").textContent=title;
+$("statusText").textContent=explain;
+}
+for(const id of ["direct","channel"])$(id).addEventListener("click",()=>{
+config=id;reset();
+});
+for(const id of ["disk","printer"])$(id).addEventListener("click",()=>{
+kind=id;reset();
+});
+for(const id of ["normal","error"])$(id).addEventListener("click",()=>{
+failure=id==="error";reset();
+});
+for(const id of ["ready","busy"])$(id).addEventListener("click",()=>{
+if(accepted)return;
+deviceReady=id==="ready";
+device=deviceReady?"就绪":"忙";
+status=deviceReady?"就绪 · 可接收命令":"忙 · 暂不能接收命令";
+title=deviceReady?"设备已就绪":"设备被设为忙";
+explain=deviceReady?"控制器下一次检查可正常接收命令。":
+"当前请求不能在设备忙时开始执行，需要等待并重试。";
+render();
+});
+$("next").addEventListener("click",step);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#cpuState", "#channelState", "#commandReg", "#dataReg", "#statusReg", "#deviceState", "#result", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第57课 · 文件系统的磁盘布局</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{width:100%;max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}
+.intro,.note{font-size:13px;color:var(--muted);line-height:1.65}
+.intro{margin-bottom:12px}
+button{min-width:0;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font:inherit;font-weight:750;cursor:pointer;overflow-wrap:anywhere}
+button:focus-visible{outline:3px solid #8fa5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.partitions{grid-template-columns:1fr 1fr;margin-bottom:10px}
+.choices button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.board{margin-top:11px;padding:13px;border:1.5px solid var(--line);border-radius:17px;background:white;box-shadow:0 3px 0 rgba(36,48,71,.05)}
+.heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;margin:0 0 9px}
+.heading strong{font-size:15px}
+.pill{padding:4px 10px;border-radius:20px;background:#edf1ff;color:var(--b);font-size:12px;font-weight:800}
+.global{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0}
+.global-card{min-width:0;padding:9px;border:1.5px solid #b6c4e6;border-radius:11px;background:#f7f9ff}
+.global-card.active{border-color:var(--b);background:#e7edff}
+.global-card b{display:block;color:var(--b);font-size:14px}
+.global-card small{display:block;margin-top:4px;color:#526078;font-size:12px;overflow-wrap:anywhere}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:11px 0}
+.metric{min-width:0;padding:9px 5px;text-align:center;border:1px solid var(--line);border-radius:10px;background:#f8faff}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--purple)}
+.metric:nth-child(3){border-top:3px solid var(--green)}
+.metric small{display:block;color:var(--muted);font-size:11px}
+.metric strong{display:block;font-size:clamp(17px,3vw,22px);font-variant-numeric:tabular-nums}
+#freeCount{color:var(--green)}
+#usedCount{color:var(--purple)}
+.super{border:1px solid #c7b8e3;border-radius:10px;background:#f7f3fd;padding:9px 11px;margin-top:9px}
+.super b{display:block;color:var(--purple)}
+.super span{display:block;color:#53456d;font-size:13px;margin-top:4px}
+.strip{display:flex;height:39px;width:100%;border:1.5px solid #344058;border-radius:9px;background:#f1f3f7}
+.strip-part{flex-shrink:0;min-width:0;border-right:1px solid white;display:grid;place-items:center;color:white;font-size:10px;font-weight:850}
+.strip-part:last-child{border-right:0}
+.legend{display:flex;flex-wrap:wrap;gap:9px;font-size:11px;color:var(--muted);margin:7px 0}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:3px;border:1px solid #8a95a7}
+.segments{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:6px}
+.segment{min-width:0;border:1.5px solid var(--line);border-radius:10px;padding:8px;background:#fafbff}
+.segment.active{border-color:var(--b);background:#edf1ff}
+.segment b{display:block;font-size:13px}
+.segment small{display:block;font-size:11px;color:var(--muted);margin-top:3px}
+.segment strong{display:block;margin-top:3px;font-size:14px;font-variant-numeric:tabular-nums}
+.chain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}
+.chain-card{min-width:0;border:1px solid var(--line);border-radius:10px;background:#fff;padding:9px}
+.chain-card:nth-child(1){border-top:3px solid var(--amber)}
+.chain-card:nth-child(2){border-top:3px solid var(--purple)}
+.chain-card:nth-child(3){border-top:3px solid var(--green)}
+.chain-card small{display:block;font-size:11px;color:var(--muted)}
+.chain-card strong{display:block;font-size:13px;margin-top:4px;overflow-wrap:anywhere}
+.focus{margin-top:11px;padding:9px 10px;border:1px solid #dce3ee;border-radius:10px;background:#f8faff}
+.focus small{display:block;font-size:12px;color:var(--muted)}
+#currentLayer{display:block;color:var(--b);font-weight:850;font-size:15px;margin-top:3px}
+#lookupResult{display:block;font-size:13px;margin-top:4px;color:var(--green);overflow-wrap:anywhere}
+.controls{display:flex;gap:8px;margin-top:12px}
+#next{flex:1}
+#status{margin-top:11px;padding:11px 13px;min-height:78px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:9px}
+@media(max-width:390px){
+main{padding:9px 6px}.board{padding:9px 7px}
+.chain{grid-template-columns:1fr}
+.chain-card{padding:7px 9px}
+.global{grid-template-columns:1fr}
+}
+@media(max-width:260px){
+.choices{grid-template-columns:1fr}
+.metrics{grid-template-columns:1fr}
+.metric{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;gap:7px}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>磁盘上这么多“块”，各管什么？</h1>
+<p class="intro">沿传统MBR模型，切换分区和任务，观察全局引导、卷级管理与文件数据怎样各司其职。</p>
+
+<div class="heading"><strong>选择分区</strong></div>
+<div class="choices partitions" role="group" aria-label="选择分区">
+<button id="partitionA" type="button" aria-pressed="true">分区 A · 100块</button>
+<button id="partitionB" type="button" aria-pressed="false">分区 B · 80块</button>
+</div>
+<div class="heading"><strong>选择要执行的任务</strong></div>
+<div class="choices" role="group" aria-label="选择文件系统任务">
+<button data-task="boot" aria-pressed="true" type="button">启动定位</button>
+<button data-task="space" aria-pressed="false" type="button">管理空闲</button>
+<button data-task="lookup" aria-pressed="false" type="button">按名找数据</button>
+</div>
+
+<section class="board">
+<div class="heading">
+<strong>磁盘全局层</strong><span class="pill" id="progress">第 0 步</span>
+</div>
+<div class="global">
+<div class="global-card" id="mbrCard">
+<b>全局 MBR · 磁盘块 0</b>
+<small>只有一份；位于A、B两个分区之外</small>
+</div>
+<div class="global-card" id="tableCard">
+<b>MBR 内的分区表</b>
+<small>A：[1,101)；B：[101,181) · 全局块号</small>
+</div>
+</div>
+
+<div class="heading">
+<strong id="selectedPartition">分区 A · 卷内100块</strong>
+<span class="pill">以下用卷内相对块号</span>
+</div>
+<div class="metrics">
+<div class="metric"><small>分区总块数</small><strong id="totalCount">100</strong></div>
+<div class="metric"><small>已用块数</small><strong id="usedCount">60</strong></div>
+<div class="metric"><small>空闲块数</small><strong id="freeCount">40</strong></div>
+</div>
+<div class="super" id="superCard">
+<b>卷级超级块 · 不存文件正文</b>
+<span id="superCounts">总100 · 已用60 · 空闲40 · i-node区8块</span>
+</div>
+
+<div class="heading" style="margin-top:13px">
+<strong>分区内部的示意布局</strong><span class="pill" id="layoutRange">[0,100)</span>
+</div>
+<div class="strip" id="strip" aria-label="按卷内块地址排列的各区域"></div>
+<div class="legend">
+<span><i class="dot" style="background:#b35a13"></i>引导</span>
+<span><i class="dot" style="background:#7753a5"></i>管理元数据</span>
+<span><i class="dot" style="background:#2f4ed1"></i>已用数据</span>
+<span><i class="dot" style="background:#087c67"></i>空闲</span>
+</div>
+<div class="segments" id="segments"></div>
+
+<div class="heading" style="margin-top:13px">
+<strong>按文件名定位时的三段关系</strong>
+</div>
+<div class="chain">
+<div class="chain-card"><small>目录项</small><strong id="directoryInfo">尚未查找</strong></div>
+<div class="chain-card"><small>i-node / 属性与块指针</small><strong id="inodeInfo">尚未查找</strong></div>
+<div class="chain-card"><small>文件数据块</small><strong id="dataInfo">尚未读取</strong></div>
+</div>
+
+<div class="focus">
+<small>本步定位</small>
+<strong id="currentLayer">准备读取全局MBR</strong>
+<span id="lookupResult">尚无最终结果</span>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">MBR是磁盘全局结构</strong>
+<p id="statusText">先读唯一的全局MBR，再利用它的分区表定位所选分区。</p>
+</div>
+<p class="note">MBR位于磁盘第0扇区；图中的全局块号、区域大小与排列用于布局示意，具体布局依文件系统而定。空闲管理记录空闲状态；目录找名字、i-node给文件属性与块位置，超级块描述整个卷。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const volumes={
+A:{total:100,boot:1,super:1,map:1,dir:4,inode:8,data:45,free:40,
+   file:"report.txt",ino:12,blocks:[30,31],pieces:["ABCD","EFGH"],global:1},
+B:{total:80,boot:1,super:1,map:1,dir:3,inode:6,data:48,free:20,
+   file:"notes.txt",ino:9,blocks:[40,41],pieces:["WXYZ","1234"],global:101}
+};
+const colors={boot:"#b35a13",super:"#7753a5",map:"#9473b5",
+dir:"#b9a0d4",inode:"#7753a5",data:"#2f4ed1",
+allocated:"#4263d8",free:"#087c67"};
+const labels={boot:"引导块",super:"超级块",map:"空闲管理",
+dir:"目录区域",inode:"i-node区",data:"已占数据区",
+allocated:"本次分配",free:"空闲块区"};
+const paths={
+boot:["mbr","table","boot"],
+space:["super","map","allocate","release"],
+lookup:["directory","inode","data"]
+};
+let partition="A",task="boot",index=0,allocated=false;
+let active="",title="",explain="",lookupResult="";
+function volume(){return volumes[partition]}
+function used(v){return v.total-v.free+(allocated?1:0)}
+function free(v){return v.free-(allocated?1:0)}
+function reset(){
+index=0;allocated=false;active="";
+lookupResult="尚无最终结果";
+title=task==="boot"?"准备读取唯一的全局MBR":
+task==="space"?"准备检查卷级空闲信息":"准备按文件名查找数据";
+explain=task==="boot"?
+"先读全局MBR中的引导信息，再用其中的分区表定位选定分区。":
+task==="space"?
+"先读超级块，再查空闲管理信息，然后模拟分配和释放一块。":
+"先查目录项名字，再取得i-node属性与块位置，最后访问文件数据。";
+render();
+}
+function advance(){
+const sequence=paths[task];
+if(index>=sequence.length)return;
+const v=volume(),action=sequence[index];
+active=action;index++;
+if(action==="mbr"){
+title="① 读取全局MBR";
+explain="MBR位于整块磁盘的全局块0，包含全局分区表；不在A、B分区里各复制一份。";
+}else if(action==="table"){
+title="② 由全局分区表定位分区"+partition;
+explain="分区"+partition+"起始全局块"+v.global+
+"，长度"+v.total+"块；全局区间["+v.global+","+(v.global+v.total)+")。";
+}else if(action==="boot"){
+title="③ 定位分区"+partition+"的引导块";
+explain="已进入所选分区的卷内块0。它是分区的引导位置，不是全局MBR，也不是文件数据。";
+}else if(action==="super"){
+title="① 查卷级超级块";
+explain="分区"+partition+"的超级块描述总"+v.total+"块、已用"+
+used(v)+"块、空闲"+free(v)+"块等卷级信息；不保存普通文件的正文。";
+}else if(action==="map"){
+title="② 查空闲管理信息";
+explain="空闲管理标出卷内["+used(v)+","+v.total+
+")的空闲区域，共"+free(v)+"块。它负责记录空闲状态，不等于那"+free(v)+"个空闲块本身。";
+}else if(action==="allocate"){
+allocated=true;
+title="③ 从空闲区分配卷内块60";
+explain="第60块由空闲转为已分配。卷内已用"+
+used(v)+"块、空闲"+free(v)+"块，总数仍为"+v.total+"块。";
+}else if(action==="release"){
+allocated=false;
+title="④ 释放刚分配的卷内块60";
+explain="第60块重新空闲。已用"+used(v)+"、空闲"+free(v)+
+"，恢复分配前的状态。";
+}else if(action==="directory"){
+title="① 目录按名字找到 "+v.file;
+explain="目录项 "+v.file+" → i-node "+v.ino+
+"。这里取得名字到文件标识的联系，尚未读取正文。";
+}else if(action==="inode"){
+title="② i-node "+v.ino+"给出数据块位置";
+explain="文件长度8字符、权限rw，数据位于卷内块"+
+v.blocks.join("、")+"。i-node保存文件属性和块位置，不是文件名或正文。";
+}else if(action==="data"){
+lookupResult=v.pieces.join("");
+title="③ 读取数据块，得到 "+lookupResult;
+explain="从卷内块"+v.blocks[0]+"读到"+v.pieces[0]+
+"，块"+v.blocks[1]+"读到"+v.pieces[1]+
+"。目录、i-node与正文各承担不同作用。";
+}
+render();
+}
+function node(tag,cls,text){
+const el=document.createElement(tag);el.className=cls;
+if(text!==undefined)el.textContent=text;
+return el;
+}
+function draw(){
+const v=volume(),root=$("segments"),bar=$("strip");
+root.replaceChildren();bar.replaceChildren();
+let start=0;
+const parts=[
+["boot",v.boot],["super",v.super],["map",v.map],
+["dir",v.dir],["inode",v.inode],["data",v.data]
+];
+if(allocated)parts.push(["allocated",1]);
+parts.push(["free",free(v)]);
+const selectedKey=active==="table"||active==="mbr"?"":active==="directory"?"dir":
+active==="allocate"?"allocated":active==="release"?"free":active;
+for(const [key,length] of parts){
+if(!length)continue;
+const end=start+length;
+const section=node("div","segment"+(selectedKey===key?" active":""));
+section.append(node("b","",labels[key]));
+section.append(node("strong","",length+"块"));
+section.append(node("small","","["+start+","+end+")"));
+root.append(section);
+const part=node("span","strip-part");
+part.style.width=(length/v.total*100)+"%";
+part.style.background=colors[key];
+part.title=labels[key]+"：["+start+","+end+")，"+length+"块";
+if(length/v.total>=.1)part.textContent=String(length);
+bar.append(part);
+start=end;
+}
+}
+function render(){
+const v=volume(),actions=paths[task];
+$("selectedPartition").textContent="分区 "+partition+" · 卷内"+v.total+"块";
+$("totalCount").textContent=v.total;
+$("usedCount").textContent=used(v);
+$("freeCount").textContent=free(v);
+$("superCounts").textContent="总"+v.total+" · 已用"+used(v)+
+" · 空闲"+free(v)+" · i-node区"+v.inode+"块";
+$("layoutRange").textContent="[0,"+v.total+")";
+$("progress").textContent="第 "+index+" / "+actions.length+" 步";
+$("currentLayer").textContent=active?labels[active]||({
+mbr:"全局MBR",table:"全局分区表",directory:"目录项",
+allocate:"分配块60",release:"释放块60"
+}[active]||active):"尚未进入所选任务";
+$("lookupResult").textContent=lookupResult;
+$("directoryInfo").textContent=task==="lookup"&&index>=1?
+v.file+" → i-node "+v.ino:"尚未查找";
+$("inodeInfo").textContent=task==="lookup"&&index>=2?
+"权限rw · 长度8 · 块"+v.blocks.join("、"):"尚未查找";
+$("dataInfo").textContent=task==="lookup"&&index>=3?
+v.pieces[0]+" + "+v.pieces[1]:"尚未读取";
+$("mbrCard").classList.toggle("active",task==="boot"&&index===1);
+$("tableCard").classList.toggle("active",task==="boot"&&index===2);
+$("superCard").style.borderColor=task==="space"&&index===1?"#7753a5":"#c7b8e3";
+$("next").disabled=index===actions.length;
+$("next").textContent=index===actions.length?"本次任务完成":"下一步 →";
+$("statusTitle").textContent=title;$("statusText").textContent=explain;
+$("partitionA").setAttribute("aria-pressed",String(partition==="A"));
+$("partitionB").setAttribute("aria-pressed",String(partition==="B"));
+document.querySelectorAll("[data-task]").forEach(el=>
+el.setAttribute("aria-pressed",String(el.dataset.task===task)));
+draw();
+}
+$("partitionA").addEventListener("click",()=>{partition="A";reset()});
+$("partitionB").addEventListener("click",()=>{partition="B";reset()});
+document.querySelectorAll("[data-task]").forEach(el=>el.addEventListener("click",()=>{
+task=el.dataset.task;reset();
+}));
+$("next").addEventListener("click",advance);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#selectedPartition", "#superCounts", "#freeCount", "#usedCount", "#currentLayer", "#lookupResult", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

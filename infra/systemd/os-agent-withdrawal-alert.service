@@ -1,0 +1,24 @@
+[Unit]
+Description=Operating Systems Course Agent withdrawal persistence alert
+After=os-agent-api.service
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/etc/os-agent/os-agent-alert.env
+EnvironmentFile=/etc/os-agent/os-agent-withdrawal-alert.env
+LoadCredential=smtp_auth:/etc/os-agent/credentials/smtp_auth_code
+StateDirectory=os-agent-withdrawal-alert
+StateDirectoryMode=0700
+ExecStart=/www/os-agent-system/backend/.venv/bin/python -I -B -m os_agent_system.modules.operations.withdrawal_alert --state-dir %S/os-agent-withdrawal-alert --initial-since ${OS_AGENT_WITHDRAWAL_MONITOR_SINCE} --smtp-auth-file %d/smtp_auth
+TimeoutStartSec=45s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=true

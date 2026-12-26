@@ -1,0 +1,25 @@
+digraph PageFault {
+  graph [rankdir=TB, bgcolor="transparent", pad="0.2", nodesep="0.3", ranksep="0.42", fontname="PingFang SC"];
+  node [shape=box, style="rounded,filled", fillcolor="#edf4ed", color="#245c48", fontcolor="#193b30", fontname="PingFang SC", fontsize=14, margin="0.18,0.12"];
+  edge [color="#245c48", fontcolor="#245c48", fontname="PingFang SC", fontsize=12, arrowsize=0.8];
+
+  access [label="访问页 P：页表显示不在主存"];
+  legal [label="先检查地址与权限是否合法"];
+  error [label="非法：保护异常，不读盘补页", fillcolor="#fff1e9", color="#a4432f", fontcolor="#8a3525"];
+  frame [label="合法：找空闲页框；没有则选牺牲页"];
+  dirty [label="若需置换，牺牲页被修改？"];
+  writeback [label="是：先写回外存"];
+  load [label="否或写回完成：读入 P"];
+  update [label="更新页表与失效的 TLB 映射"];
+  restart [label="重启触发缺页的指令", fillcolor="#d8e9df"];
+
+  access -> legal;
+  legal -> error [label="否", color="#a4432f", fontcolor="#a4432f"];
+  legal -> frame [label="是"];
+  frame -> dirty;
+  dirty -> writeback [label="是"];
+  dirty -> load [label="否"];
+  writeback -> load;
+  load -> update;
+  update -> restart;
+}

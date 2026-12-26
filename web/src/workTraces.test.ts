@@ -51,8 +51,3 @@ it("uses server readiness and keeps other local appointments",()=>{
     {keys:{PV:"a"},items:[{skill:"PV",due:100,ready:false}]});
   expect(list).toEqual([{skill:"LRU",due:22},{skill:"PV",due:100,ready:false,key:"a"}]);
 });
-
-it("asks for a missing LOOK direction before attempting a trace",()=>{
-  for(const direction of ["", "？", "?"])
-    expect(()=>simulate("disk",{...samples.disk,direction})).toThrow(/UP.*DOWN/);
-});

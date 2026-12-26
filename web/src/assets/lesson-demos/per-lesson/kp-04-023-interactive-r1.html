@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第37课｜多级页表与段页式</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,26px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{font-size:13px;color:var(--muted);margin-bottom:11px}
+button{font:inherit;font-weight:750;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;color:var(--ink);background:white;cursor:pointer;overflow-wrap:anywhere}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.modes,.controls,.checks,.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.modes button[aria-pressed=true],#next{background:var(--b);color:white;border-color:var(--b)}
+.board{margin-top:11px;border:1.5px solid var(--line);border-radius:17px;background:white;padding:14px}
+[hidden]{display:none!important}
+h2{font-size:15px;margin:13px 0 8px}
+.tag{display:inline-block;padding:4px 9px;border-radius:20px;background:var(--soft);color:var(--b);font-size:12px;font-weight:800}
+.checks{grid-template-columns:repeat(3,minmax(0,1fr))}
+.checks label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px 6px;background:#f8faff;font-weight:700;min-height:44px}
+input[type=checkbox]{width:18px;height:18px;flex-shrink:0;accent-color:var(--b)}
+.stats,.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:11px}
+.stat,.step{min-width:0;border:1px solid var(--line);border-radius:10px;padding:9px 5px;text-align:center;background:#f8faff}
+.stat:nth-child(1){border-top:3px solid var(--b)}
+.stat:nth-child(2){border-top:3px solid var(--green)}
+.stat:nth-child(3){border-top:3px solid var(--amber)}
+.stat small,.step small{display:block;font-size:11px;color:var(--muted)}
+.stat strong,.step strong{display:block;font-size:clamp(16px,3vw,22px);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.stat:nth-child(2) strong{color:var(--green)}
+.mapping{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}
+.mapcard{min-width:0;padding:10px;border:1.5px solid #b9c7e5;border-radius:12px;background:#f6f8ff}
+.mapcard b{display:block;color:var(--b)}
+.mapcard span{display:block;margin-top:4px;font-size:12px;color:#46536b;overflow-wrap:anywhere}
+.field label{display:block;font-size:12px;font-weight:800;margin-bottom:5px}
+.field input,.field select{display:block;width:100%;min-width:0;height:44px;border:1.5px solid #aebbd0;border-radius:10px;padding:7px 9px;background:white;color:var(--ink);font:inherit;font-weight:750}
+.fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+.chooser{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chooser label{font-weight:800}
+.chooser select{min-height:44px;border:1.5px solid #aebbd0;border-radius:10px;padding:7px;background:white;font:inherit}
+.steps{grid-template-columns:repeat(4,minmax(0,1fr))}
+.step{border-top:3px solid var(--purple)}
+#physical{color:var(--b)}
+.controls{display:flex;gap:8px;margin-top:13px}
+#next{flex:1}
+#reset{background:white}
+#status{background:var(--soft);border-left:4px solid var(--b);border-radius:0 10px 10px 0;padding:11px;margin-top:11px;min-height:77px}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:10px}
+@media(max-width:360px){
+main{padding:9px 6px}
+.board{padding:9px 7px}
+.mapping,.stats{grid-template-columns:1fr}
+.stat{display:flex;justify-content:space-between;align-items:center;gap:7px;padding:7px 10px}
+.checks{grid-template-columns:1fr}
+.steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:260px){.fields,.modes{grid-template-columns:1fr}}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>页表太大，能只建用得到的部分吗？</h1>
+<p class="intro">先建稀疏多级页表，再试段页式：同样是分层查表，但索引来源不同。</p>
+
+<div class="modes" role="group" aria-label="选择实验">
+<button id="multi" type="button" aria-pressed="true">多级稀疏页表</button>
+<button id="segpage" type="button" aria-pressed="false">段页式转换</button>
+</div>
+
+<section class="board">
+<div id="multiPanel">
+<span class="tag">32位地址 · 4KiB页 · 4B页表项</span>
+<h2>选择实际建立映射的虚页</h2>
+<div class="checks">
+<label><input id="vpn1" type="checkbox" checked>虚页 1</label>
+<label><input id="vpn2" type="checkbox" checked>虚页 2</label>
+<label><input id="vpn1025" type="checkbox" checked>虚页 1025</label>
+</div>
+
+<div class="stats">
+<div class="stat"><small>根目录 + 下级表页</small><strong id="tableCount">3 页</strong></div>
+<div class="stat"><small>本例页表空间</small><strong id="tableBytes">12KiB</strong></div>
+<div class="stat"><small>平坦单级页表</small><strong id="flatBytes">4MiB</strong></div>
+</div>
+
+<h2>实际建立的目录与映射</h2>
+<div class="mapping" id="directory"></div>
+
+<div class="chooser">
+<label for="targetVpn">查找虚页</label>
+<select id="targetVpn">
+<option value="1">虚页 1</option>
+<option value="2">虚页 2</option>
+<option value="1025">虚页 1025</option>
+</select>
+</div>
+<p class="note">本例页内偏移固定为 4B。20位虚页号分成根索引10位、下级索引10位。</p>
+<p class="note">旁注：若是64位地址、4KiB页、4B/项，页号有52位；每级最多取10位，需要6级，顶层只有2位。这里不实际创建庞大页表。</p>
+</div>
+
+<div id="segPanel" hidden>
+<span class="tag">段表 → 段内页表 → 物理地址</span>
+<h2>选择段号、段内页号与偏移</h2>
+<div class="fields">
+<div class="field"><label for="seg">段号</label><input id="seg" type="text" inputmode="numeric" value="0"></div>
+<div class="field"><label for="segVpn">段内页号</label><input id="segVpn" type="text" inputmode="numeric" value="1"></div>
+<div class="field"><label for="segOffset">页内偏移 B</label><input id="segOffset" type="text" inputmode="numeric" value="4"></div>
+</div>
+<div class="mapping">
+<div class="mapcard"><b>段 0 · 页表</b><span>p0→F3，p1→F7</span></div>
+<div class="mapcard"><b>段 1 · 页表</b><span>p0→F5</span></div>
+</div>
+<p class="note">每段有自己的页表。段 1 没有建立 p1 映射；页内偏移必须在 [0,4096)B。</p>
+</div>
+
+<h2>逐步地址转换</h2>
+<div class="steps">
+<div class="step"><small id="label1">根目录索引</small><strong id="value1">—</strong></div>
+<div class="step"><small id="label2">下级表索引</small><strong id="value2">—</strong></div>
+<div class="step"><small id="label3">页框号</small><strong id="value3">—</strong></div>
+<div class="step"><small id="label4">物理地址</small><strong id="physical">—</strong></div>
+</div>
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">从根目录开始</strong>
+<p id="statusText">选择虚页，再依次检查两级页表映射。</p>
+</div>
+<p class="note" id="accessNote">无 TLB 的本例，成功转换并读取数据需根目录、下级页表、数据各访问内存一次，共3次。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const PAGE=4096,mappings={1:5,2:8,1025:9};
+const segmentTables={0:{0:3,1:7},1:{0:5}};
+let mode="multi",step=0,failed=false,values=["—","—","—","—"];
+let title="",text="";
+const parse=raw=>{
+const s=raw.trim();
+if(!/^[+-]?\d+$/.test(s))return null;
+const n=Number(s);
+return Number.isSafeInteger(n)?n:null;
+};
+function exists(v){return $("vpn"+v).checked}
+function resetTrace(){
+step=0;failed=false;values=["—","—","—","—"];
+title="准备逐级查表";
+text=mode==="multi"?"先计算根目录索引，再查下级页表。":"先查段表，再查对应段内页表。";
+render();
+}
+function reset(){
+mode="multi";
+for(const v of [1,2,1025])$("vpn"+v).checked=true;
+$("targetVpn").value="1";
+$("seg").value="0";$("segVpn").value="1";$("segOffset").value="4";
+resetTrace();
+}
+function renderDirectory(){
+const chosen=[1,2,1025].filter(exists);
+const roots=[...new Set(chosen.map(v=>Math.floor(v/1024)))];
+$("tableCount").textContent=(1+roots.length)+" 页";
+$("tableBytes").textContent=(4*(1+roots.length))+"KiB";
+$("flatBytes").textContent="4MiB";
+const box=$("directory");box.replaceChildren();
+if(!roots.length){
+const item=document.createElement("div");
+item.className="mapcard";
+item.textContent="仅保留根目录1页，没有下级表";
+box.append(item);
+return;
+}
+for(const root of roots){
+const card=document.createElement("div");
+card.className="mapcard";
+const name=document.createElement("b");
+name.textContent="根目录["+root+"] → 下级表";
+card.append(name);
+for(const vpn of chosen.filter(v=>Math.floor(v/1024)===root)){
+const line=document.createElement("span");
+line.textContent="下级["+vpn%1024+"]：p"+vpn+" → F"+mappings[vpn];
+card.append(line);
+}
+box.append(card);
+}
+}
+function advanceMulti(){
+const vpn=Number($("targetVpn").value);
+const root=Math.floor(vpn/1024),lower=vpn%1024;
+step++;
+if(step===1){
+values[0]=String(root);
+if(![1,2,1025].some(v=>exists(v)&&Math.floor(v/1024)===root)){
+failed=true;
+title="根目录["+root+"]未建立下级表";
+text="本实验没有该目录映射。它不等同于逻辑地址必然非法。";
+}else{
+title="根目录索引 "+root;
+text="根目录["+root+"]已建立下级页表；继续查下级索引。";
+}
+}else if(step===2){
+values[1]=String(lower);
+if(!exists(vpn)){
+failed=true;
+title="下级表["+lower+"]没有该虚页映射";
+text="虚页 "+vpn+" 未被勾选建立映射；此例不继续产生物理地址。";
+}else{
+title="下级索引 "+lower+" 命中";
+text="在根目录["+root+"]所指向的下级表查到虚页 "+vpn+"。";
+}
+}else if(step===3){
+values[2]="F"+mappings[vpn];
+title="查到物理页框 F"+mappings[vpn];
+text="页表项提供的是页框号，还要乘以4096求页框基址。";
+}else{
+values[3]=String(mappings[vpn]*PAGE+4);
+title="物理地址 "+values[3];
+text="F"+mappings[vpn]+" 的基址 "+mappings[vpn]*PAGE+
+" + 页内偏移4 = "+values[3]+"。";
+}
+}
+function advanceSegment(){
+const s=parse($("seg").value),p=parse($("segVpn").value);
+const d=parse($("segOffset").value);
+step++;
+if(step===1){
+if(s===null||!Object.hasOwn(segmentTables,String(s))){
+failed=true;title="段表检查失败";
+text="段号必须为0或1；不能继续访问不存在的段表项。";
+}else if(d===null||d<0||d>=PAGE){
+failed=true;title="页内偏移无效";
+text="偏移必须为整数且满足0≤d<4096；不能转换。";
+}else{
+values[0]="段 "+s;
+title="段表找到段 "+s+" 的页表";
+text="先确定所属段，再使用该段自己的页表查页号。";
+}
+}else if(step===2){
+if(p===null||!Object.hasOwn(segmentTables[s],String(p))){
+failed=true;title="段 "+s+" 的页 "+p+" 未建立映射";
+text="段表存在不代表段内任意页号都有页表项；在此停止。";
+}else{
+values[1]="p"+p;
+values[2]="F"+segmentTables[s][p];
+title="段内页表 p"+p+" → F"+segmentTables[s][p];
+text="查到了该段对应的物理页框。";
+}
+}else{
+const frame=segmentTables[s][p];
+values[3]=String(frame*PAGE+d);
+title="段页式转换成功："+values[3];
+text="页框基址 "+frame*PAGE+" + 偏移 "+d+" = "+values[3]+"。";
+}
+}
+function advance(){
+if(failed||step>=(mode==="multi"?4:3))return;
+if(mode==="multi")advanceMulti();
+else advanceSegment();
+render();
+}
+function render(){
+const multi=mode==="multi",total=multi?4:3;
+$("multiPanel").hidden=!multi;
+$("segPanel").hidden=multi;
+$("multi").setAttribute("aria-pressed",String(multi));
+$("segpage").setAttribute("aria-pressed",String(!multi));
+if(multi)renderDirectory();
+const labels=multi?
+["根目录索引","下级表索引","物理页框","物理地址"]:
+["段表项","段内页号","物理页框","物理地址"];
+for(let i=0;i<4;i++){
+$("label"+(i+1)).textContent=labels[i];
+$(i===3?"physical":"value"+(i+1)).textContent=values[i];
+}
+$("statusTitle").textContent=title;
+$("statusText").textContent=text;
+$("next").disabled=failed||step===total;
+$("next").textContent=failed?"查表停止":step===total?"转换完成":"下一步 →";
+$("accessNote").textContent=multi?
+"无TLB时，根目录、下级页表、数据各访问内存一次，共3次（仅指成功映射的访问）。":
+"无TLB的简化段页式：段表、页表、数据各访问内存一次，共3次，不代表更省访存。";
+}
+$("multi").addEventListener("click",()=>{mode="multi";resetTrace()});
+$("segpage").addEventListener("click",()=>{mode="segpage";resetTrace()});
+for(const v of [1,2,1025])$("vpn"+v).addEventListener("change",resetTrace);
+$("targetVpn").addEventListener("change",resetTrace);
+for(const id of ["seg","segVpn","segOffset"])$(id).addEventListener("input",resetTrace);
+$("next").addEventListener("click",advance);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#tableCount", "#tableBytes", "#value1", "#value2", "#value3", "#physical"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

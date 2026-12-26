@@ -1,0 +1,18 @@
+# ACME bootstrap for the dedicated origin. Keep the application unavailable
+# until DNS and the certificate are verified.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name os.uplinkwolf.cn;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/lib/letsencrypt;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        add_header Cache-Control "no-store" always;
+        return 503;
+    }
+}

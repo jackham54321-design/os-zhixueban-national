@@ -1,57 +1,40 @@
 # OS 智学伴
+面向高校专业课的私人 AI 教师 · 第九届传智杯 AI WEB 网页开发挑战赛
 
-**[评委请先读 · 体验入口与账号](./00-评委请先读-体验入口与账号.txt)**　｜　[立即核对一道题](https://jackham54321-design.github.io/os-zhixueban-national/)　｜　[体验操作系统交互课](https://os.uplinkwolf.cn/welcome/)
+[登录学习](https://os.uplinkwolf.cn/learn) · [免登录体验](https://os.uplinkwolf.cn/welcome/) · [作品介绍](docs/about/index.html)
 
-第九届传智杯 · AI WEB 网页开发挑战赛 · 国赛 B 组
+## 从一个判断开始
 
-上海海洋大学 · 智学内核 · 个人参赛，负责课程设计、开发与验证
+导航程序算出了新的路线，播报线程也会跟着向前执行一步吗？打开[线程课](https://os.uplinkwolf.cn/learn/points/KP-02-043?courseId=8983cfa6-07d5-438c-8eba-b3f2b91a4398&stageId=STG-02-2&pathType=beginner)，让 P1 写入数据，再执行一步，观察 P2 的书签。猜错时，把预测和模拟结果交给助教，确认问题后再发送。读完提示，关掉助教，换一道题独立判断。
 
-学生算错调度题时，最终答案只能告诉他算错了。OS 智学伴让他看见第一次分歧时有哪些进程就绪、各自还需运行多久，然后合上提示，独立完成一道新题。
+**离线先试**　直接打开 [docs/index.html](docs/index.html)。保留调度示例并点“逐步核对”，观察第二步发生了什么。此页只用浏览器内的确定性算法。要在本机运行三节合成示例课，请按 [public-demo/README.md](public-demo/README.md) 操作。它保留了此前公开的本机教学样例，与正式站的产品源码分开放置。
 
-## 先试一个反例
+## 任选一章
 
-解压后双击 [docs/index.html](docs/index.html)。页面在浏览器内计算，无需安装、登录或联网。保留示例并点「逐步核对」。
+初学 8 章的 64 个知识点、408 的 42 个知识点和期末复习的 25 个重点共用 67 节结构化课程。考研路线复用 39 节，增加 3 节。期末重点复用免打字自测。参见 [课程注册表](web/src/a2/unitRegistry.ts) 和 [概念图解](web/src/components/UnitConceptVisual.vue)。
 
-| 试什么 | 看什么 |
-| --- | --- |
-| CPU 调度 | 第 2 步，A 还剩 5，B 只需 4。示例作答全程符合 SJF，题目要求 SRTF。先选 B，再点「同样长」，看两条时间线怎样变化。 |
-| 磁盘调度 | 清空方向，系统会要求补条件。填 UP 后比较 LOOK 和 SSTF。 |
-| 进程同步 | B 执行 P 后信号量为负。沿队列继续，观察唤醒和运行的区别。 |
+课程输入独立提供时，前端验收基准为 137 个测试文件、1,332 项测试和 773 个构建文件。公开示例仍是单独的合成演示，不能替代完整课程输入。
 
-只有整份作答都符合另一条规则，才提示可能混用了算法。用「合上提示，换一道题」检验能否独立完成，换题后答案为空。新题首次排对后，再改一个条件检验判断。确认复练后，本浏览器会保留下一次练习的安排。到期重开同一页面即可继续。
+## 怎么核对结果
 
-## 运行带有学生账号的本机课程
+- [课程结构](web/src/a2/a2ProcessUnit.ts)、[自测与错因](web/src/components/ZeroTypingCheck.vue)、[双视图状态引擎](web/src/visuals/processThreadEngine.ts) 与 [助教入口](web/src/components/GlobalCourseAgent.vue) 串起预测、解释和独立变式。
+- [后端教学服务](backend/src/os_agent_system/modules/qa/course_agent_service.py) 处理课程范围和工具调用。[审计并发测试](backend/tests/test_denial_audit_concurrency.py) 覆盖学习位置更新与拒绝审计的锁竞争。
+- 模拟手写图片在 [samples/](samples/)。正式站登录并确认使用图像后，先传 paging.png，再传 correct.png。请勿上传真实个人信息。
+- 12 月 23 日在原前端 `65b8bbac643aa29c` 的两课脚本中，10/10 轮在 180 秒内完成，20/20 次回答返回。课程引用在全局问答中出现 10/10 次，在自测转入的问答中出现 3/10 次。普通提示挑战 4/5 直接给出答案，锁定账号的受限请求返回 HTTP 403。计时、识别和机制核验详见作品介绍。尚无学生群体学习增益结论。
 
-需要 Python 3.12–3.14、[uv](https://docs.astral.sh/uv/getting-started/installation/)、[Node.js 24](https://nodejs.org/) 和 pnpm 11。可用 `npm install -g pnpm@11.9.0` 安装指定版本。首次准备需访问 Python 和 npm 软件包源。请解压至可写目录，Windows 建议使用较短路径。进入含 start.py 的根目录。
+## 版本与资料边界
 
-| 平台 | 首次启动 | 首次完整自检 |
-| --- | --- | --- |
-| Windows，已装 Python 3.14 和启动器 | `py -3.14 start.py` | `py -3.14 start.py --check` |
-| macOS / Linux | `python3 start.py` | `python3 start.py --check` |
+[开发沿革](HISTORY.md) 记录早期开发缺口。公开历史沿用本地公开副本 653fbf2 的演进顺序，个人提交身份统一为团队署名。原始提交和投影提交见 [reproduction/revisions.json](reproduction/revisions.json)。全课统一版本 `0193929`，构建 `65a13d54d319c1cc`。原样课集成为 `3d78380`，独立审计修复为 `24759bf`。正式后端基于 12 月 20 日的 `0a6e35662d11c5db` 仅应用两个文件的补丁，指纹为 `1e75307fe75ab9e9`。开发分支包含其他未部署功能。
 
-Windows 如用其他支持版本，可将 `py -3.14` 换成对应的 `python`。打开 <http://127.0.0.1:4401/learn>，点「进入示例课」。学生由本机服务创建，无需输入密码。也可以启动后先点「开始第一课」，读分页地址转换，完成练习。
-
-1. 打开「问助教」，启用本机核对，进入「核对作业」。
-2. 保留 LRU 示例。第 6 步才看见累计缺页数不同，回到第 5 步预测应该换出哪一页。
-3. 查看两条规则的分歧，合上提示，换题自己算。还可试分页、银行家算法、调度和同步。
-
-按 Ctrl+C 停止。端口冲突可加 `--port 4402` 并改用该端口。再次启动可加 `--skip-setup`，代码或依赖改动后请重新完整构建。访问时使用 127.0.0.1。每次启动在系统临时目录新建 SQLite 环境，旧文件可能保留。本机单人使用，请勿输入真实个人资料或开放到公网。
-
-## 技术路径与复现边界
-
-- **网页**使用 Vue 3、TypeScript、Vite 和 Three.js。[作业台](web/src/components/WorkDesk.vue)连接题型与复练。[推演引擎](web/src/workTraces.ts)供课程和免安装页共用，后者通过 `node web/build-practice.mjs` 生成。
-- **服务**使用 FastAPI 和 SQLAlchemy。[本机入口](scripts/dev/local_demo.py)只监听回环地址，注入三节原创课与六道练习。服务端[作业核算](backend/src/os_agent_system/modules/qa/work_replay.py)与[教学工具](backend/src/os_agent_system/modules/qa/study_tools.py)承担可复算的判断。
-- **课程助教**的[上下文](backend/src/os_agent_system/modules/qa/course_agent_context.py)、[检索](backend/src/os_agent_system/modules/qa/course_agent_retrieval.py)、[提示设计](backend/src/os_agent_system/modules/qa/course_agent_prompt.py)和[服务编排](backend/src/os_agent_system/modules/qa/course_agent_service.py)用于结合课程材料组织追问。模型生成的解释与算法核算分开。公开示例不调用模型，不能据此验证在线问答质量、图片识别或跨设备同步。
-- **资料范围**见[历史映射](HISTORY.md)。保留公开源代码的真实演进，省略非公开教学资料、教学环境和学生数据。历史版本不一定能独立运行，请使用当前版本。公开交互课免登录，正式教学区的账号与本机体验学生不互通。
-
-## 配置和验证
-
-[变量模板](.env.example)列出本机演示设置，启动器自动配置，无需复制或填写密钥。依赖由 [Python 清单](backend/pyproject.toml)、[uv.lock](backend/uv.lock)、[前端清单](web/package.json) 和 [pnpm-lock.yaml](web/pnpm-lock.yaml) 锁定。首次启动执行锁定安装、类型检查和构建。`--check` 另验证登录、三课、核算、阶段测验及访问限制，验证后退出。
-
-在根目录运行以下检查。请先完成一次完整自检。
+根目录 web 和 backend 保留产品实现。试题、课程材料和受限示意图另行管理。此仓库没有课程库、真实用户数据、访问凭据或可直接部署的生产配置。单独下载即可运行离线推演和公开示例。**精确还原全部课程构建还需获得授权的输入**，文件路径与 SHA-256 见 [输入清单](reproduction/inputs.json)。已获授权者在全新解压副本运行以下命令，输入目录下应有 web、scripts 与 backend 子目录。前端复测会读入课程目录、图解规格和测试用课程数据。脚本仅从本地读取、先验哈希，不覆盖现有文件。补齐后的副本不得直接公开。
 
 ```sh
-pnpm --dir web exec vitest run
-uv run --project backend --no-sync python -m pytest backend/tests
-node web/build-practice.mjs --check
+python3 reproduction/load_inputs.py /path/to/authorized-inputs --web-only
+cd web
+pnpm install --frozen-lockfile
+pnpm exec vue-tsc --noEmit
+pnpm exec vitest run
+bash ../reproduction/build.sh
 ```
+
+Windows 用户可用 Git Bash。构建选择 production-r16，测试使用本机模拟。不要在正式数据库执行测试。上游第三方依赖的许可证随对应发行版提供。

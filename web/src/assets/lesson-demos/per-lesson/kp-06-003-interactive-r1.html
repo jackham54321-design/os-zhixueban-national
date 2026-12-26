@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第46课 · 设备管理软件的层次与职责</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{color:var(--muted);font-size:13px;line-height:1.65}.intro{margin-bottom:12px}
+button{font:inherit;font-weight:750;cursor:pointer;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);overflow-wrap:anywhere}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.group{margin-top:11px}
+.group>strong{display:block;font-size:13px;margin-bottom:6px}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.choices button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.board{margin-top:12px;padding:13px;border:1.5px solid var(--line);border-radius:17px;background:white}
+.heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;margin-bottom:9px}
+.heading strong{font-size:15px}
+.pill{padding:4px 10px;border-radius:20px;background:#edf1ff;color:var(--b);font-size:12px;font-weight:800}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.metric{min-width:0;padding:9px;border:1px solid var(--line);border-radius:11px;background:#f8faff}
+.metric small{display:block;color:var(--muted);font-size:12px}
+.metric strong{display:block;margin-top:4px;font-size:14px;overflow-wrap:anywhere}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--purple)}
+.path{padding:9px 10px;border:1px solid #dce3ee;border-radius:10px;background:#fafbff;margin-top:9px}
+.path small{display:block;font-size:11px;color:var(--muted)}
+.path strong{display:block;margin-top:3px;font-size:12px;color:#42516a}
+.section-title{font-size:14px;font-weight:800;margin:13px 0 7px}
+.layers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.layer{--tone:var(--b);--wash:#edf1ff;min-width:0;padding:10px 6px;border:1.5px solid var(--line);border-radius:12px;background:white;text-align:center}
+.layer:nth-child(2){--tone:var(--purple);--wash:#f1eafb}
+.layer:nth-child(3){--tone:var(--amber);--wash:#fff0df}
+.layer:nth-child(4){--tone:var(--green);--wash:#e8f7ef}
+.layer.active{border-color:var(--tone);background:var(--wash)}
+.layer b{display:block;font-size:13px;color:var(--tone)}
+.layer small{display:block;margin-top:6px;font-size:11px;color:var(--muted)}
+.hardware{margin-top:10px;padding:10px;border:1.5px solid #b5c0d2;border-radius:11px;background:#f5f7fa}
+.hardware.active{border-color:var(--green);background:#e8f7ef}
+.hardware b{display:block;font-size:14px}
+.hardware span{display:block;color:#526078;font-size:13px;margin-top:4px}
+.results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:11px}
+.result{min-width:0;padding:9px;border:1px solid var(--line);border-radius:10px;background:#f8faff}
+.result small{display:block;font-size:12px;color:var(--muted)}
+.result strong{display:block;margin-top:4px;font-size:14px;overflow-wrap:anywhere}
+.result:nth-child(1){border-top:3px solid var(--amber)}
+.result:nth-child(2){border-top:3px solid var(--green)}
+.result:nth-child(3){border-top:3px solid var(--purple)}
+.result:nth-child(4){border-top:3px solid var(--b)}
+#dataCount{font-size:23px;font-variant-numeric:tabular-nums}
+#userOutput{color:var(--b)}
+.controls{display:flex;gap:8px;margin-top:12px}
+#next{flex:1}
+#reset{background:white}
+#status{margin-top:12px;padding:11px 13px;min-height:83px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:10px}
+@media(max-width:390px){
+main{padding:9px 6px}.board{padding:10px 7px}
+.layers{grid-template-columns:1fr 1fr}
+.layer{padding:9px 5px}
+}
+@media(max-width:260px){
+.choices,.metrics,.results{grid-template-columns:1fr}
+.layers{grid-template-columns:1fr 1fr}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>同一个 read，哪些工作必须交给哪一层？</h1>
+<p class="intro">从用户库到驱动，再从硬件中断返回。选择设备和访问权限，逐步观察请求者的运行、阻塞与唤醒。</p>
+
+<div class="group">
+<strong>① 读取哪种设备？</strong>
+<div class="choices" role="group" aria-label="设备类型">
+<button id="disk" type="button" aria-pressed="true">磁盘 · 读4单位</button>
+<button id="character" type="button" aria-pressed="false">字符设备 · 读4字符</button>
+</div>
+</div>
+<div class="group">
+<strong>② 本次请求的访问权限</strong>
+<div class="choices" role="group" aria-label="访问权限">
+<button id="allow" type="button" aria-pressed="true">允许访问</button>
+<button id="deny" type="button" aria-pressed="false">拒绝访问</button>
+</div>
+</div>
+
+<section class="board">
+<div class="heading">
+<strong>read 请求的执行现场</strong>
+<span class="pill" id="progress">第 0 / 9 步</span>
+</div>
+<div class="metrics">
+<div class="metric">
+<small>请求者进程 P</small>
+<strong id="requesterState">运行中 · 用户态</strong>
+</div>
+<div class="metric">
+<small>当前处理者</small>
+<strong id="handler">用户库 · 准备调用</strong>
+</div>
+</div>
+
+<div class="path">
+<small>请求下行 · 这条路径不会先调用ISR</small>
+<strong>用户库 → 系统调用入口 → 设备独立层 → 驱动 → 硬件</strong>
+</div>
+<div class="path">
+<small>完成上行 · 等设备发出中断后</small>
+<strong>硬件中断 → ISR → 请求者就绪 → CPU调度 → 返回用户</strong>
+</div>
+
+<div class="section-title">四个软件层的职责</div>
+<div class="layers">
+<div class="layer active" id="layerUser">
+<b>用户库</b><small id="userLayerState">准备 read(4)</small>
+</div>
+<div class="layer" id="layerIndependent">
+<b>设备独立层</b><small id="independentState">等待请求与通用检查</small>
+</div>
+<div class="layer" id="layerDriver">
+<b>设备驱动</b><small id="driverState">尚未生成设备命令</small>
+</div>
+<div class="layer" id="layerISR">
+<b>中断服务 ISR</b><small id="isrState">尚无完成中断</small>
+</div>
+</div>
+<div class="hardware" id="hardwareBox">
+<b>设备硬件</b>
+<span id="hardwareState">尚未启动</span>
+</div>
+
+<div class="section-title">命令、数据与返回结果</div>
+<div class="results">
+<div class="result">
+<small>驱动下发的设备命令</small>
+<strong id="driverCommand">—</strong>
+</div>
+<div class="result">
+<small>硬件读入单位数</small>
+<strong id="dataCount">0</strong>
+</div>
+<div class="result">
+<small>完成中断与ISR记录</small>
+<strong id="irqState">未收到</strong>
+</div>
+<div class="result">
+<small>用户最终收到的数据</small>
+<strong id="userOutput">—</strong>
+</div>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">准备从用户库调用 read(4)</strong>
+<p id="statusText">用户库准备请求，系统调用受控进入内核；设备独立层先做通用权限检查。</p>
+</div>
+<p class="note">本例只模拟同步读取4单位。设备完成后，ISR记录完成并唤醒进程；“就绪”不等于立即“运行”，必须再经过CPU调度才能向用户返回。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const actions=["prepare","syscall","check","driver","hardware","interrupt","isr","schedule","return"];
+let device="disk",allowed=true,index=0,rejected=false;
+let requester,handler,userLayer,independent,driver,isr,hardware,command,data,irq,output,title,text,role;
+function reset(){
+index=0;rejected=false;
+requester="运行中 · 用户态";
+handler="用户库 · 准备调用";
+userLayer="准备 read(4)";
+independent="等待请求与通用检查";
+driver="尚未生成设备命令";
+isr="尚无完成中断";
+hardware="尚未启动";
+command="—";data=0;irq="未收到";output="—";
+role="User";
+title="准备从用户库调用 read(4)";
+text="用户库先准备请求；受控进入内核后，设备独立层负责统一检查访问权限。";
+render();
+}
+function advance(){
+if(rejected||index===actions.length)return;
+const action=actions[index];
+if(action==="prepare"){
+role="User";
+userLayer="read(4)参数与用户缓冲区已准备";
+handler="用户库";
+title="① 用户库准备读取请求";
+text="用户程序提出4单位read请求，尚未进入内核，也未启动硬件。";
+}else if(action==="syscall"){
+role="User";
+requester="运行中 · 内核态";
+handler="系统调用入口";
+userLayer="已通过系统调用入口";
+title="② 系统调用受控进入内核";
+text="请求从用户态进入内核服务入口；普通库调用本身并不直接控制设备硬件。";
+}else if(action==="check"){
+role="Independent";
+handler="设备独立层";
+if(!allowed){
+rejected=true;
+independent="权限拒绝 · 不继续下发";
+requester="返回错误 · 用户态";
+output="访问错误 · 无数据";
+title="③ 访问被拒绝";
+text="设备独立层通用检查未通过。驱动没有得到启动请求，硬件未启动、数据0单位，不会产生完成中断。";
+}else{
+independent="权限通过 · 通用read请求";
+title="③ 设备独立层检查通过";
+text="完成设备访问权限等通用检查，将合法的4单位read交给对应设备驱动。";
+}
+}else if(action==="driver"){
+role="Driver";
+handler="设备驱动";
+command=device==="disk"?"磁盘控制器：读取1块（4单位）":"字符控制器：读入4个字符";
+driver=device==="disk"?"已翻译为磁盘读命令":"已翻译为字符设备读命令";
+hardware="已接收读命令 · 准备执行";
+requester="阻塞 · 等待设备完成";
+title="④ 驱动翻译并启动设备";
+text="设备独立层不用知道具体硬件命令；驱动负责把通用read变成"+(device==="disk"?"磁盘读块":"字符读入")+"命令。P等待I/O，CPU可运行其他就绪进程。";
+}else if(action==="hardware"){
+role="Hardware";
+handler="设备硬件 · 执行I/O";
+data=4;
+hardware=device==="disk"?"已读入磁盘块 · 4单位":"已读入4个字符 ABCD";
+title="⑤ 硬件完成4单位数据读取";
+text="设备完成读取，数据已进入内核侧接收流程，但请求者仍阻塞，尚未向用户返回。";
+}else if(action==="interrupt"){
+role="Hardware";
+handler="硬件完成中断入口";
+irq="完成中断已到达";
+hardware="操作完成 · 已发出中断";
+title="⑥ 硬件发出完成中断";
+text="中断发生在设备操作完成之后，接下来才进入ISR；用户数据还没有复制返回。";
+}else if(action==="isr"){
+role="ISR";
+handler="中断服务程序 ISR";
+isr="已应答、记录完成、唤醒P";
+irq="ISR已应答 · 请求完成";
+requester="就绪 · 等待CPU调度";
+title="⑦ ISR应答并唤醒P";
+text="ISR记录4单位读取完成并唤醒请求者。P只是进入就绪队列，此刻尚未获得CPU。";
+}else if(action==="schedule"){
+role="Schedule";
+handler="CPU调度器";
+requester="运行中 · 恢复内核请求";
+title="⑧ CPU重新调度请求者P";
+text="P从就绪状态重新获得CPU，继续先前被I/O阻塞的read服务；此刻还没有返回用户。";
+}else if(action==="return"){
+role="Independent";
+handler="设备独立层 → 用户库";
+independent="确认完成 · 复制4单位并返回";
+userLayer="read成功返回4单位";
+requester="运行中 · 已返回用户态";
+output=device==="disk"?"4单位 · 磁盘块数据":"4字符 · ABCD";
+title="⑨ read返回成功";
+text="内核将已读取的4单位交给用户缓冲区并返回。只有现在，用户程序才真正取得结果。";
+}
+index++;
+render();
+}
+function render(){
+$("progress").textContent="第 "+index+" / "+actions.length+" 步";
+$("requesterState").textContent=requester;
+$("handler").textContent=handler;
+$("userLayerState").textContent=userLayer;
+$("independentState").textContent=independent;
+$("driverState").textContent=driver;
+$("isrState").textContent=isr;
+$("hardwareState").textContent=hardware;
+$("driverCommand").textContent=command;
+$("dataCount").textContent=data;
+$("irqState").textContent=irq;
+$("userOutput").textContent=output;
+$("statusTitle").textContent=title;
+$("statusText").textContent=text;
+for(const name of ["User","Independent","Driver","ISR"]){
+$("layer"+name).classList.toggle("active",role===name);
+}
+$("hardwareBox").classList.toggle("active",role==="Hardware");
+$("next").disabled=rejected||index===actions.length;
+$("next").textContent=rejected?"访问已拒绝":index===actions.length?"读取已返回":"下一步 →";
+$("disk").setAttribute("aria-pressed",String(device==="disk"));
+$("character").setAttribute("aria-pressed",String(device==="character"));
+$("allow").setAttribute("aria-pressed",String(allowed));
+$("deny").setAttribute("aria-pressed",String(!allowed));
+}
+$("disk").addEventListener("click",()=>{device="disk";reset()});
+$("character").addEventListener("click",()=>{device="character";reset()});
+$("allow").addEventListener("click",()=>{allowed=true;reset()});
+$("deny").addEventListener("click",()=>{allowed=false;reset()});
+$("next").addEventListener("click",advance);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#requesterState", "#handler", "#driverCommand", "#hardwareState", "#irqState", "#dataCount", "#userOutput", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

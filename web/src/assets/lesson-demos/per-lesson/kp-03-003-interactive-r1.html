@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第21课｜调度指标与时间线</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff;--green:#16845c}
+*{box-sizing:border-box}
+body{margin:0;background:white;color:var(--ink);font:14px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:12px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 6px}
+p{margin:0}.intro,.note{font-size:13px;color:#596579;margin-bottom:11px}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px}
+.setting{background:var(--soft);border-radius:11px;padding:11px}
+.setting label{display:block;font-weight:800;font-size:14px}
+.setting strong{color:var(--b);font-size:21px}
+input[type=range]{display:block;width:100%;margin:11px 0 5px;accent-color:var(--b);cursor:pointer;min-height:24px}
+.range-labels{display:flex;justify-content:space-between;color:#596579;font-size:12px}
+.timeline-title{font-weight:800;font-size:14px;margin:13px 0 9px}
+.bar{display:flex;height:48px;border:1.5px solid #344058;border-radius:9px;overflow:hidden}
+.segment{min-width:0;display:grid;place-items:center;color:white;font-weight:850;font-size:16px}
+.segment.a{background:var(--b)}
+.segment.b{background:var(--green)}
+.ticks{height:22px;position:relative;color:#526078;font-size:12px}
+.tick{position:absolute;top:3px;transform:translateX(-50%);font-variant-numeric:tabular-nums}
+.tick.first{transform:none}
+.tick.last{transform:translateX(-100%)}
+.legend{display:flex;flex-wrap:wrap;gap:11px;margin:4px 0 12px;font-size:12px;color:#596579}
+.legend b{color:var(--ink)}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{border:1px solid var(--line);border-radius:11px;padding:10px;min-width:0}
+.card h2{font-size:16px;margin:0 0 8px;color:var(--b)}
+.card small{display:block;color:#596579;font-size:12px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.stat{background:#f4f6fa;border-radius:8px;text-align:center;padding:7px 3px}
+.stat strong{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.average{margin-top:11px;border:1px solid #aebfe8;background:var(--soft);border-radius:10px;padding:10px}
+.average b{display:block;font-size:14px;margin-bottom:5px}
+.average-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.average-grid span{font-size:13px}
+.average-grid strong{color:var(--b)}
+#status{border-left:4px solid var(--b);background:var(--soft);border-radius:0 9px 9px 0;padding:10px;margin-top:11px;min-height:73px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin-top:3px}
+button{font:inherit;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);padding:8px}
+button:focus-visible,input:focus-visible{outline:3px solid #91a5ff;outline-offset:3px}
+#reset{width:100%;margin-top:9px}
+.note{margin-top:10px}
+@media(max-width:390px){
+main{padding:8px 5px}.board{padding:9px 6px}
+.cards{grid-template-columns:1fr}
+.card{padding:8px}
+.stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+.stat{padding:6px 2px}
+.stat small{font-size:11px}
+.stat strong{font-size:17px}
+}
+@media(max-width:270px){.stats{grid-template-columns:1fr 1fr}.average-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>B 早一点运行，能改善哪些指标？</h1>
+<p class="intro">单 CPU，无 I/O、无切换开销。A 到达 0、需 5ms；B 到达 1、需 2ms。手动选择 B 首次获得 CPU 的时刻。</p>
+
+<section class="board">
+<div class="setting">
+<label for="start">B 首次运行时刻：<strong id="chosen">t=2ms</strong></label>
+<input id="start" type="range" min="1" max="4" step="1" value="2"
+aria-label="B首次运行时刻，1到4毫秒">
+<div class="range-labels"><span>1ms</span><span>2ms</span><span>3ms</span><span>4ms</span></div>
+</div>
+
+<div class="timeline-title">CPU 执行时间线</div>
+<div class="bar" id="bar" aria-label="甘特图"></div>
+<div class="ticks" id="ticks"></div>
+<div class="legend">
+<span><b>A</b> 蓝色 · 两段运行</span>
+<span><b>B</b> 绿色 · 首次在 t=<span id="firstB">2</span> 获得 CPU</span>
+</div>
+
+<div class="cards">
+<div class="card">
+<h2>A · 到达 0 / 服务 5ms</h2>
+<div class="stats">
+<div class="stat"><small>完成时刻</small><strong>7</strong></div>
+<div class="stat"><small>周转 ms</small><strong>7</strong></div>
+<div class="stat"><small>等待 ms</small><strong>2</strong></div>
+<div class="stat"><small>响应 ms</small><strong>0</strong></div>
+<div class="stat"><small>带权周转</small><strong>1.4</strong></div>
+</div>
+</div>
+<div class="card">
+<h2>B · 到达 1 / 服务 2ms</h2>
+<div class="stats">
+<div class="stat"><small>完成时刻</small><strong id="bFinish">4</strong></div>
+<div class="stat"><small>周转 ms</small><strong id="bTurn">3</strong></div>
+<div class="stat"><small>等待 ms</small><strong id="bWait">1</strong></div>
+<div class="stat"><small>响应 ms</small><strong id="bResponse">1</strong></div>
+<div class="stat"><small>带权周转</small><strong id="bWeighted">1.5</strong></div>
+</div>
+</div>
+</div>
+
+<div class="average">
+<b>两项任务的平均指标</b>
+<div class="average-grid">
+<span>平均周转：<strong id="avgTurn">5ms</strong></span>
+<span>平均等待：<strong id="avgWait">1.5ms</strong></span>
+<span>平均响应：<strong id="avgResponse">0.5ms</strong></span>
+<span>平均带权：<strong id="avgWeighted">1.45</strong></span>
+</div>
+</div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">B 在 t=2ms 开始执行</strong>
+<p id="explain">B 等了 1ms，带权周转时间为 1.5。A 的完成时刻始终是 7ms。</p>
+</div>
+<button id="reset" type="button">重来</button>
+</section>
+<p class="note">本例是手动选择合法抢占时刻，不代表某个固定算法会自动产生所有这些顺序。等待 = 周转 − 服务（无 I/O）；响应 = 首次获 CPU − 到达。带权周转无单位。</p>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const format=n=>String(Number(n.toFixed(3)));
+function render(){
+const s=Number($("start").value);
+const valid=Number.isInteger(s)&&s>=1&&s<=4;
+if(!valid){
+$("title").textContent="时刻无效";
+$("explain").textContent="仅允许 1～4 的整数。";
+for(const id of ["chosen","firstB","bFinish","bTurn","bWait","bResponse","bWeighted","avgTurn","avgWait","avgResponse","avgWeighted"])$(id).textContent="—";
+$("bar").replaceChildren();$("ticks").replaceChildren();
+return;
+}
+const bFinish=s+2,bTurn=s+1,bWait=s-1,bWeighted=bTurn/2;
+const avgTurn=(7+bTurn)/2;
+const avgWait=(2+bWait)/2;
+const avgResponse=bWait/2;
+const avgWeighted=(1.4+bWeighted)/2;
+$("chosen").textContent="t="+s+"ms";
+$("firstB").textContent=s;
+$("bFinish").textContent=bFinish;
+$("bTurn").textContent=bTurn;
+$("bWait").textContent=bWait;
+$("bResponse").textContent=bWait;
+$("bWeighted").textContent=format(bWeighted);
+$("avgTurn").textContent=format(avgTurn)+"ms";
+$("avgWait").textContent=format(avgWait)+"ms";
+$("avgResponse").textContent=format(avgResponse)+"ms";
+$("avgWeighted").textContent=format(avgWeighted);
+
+const bar=$("bar");bar.replaceChildren();
+const parts=[
+["A",0,s],
+["B",s,s+2],
+["A",s+2,7]
+];
+for(const [id,from,to] of parts){
+const el=document.createElement("div");
+el.className="segment "+id.toLowerCase();
+el.style.width=((to-from)/7*100)+"%";
+el.textContent=id;
+el.title=id+": "+from+"～"+to+"ms";
+bar.append(el);
+}
+const ticks=$("ticks");ticks.replaceChildren();
+for(const value of [0,s,s+2,7]){
+const tick=document.createElement("span");
+tick.className="tick"+(value===0?" first":value===7?" last":"");
+tick.style.left=(value/7*100)+"%";
+tick.textContent=value;
+ticks.append(tick);
+}
+$("title").textContent="B 在 t="+s+"ms 首次获得 CPU";
+$("explain").textContent=
+"CPU：A 0～"+s+"，B "+s+"～"+(s+2)+"，A "+(s+2)+"～7。"+
+"B 响应 "+bWait+"ms，平均带权周转 "+format(avgWeighted)+
+"；总完成时刻仍是 7ms，吞吐率仍为 2/7 项/ms。";
+}
+$("start").addEventListener("input",render);
+$("reset").addEventListener("click",()=>{
+$("start").value="2";render();
+});
+render();
+})();
+</script>
+</body>
+</html>

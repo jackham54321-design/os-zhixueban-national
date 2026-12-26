@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第12课｜线程与进程</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:white;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:12px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 7px}
+p{margin:0}.intro,.note{font-size:13px;color:#596579;margin-bottom:11px}
+button{font:inherit;font-size:13px;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);padding:8px 5px}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button[aria-pressed=true],.primary{background:var(--b);color:white;border-color:var(--b)}
+.modes,.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:11px}
+.memory{border:1.5px solid var(--b);border-radius:11px;padding:10px;background:var(--soft);text-align:center;margin-bottom:10px}
+.memory b{display:block;color:var(--b)}
+.memory small{font-size:12px;color:#596579}
+.memory strong{display:block;font-size:25px}
+.scopes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.scope{border:1.5px dashed #8c9ab6;border-radius:12px;padding:7px;min-width:0}
+.scope.shared{border-color:var(--b)}
+.scope-title{font-size:12px;font-weight:800;color:var(--b);margin-bottom:6px}
+.card{border:1px solid var(--line);border-radius:10px;padding:8px 6px;background:white}
+.card.active{border-color:var(--b);background:var(--soft)}
+.card b{display:block;font-size:17px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:8px}
+.stats div{text-align:center;background:#f0f2f7;border-radius:7px;padding:5px 2px}
+.stats small{display:block;font-size:11px;color:#596579}
+.stats strong{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.private{margin-top:7px;text-align:center;font-size:12px;color:#526078}
+.actions{margin-top:11px}
+#reset{width:100%;margin-top:8px}
+#status{background:var(--soft);border-left:4px solid var(--b);border-radius:0 9px 9px 0;padding:10px;margin-top:11px;min-height:79px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin-top:3px}
+.note{margin-top:10px}
+@media(max-width:290px){main{padding:8px 5px}.board{padding:8px 6px}.scope{padding:5px 3px}.card{padding:6px 3px}.stats{grid-template-columns:1fr}.modes button{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>两个人运行，数据算谁的？</h1>
+<p class="intro">每个执行者有自己的 PC 和局部计数。任选一方执行一步，观察另一方能看到的数据。</p>
+<div class="modes" role="group" aria-label="选择运行模型">
+<button id="threads" aria-pressed="true">同一进程的两个线程</button>
+<button id="processes" aria-pressed="false">两个独立进程</button>
+</div>
+<section class="board">
+<div class="memory">
+<b id="memoryTitle">一个进程 · 共享数据区</b>
+<small id="memoryHint">T1、T2 访问同一个计数</small>
+<strong id="global">共享计数 = 0</strong>
+</div>
+<div class="scopes">
+<div class="scope shared" id="scope1">
+<div class="scope-title" id="scopeTitle1">同一进程 · T1</div>
+<div class="card" id="card1">
+<b id="name1">线程 T1</b>
+<div class="stats">
+<div><small>PC</small><strong id="pc1">0</strong></div>
+<div><small>局部计数</small><strong id="local1">0</strong></div>
+</div>
+<div class="private" id="seen1">共享计数：0</div>
+</div></div>
+<div class="scope shared" id="scope2">
+<div class="scope-title" id="scopeTitle2">同一进程 · T2</div>
+<div class="card" id="card2">
+<b id="name2">线程 T2</b>
+<div class="stats">
+<div><small>PC</small><strong id="pc2">0</strong></div>
+<div><small>局部计数</small><strong id="local2">0</strong></div>
+</div>
+<div class="private" id="seen2">共享计数：0</div>
+</div></div>
+</div>
+<div class="actions">
+<button class="primary" id="run1" type="button">运行 T1 一步</button>
+<button class="primary" id="run2" type="button">运行 T2 一步</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">两个线程，两个执行位置</strong>
+<p id="explain">先让 T1 运行，再让 T2 运行，观察共享值和局部值。</p>
+</div>
+<button id="reset" type="button">重来</button>
+</section>
+<p class="note">每次点击只执行一方的一步。线程的寄存器和栈各自独立；独立进程也能通过 IPC 共享数据，但此例未建立共享区。</p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let mode,pc,local,shared,privateData,last,title,explain;
+function reset(){
+pc=[0,0];local=[0,0];shared=0;privateData=[0,0];last=-1;
+title=mode==="threads"?"两个线程，共用进程数据":"两个进程，各有地址空间";
+explain=mode==="threads"?"T1、T2 有独立 PC 和局部计数，却看到同一共享值。":"本例没有跨进程共享区，一方运行不改变另一方数据。";
+render();
+}
+function run(i){
+pc[i]++;local[i]++;
+if(mode==="threads")shared++;
+else privateData[i]++;
+last=i;
+const name=(mode==="threads"?"T":"P")+(i+1);
+title=name+" 执行了一步";
+explain=mode==="threads"?
+name+" 的 PC 和局部计数增加；共享计数增加后，两个线程都看到新值 "+shared+"。":
+name+" 的状态变化，另一进程的 PC、局部计数和私有计数都保持不变。";
+render();
+}
+function render(){
+const thread=mode==="threads";
+$("threads").setAttribute("aria-pressed",String(thread));
+$("processes").setAttribute("aria-pressed",String(!thread));
+$("memoryTitle").textContent=thread?"一个进程 · 共享数据区":"两个进程 · 独立地址空间";
+$("memoryHint").textContent=thread?"T1、T2 访问同一个计数":"当前未建立跨进程共享区";
+$("global").textContent=thread?"共享计数 = "+shared:"两份独立数据";
+for(let i=0;i<2;i++){
+const n=i+1,name=(thread?"T":"P")+n;
+$("scopeTitle"+n).textContent=thread?"同一进程 · "+name:"进程 "+name+" 边界";
+$("name"+n).textContent=(thread?"线程 ":"进程 ")+name;
+$("pc"+n).textContent=pc[i];
+$("local"+n).textContent=local[i];
+$("seen"+n).textContent=(thread?"共享计数：":"私有计数：")+(thread?shared:privateData[i]);
+$("scope"+n).classList.toggle("shared",thread);
+$("card"+n).classList.toggle("active",last===i);
+$("run"+n).textContent="运行 "+name+" 一步";
+}
+$("title").textContent=title;
+$("explain").textContent=explain;
+}
+mode="threads";
+$("threads").addEventListener("click",()=>{mode="threads";reset()});
+$("processes").addEventListener("click",()=>{mode="processes";reset()});
+$("run1").addEventListener("click",()=>run(0));
+$("run2").addEventListener("click",()=>run(1));
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+</body>
+</html>

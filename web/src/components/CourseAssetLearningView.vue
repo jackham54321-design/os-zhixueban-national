@@ -173,7 +173,8 @@ onBeforeUnmount(() => {
     <button class="asset-entry" type="button" :aria-expanded="open" @click="setOpen(!open)"><span>{{ open ? '收起三维模型' : copy.entry }}</span><span aria-hidden="true">{{ open ? '−' : '＋' }}</span></button>
     <div v-if="open" class="asset-body">
       <p v-if="!requiresReadyScene || state?.visible" class="asset-intro">{{ intro }}</p>
-      <p v-if="failed" class="asset-message" role="status">{{ copy.unavailable }}</p>
+      <slot v-if="threads?.visible && $slots.workbench" name="workbench" :snapshot="threads" :control="control" />
+      <p v-else-if="failed" class="asset-message" role="status">{{ copy.unavailable }}</p>
       <p v-else-if="!scene || !state" role="status">{{ copy.loading }}</p>
       <template v-else>
         <component v-if="canInspect" :is="scene" :state="state" :active="open && !failed" :motion="motion"

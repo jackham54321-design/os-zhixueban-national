@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第8课｜PCB保存与恢复现场</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:780px;margin:auto;padding:12px 9px}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 7px}
+.intro,.note{font-size:13px;color:#596579;margin:0 0 12px}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px}
+.cpu{border:2px solid var(--b);border-radius:12px;background:var(--soft);padding:12px;text-align:center}
+.cpu b{display:block;color:var(--b);font-size:18px}
+.values{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.value{border:1px solid var(--line);border-radius:9px;background:white;padding:7px}
+.value small{display:block;color:#596579;font-size:12px}
+.value strong{font-size:26px;font-variant-numeric:tabular-nums}
+.transfer{color:var(--b);font-weight:750;text-align:center;font-size:13px;min-height:43px;padding:10px 3px}
+.pcbs{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.pcb{border:1.5px solid var(--line);border-radius:11px;padding:10px;min-width:0}
+.pcb.running{border-color:var(--b)}
+.pcb b{display:block;font-size:17px;color:var(--b)}
+.pcb small{display:block;font-size:12px;color:#596579}
+.pcb .numbers{font-size:19px;font-weight:800;overflow-wrap:anywhere}
+.pcb .saved{font-size:12px;color:#596579;margin-top:6px}
+button{font:inherit;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);padding:8px;overflow-wrap:anywhere}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:12px}
+#execute{background:var(--b);border-color:var(--b);color:white;grid-column:1/-1}
+#status{border-left:4px solid var(--b);background:var(--soft);border-radius:0 9px 9px 0;padding:10px;margin-top:12px;min-height:80px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin:3px 0 0}
+#reset{width:100%;margin-top:10px}
+.note{margin-top:10px}
+@media(max-width:290px){
+main{padding:8px 5px}.board{padding:9px 7px}
+.pcb{padding:8px 5px}.pcb .numbers{font-size:16px}
+.actions{grid-template-columns:1fr}#execute{grid-column:auto}
+.value strong{font-size:22px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>换了进程，CPU 还记得刚才做到哪儿吗？</h1>
+<p class="intro">P1 初始 PC=10、寄存器=0；P2 初始 PC=20、寄存器=100。每执行一步，PC 和寄存器都加 1。</p>
+
+<section class="board">
+<div class="cpu">
+<b id="owner">CPU 正在运行 P1</b>
+<div class="values">
+<div class="value"><small>当前 PC</small><strong id="cpuPC">10</strong></div>
+<div class="value"><small>当前寄存器</small><strong id="cpuReg">0</strong></div>
+</div>
+</div>
+
+<div class="transfer" id="direction">CPU ← P1 初始现场</div>
+
+<div class="pcbs">
+<div class="pcb running" id="card1">
+<b>P1 · PCB</b>
+<small>保存的 PC / 寄存器</small>
+<div class="numbers" id="pcb1">10 / 0</div>
+<div class="saved" id="saved1">初始现场，尚未切出</div>
+</div>
+<div class="pcb" id="card2">
+<b>P2 · PCB</b>
+<small>保存的 PC / 寄存器</small>
+<div class="numbers" id="pcb2">20 / 100</div>
+<div class="saved" id="saved2">初始现场，尚未切入</div>
+</div>
+</div>
+
+<div class="actions">
+<button id="execute" type="button">当前进程执行一步</button>
+<button id="to1" type="button">切换到 P1</button>
+<button id="to2" type="button">切换到 P2</button>
+</div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">P1 正在 CPU 上运行</strong>
+<p id="explain">先执行一步，再切到 P2，最后切回 P1。</p>
+</div>
+<button id="reset" type="button">重来</button>
+</section>
+<p class="note">PCB 保存的是恢复执行所需的进程信息；这里聚焦 PC 和一个寄存器，不代表 PCB 存着程序全部代码或内存。</p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let owner,cpu,pcb,saved,title,explain,direction;
+function reset(){
+owner=1;cpu={pc:10,reg:0};
+pcb={1:{pc:10,reg:0},2:{pc:20,reg:100}};
+saved={1:"初始现场，尚未切出",2:"初始现场，尚未切入"};
+title="P1 正在 CPU 上运行";
+explain="先执行一步，再切到 P2，最后切回 P1。";
+direction="CPU ← P1 初始现场";
+render();
+}
+function execute(){
+const old=cpu.pc;
+cpu.pc++;cpu.reg++;
+direction="CPU 内执行 P"+owner+"：PC "+old+" → "+cpu.pc;
+title="P"+owner+" 执行了一步";
+explain="CPU 中的 PC 和寄存器已经更新。该进程 PCB 中仍是上次保存的现场，要切出时才保存本次结果。";
+render();
+}
+function switchTo(target){
+if(target===owner)return;
+const from=owner;
+pcb[from]={...cpu};
+saved[from]="刚刚切出，现场已保存";
+cpu={...pcb[target]};
+owner=target;
+saved[target]="上次保存的现场，现已恢复";
+direction="CPU → P"+from+" PCB；P"+target+" PCB → CPU";
+title="从 P"+from+" 切换到 P"+target;
+explain="先保存 P"+from+" 的 CPU 现场，再从 P"+target+" 的 PCB 恢复。不会重新使用初始值覆盖已保存的进度。";
+render();
+}
+function render(){
+$("owner").textContent="CPU 正在运行 P"+owner;
+$("cpuPC").textContent=cpu.pc;
+$("cpuReg").textContent=cpu.reg;
+$("direction").textContent=direction;
+for(const i of [1,2]){
+$("pcb"+i).textContent=pcb[i].pc+" / "+pcb[i].reg;
+$("saved"+i).textContent=saved[i];
+$("card"+i).classList.toggle("running",owner===i);
+$("to"+i).disabled=owner===i;
+}
+$("title").textContent=title;
+$("explain").textContent=explain;
+}
+$("execute").addEventListener("click",execute);
+$("to1").addEventListener("click",()=>switchTo(1));
+$("to2").addEventListener("click",()=>switchTo(2));
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+</body>
+</html>

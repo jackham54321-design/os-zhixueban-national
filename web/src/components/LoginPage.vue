@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { loginAccount, enterSampleCourse } from "../api";
+import { loginAccount } from "../api";
 import { authenticationErrorMessage } from "../authErrors";
 import CourseCharacter from "./CourseCharacter.vue";
 import { studioEnabled, useMotionMode } from "../motionStudio";
@@ -8,8 +8,7 @@ import ChipPal from "./ChipPal.vue";
 import type { LoginResult } from "../api";
 import { usePageHelp } from "../pageHelp";
 const motionMode = useMotionMode();
-const localCourse = import.meta.env.VITE_LOCAL_COURSE === "true";
-const loginHelp = localCourse ? "本机自动创建一名临时学生。重新启动服务会生成全新的课程记录。" : "登录状态仅保存在当前标签页；刷新页面后仍可继续，关闭标签页或退出后清除。教师和管理权限由管理员开通。";
+const loginHelp = "登录状态仅保存在当前标签页；刷新页面后仍可继续，关闭标签页或退出后清除。教师和管理权限由管理员开通。";
 const sharedHelp = usePageHelp(computed(() => [{ title: "登录与账号", text: loginHelp }]));
 
 const props = defineProps<{
@@ -40,14 +39,14 @@ const visibleError = computed(
 
 async function submit(): Promise<void> {
   if (submitting.value || props.loading) return;
-  if (!localCourse && (!email.value || !password.value)) {
+  if (!email.value || !password.value) {
     error.value = "请输入邮箱和密码";
     return;
   }
   submitting.value = true;
   error.value = null;
   try {
-    const result = localCourse ? await enterSampleCourse() : await loginAccount({ email: email.value, password: password.value });
+    const result = await loginAccount({ email: email.value, password: password.value });
     emit("authenticated", result.access_token, result);
   } catch (caught) {
     error.value = authenticationErrorMessage(caught);
@@ -74,20 +73,12 @@ async function submit(): Promise<void> {
           <CourseCharacter class="login-process" variant="process" />
           <span class="login-sticker">原来如此！</span>
         </div>
-        <ul class="login-paths" aria-label="课程学习路径"><template v-if="localCourse"><li>分页寻址</li><li>磁盘调度</li><li>CPU 调度</li></template><template v-else><li>初学入门</li><li>本校期末</li><li>408 考研</li></template></ul>
+        <ul class="login-paths" aria-label="课程学习路径"><li>初学入门</li><li>本校期末</li><li>408 考研</li></ul>
       </div>
 
       <div class="login-form-column">
        <div class="access-panel">
-        <form v-if="localCourse" class="access-form" @submit.prevent="submit">
-          <p class="login-welcome">本机体验 · 三节示例课</p>
-          <h1 id="login-title">从一道错题开始</h1>
-          <p class="login-role-hint">第六步才出现红叉，可能第五步就选错了页。进入后打开「问助教」，选择「核对作业」，试着找到两种算法第一次分歧的位置。</p>
-          <button class="primary-action" type="submit" :disabled="submitting || props.loading">{{ submitting ? "正在准备…" : "进入示例课" }}</button>
-          <p class="login-role-hint">自动使用本机临时学生，无需注册。练习只用示例数据，图像识别与在线问答已关闭。</p>
-          <p v-if="visibleError" class="inline-error" role="alert">暂时无法进入，请确认本机服务正在运行，然后重试。</p>
-        </form>
-        <form v-else class="access-form" @submit.prevent="submit">
+        <form class="access-form" @submit.prevent="submit">
           <div>
             <p v-if="!props.recovery" class="login-welcome">欢迎回来</p>
             <h1 id="login-title">使用邮箱登录</h1>

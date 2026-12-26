@@ -1,0 +1,24 @@
+digraph PagingTLB {
+  graph [rankdir=TB, bgcolor="transparent", pad="0.2", nodesep="0.28", ranksep="0.45", fontname="PingFang SC"];
+  node [shape=box, style="rounded,filled", fillcolor="#edf4ed", color="#245c48", fontcolor="#193b30", fontname="PingFang SC", fontsize=14, margin="0.18,0.12"];
+  edge [color="#245c48", fontcolor="#245c48", fontname="PingFang SC", fontsize=12, arrowsize=0.8];
+
+  logical [label="逻辑地址 = 页号 p + 页内偏移 d"];
+  tlb [label="用页号 p 查 TLB"];
+  hit [label="命中且权限允许：得到页框号 f"];
+  table [label="未命中：查主存页表项"];
+  valid [label="有效且允许访问：得到页框号 f"];
+  absent [label="合法但不在主存：缺页处理", fillcolor="#fff1e9", color="#a4432f", fontcolor="#8a3525"];
+  forbidden [label="越界或无权限：保护异常", fillcolor="#fff1e9", color="#a4432f", fontcolor="#8a3525"];
+  physical [label="物理地址 = f × 页大小 + d", fillcolor="#d8e9df"];
+
+  logical -> tlb;
+  tlb -> hit [label="命中"];
+  tlb -> table [label="未命中"];
+  tlb -> forbidden [label="权限违规", color="#a4432f", fontcolor="#a4432f"];
+  table -> valid [label="页在主存"];
+  table -> absent [label="合法缺页", color="#a4432f", fontcolor="#a4432f"];
+  table -> forbidden [label="非法访问", color="#a4432f", fontcolor="#a4432f"];
+  hit -> physical;
+  valid -> physical;
+}

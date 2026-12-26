@@ -1,0 +1,1339 @@
+{
+  "schema": 1,
+  "lessons": [
+    {
+      "kp": "KP-02-039",
+      "title": "程序与进程：从“菜谱”到“正在做菜”",
+      "sections": [
+        {
+          "id": "story",
+          "label": "静与动",
+          "heading": "菜谱躺在书架上，做菜发生在灶台前",
+          "paragraphs": [
+            "想象厨房书架上有一本菜谱，上面写清了番茄炒蛋的每一步。只要没人翻开它照着做，它就只是一叠静静躺着的纸，不会冒烟，也不会占用灶台。磁盘上的程序文件正是这样一本“菜谱”：它是一份写好的指令和数据，安静地存放着，什么也不做。",
+            "当你双击音乐播放器图标，事情就变了。操作系统把这份文件里的指令读进内存，给它分配所需的空间，再安排 CPU 一条条执行。这时出现的，就是一个进程——一次“正在做菜”的过程：有锅里正在翻炒的食材，有做到第几步的进度，还有随时间不断变化的状态。菜谱只有一本，但同一时刻可以有好几位厨师各自照着它做菜。"
+          ],
+          "takeaway": "程序是静态的文件，进程是程序被运行起来后的动态实例。"
+        },
+        {
+          "id": "isolation",
+          "label": "各占空间",
+          "heading": "同一本菜谱，两口锅互不串味",
+          "paragraphs": [
+            "假设你把同一个计算器程序启动了两次，得到进程 P 和进程 Q。它们照着同一份指令运行，却各有一口自己的“锅”：P 在内存里有自己的一块地盘，用来存放当前输入的数字和中间结果；Q 也有自己的一块。你在 P 里输入 123，Q 的显示不会跟着变；P 意外崩溃，Q 通常照常工作。",
+            "打开的文件也是如此。P 打开一份歌单、读到第五首，Q 即使打开同一份歌单，也有自己独立的“读到哪儿了”的记录。操作系统像厨房管理员，确保每口锅只装自己的食材，谁也不能随手伸勺子去别人锅里舀。"
+          ],
+          "takeaway": "同一个程序的多个进程各自拥有独立的内存空间和文件使用状态，彼此隔离。"
+        },
+        {
+          "id": "caution",
+          "label": "窗口误区",
+          "heading": "看到几个窗口，不等于有几个进程",
+          "paragraphs": [
+            "很多人以为“一个窗口就是一个进程”，其实两者并不对应。一个浏览器进程可以同时管理好几个窗口；反过来，打开一个浏览器窗口，背后可能有好几个进程在分工——有的负责画页面，有的负责播放声音，有的根本没有窗口，只在后台默默干活。窗口只是给人看的“出菜口”，进程才是厨房里真正在忙的人。那么，操作系统怎么记住每位“厨师”做到哪一步、用了哪些锅？它为每个进程建了一份档案，叫做 PCB（Process Control Block，进程控制块）。下一课我们就翻开这份 PCB 看看里面写了什么。"
+          ],
+          "takeaway": "窗口数量与进程数量没有固定对应关系；操作系统靠 PCB 记录每个进程。"
+        }
+      ],
+      "guided_predictions": [],
+      "quick_card_bullets": [
+        "程序是磁盘上的静态文件（菜谱）；进程是程序运行起来的动态实例（正在做菜），可以同时存在多个。",
+        "同一程序启动两次得到的进程 P 和 Q，各有独立的内存空间和文件使用状态，一个出错一般不影响另一个。",
+        "窗口不等于进程：一个进程可有多个窗口，一个窗口背后也可能有多个进程；操作系统用 PCB（Process Control Block，进程控制块）为每个进程建档。"
+      ],
+      "zero_typing_check": {
+        "schema": 1,
+        "kp": "KP-02-039",
+        "lessonTitle": "程序与进程：从“菜谱”到“正在做菜”",
+        "misconceptions": {
+          "program_is_process": {
+            "belief": "我觉得磁盘上的程序文件本身就是进程，存在硬盘里就已经算在运行了。"
+          },
+          "shared_memory": {
+            "belief": "我觉得同一个程序开两次，它们会共用同一块内存，一个里改了数据另一个也会跟着变。"
+          },
+          "window_equals_process": {
+            "belief": "我觉得屏幕上有几个窗口，就一定正好有几个进程。"
+          },
+          "one_program_one_process": {
+            "belief": "我觉得一个程序同一时刻只能有一个进程，再点一次只是回到原来那个。"
+          },
+          "crash_spreads": {
+            "belief": "我觉得同一个程序开出来的两个实例是绑在一起的，一个崩溃另一个必然一起退出。"
+          }
+        },
+        "scenarios": [
+          {
+            "id": "kp039_primary",
+            "title": "两个计算器",
+            "prompt": "小林在电脑上把同一个计算器程序启动了两次，得到进程 P 和进程 Q，在屏幕上各自显示为一个窗口。他在 P 里输入了 123 + 45，还没按等号。",
+            "board": {
+              "instruction": "小林在 P 里输入数字的这一步，点出下面哪些实体会跟着变化（可多选）。",
+              "cells": [
+                {
+                  "id": "disk_prog",
+                  "group": "磁盘",
+                  "label": "计算器程序文件",
+                  "gloss": "磁盘上存放的静态程序"
+                },
+                {
+                  "id": "p_mem",
+                  "group": "进程 P",
+                  "label": "P 的内存数据",
+                  "gloss": "存放 P 当前输入的数字"
+                },
+                {
+                  "id": "p_screen",
+                  "group": "进程 P",
+                  "label": "P 的窗口显示",
+                  "gloss": "屏幕上 P 窗口里的画面"
+                },
+                {
+                  "id": "q_mem",
+                  "group": "进程 Q",
+                  "label": "Q 的内存数据",
+                  "gloss": "存放 Q 自己的数字"
+                },
+                {
+                  "id": "q_screen",
+                  "group": "进程 Q",
+                  "label": "Q 的窗口显示",
+                  "gloss": "屏幕上 Q 窗口里的画面"
+                },
+                {
+                  "id": "q_pcb",
+                  "group": "进程 Q",
+                  "label": "Q 的状态记录",
+                  "gloss": "操作系统为 Q 维护的档案"
+                }
+              ],
+              "expected": [
+                "p_mem",
+                "p_screen"
+              ],
+              "cellMisconception": {
+                "disk_prog": "program_is_process",
+                "q_mem": "shared_memory",
+                "q_screen": "shared_memory",
+                "q_pcb": "one_program_one_process"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "小林关闭 Q 之后，P 中输入了一半的算式仍然保留。",
+                "holds": true,
+                "why": "P 和 Q 的数据存放在各自独立的内存空间里，结束 Q 不会清掉 P 的内容。"
+              },
+              {
+                "text": "P 因为某个错误突然崩溃，Q 也必然同时退出。",
+                "holds": false,
+                "why": "两个进程彼此隔离，一个崩溃通常不会把另一个一起带走。",
+                "misconception": "crash_spreads"
+              },
+              {
+                "text": "两个计算器都关闭后，磁盘上的计算器程序文件依然存在。",
+                "holds": true,
+                "why": "进程结束只是“做菜”结束，菜谱本身还留在书架上。"
+              },
+              {
+                "text": "在 Q 里按下清零键，P 里的 123 + 45 也会被清空。",
+                "holds": false,
+                "why": "Q 只能改动自己内存里的数据，碰不到 P 的那一份。",
+                "misconception": "shared_memory"
+              }
+            ],
+            "cause": {
+              "stem": "在 P 里输入的数字为什么不会出现在 Q 里？最直接的原因是：",
+              "options": [
+                {
+                  "text": "P 和 Q 运行的是同一份程序文件里的指令。",
+                  "causal": false,
+                  "whyNot": "这是事实，但用的指令相同恰恰说明问题不在指令上，解释不了数据为何分开。"
+                },
+                {
+                  "text": "CPU 会轮流执行不同进程的指令。",
+                  "causal": false,
+                  "whyNot": "这说的是谁来执行、按什么顺序，和数据存在哪里无关。"
+                },
+                {
+                  "text": "操作系统给 P 和 Q 分配了彼此独立的内存空间。",
+                  "causal": true
+                },
+                {
+                  "text": "P 和 Q 在屏幕上各自显示为一个窗口。",
+                  "causal": false,
+                  "whyNot": "窗口只是显示的出口，数据是否隔离由内存分配决定，而不是由窗口决定。",
+                  "misconception": "window_equals_process"
+                }
+              ]
+            }
+          },
+          {
+            "id": "kp039_variant",
+            "title": "浏览器与音乐播放器",
+            "prompt": "小周打开了一个含三个标签页的浏览器窗口；同时把同一个音乐播放器程序启动了两次（进程 P 和进程 Q，在屏幕上各自显示为一个窗口，分别播放不同歌单）。现在小周关闭了 P，保留 Q 和浏览器。",
+            "board": {
+              "instruction": "关闭 P 之后，点出下面仍然存在并保持有效的实体（可多选）。",
+              "cells": [
+                {
+                  "id": "disk_player",
+                  "group": "磁盘",
+                  "label": "播放器程序文件",
+                  "gloss": "磁盘上的静态程序文件"
+                },
+                {
+                  "id": "p_mem",
+                  "group": "进程 P",
+                  "label": "P 的内存空间",
+                  "gloss": "原本分给 P 的内存"
+                },
+                {
+                  "id": "p_progress",
+                  "group": "进程 P",
+                  "label": "P 的播放进度",
+                  "gloss": "P 原本的播放记录"
+                },
+                {
+                  "id": "q_mem",
+                  "group": "进程 Q",
+                  "label": "Q 的内存空间",
+                  "gloss": "分给 Q 的内存"
+                },
+                {
+                  "id": "q_progress",
+                  "group": "进程 Q",
+                  "label": "Q 的播放进度",
+                  "gloss": "Q 自己的播放记录"
+                },
+                {
+                  "id": "q_window",
+                  "group": "进程 Q",
+                  "label": "Q 的播放窗口",
+                  "gloss": "屏幕上 Q 的窗口"
+                }
+              ],
+              "expected": [
+                "disk_player",
+                "q_mem",
+                "q_progress",
+                "q_window"
+              ],
+              "cellMisconception": {
+                "disk_player": "program_is_process",
+                "p_mem": "one_program_one_process",
+                "p_progress": "shared_memory",
+                "q_mem": "crash_spreads",
+                "q_progress": "shared_memory"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "浏览器在后台可能还有没有任何窗口的进程在工作。",
+                "holds": true,
+                "why": "有些进程只在后台干活，不对应任何窗口。"
+              },
+              {
+                "text": "屏幕上现在只看到两个窗口，所以电脑上正好只运行着两个进程。",
+                "holds": false,
+                "why": "窗口和进程没有一一对应关系，后台还可能有许多无窗口进程。",
+                "misconception": "window_equals_process"
+              },
+              {
+                "text": "第一个播放器切到下一首，第二个播放器也会跟着切歌。",
+                "holds": false,
+                "why": "两个播放器进程各自保存播放状态，互不干扰。",
+                "misconception": "shared_memory"
+              },
+              {
+                "text": "两个播放器都关掉后再打开，可以从同一份程序文件再次启动。",
+                "holds": true,
+                "why": "程序文件一直留在磁盘上，可以反复运行出新的进程。"
+              }
+            ],
+            "cause": {
+              "stem": "为什么两个播放器能同时播放不同的歌单而不互相干扰？最直接的原因是：",
+              "options": [
+                {
+                  "text": "每个播放器进程都有自己独立的内存空间和文件使用状态。",
+                  "causal": true
+                },
+                {
+                  "text": "两个播放器是从同一份程序文件启动的。",
+                  "causal": false,
+                  "whyNot": "来源相同是事实，但它说明的是共同点，解释不了为什么能各放各的。"
+                },
+                {
+                  "text": "播放器关闭后，程序文件仍留在磁盘上。",
+                  "causal": false,
+                  "whyNot": "这说明程序文件是静态保存的，但解释不了运行中的两个实例为什么互不干扰。"
+                },
+                {
+                  "text": "两个播放器分别显示在不同的窗口里。",
+                  "causal": false,
+                  "whyNot": "窗口只是显示出口，即使没有窗口，隔离也照样存在。",
+                  "misconception": "window_equals_process"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kp": "KP-02-040",
+      "title": "PCB：操作系统给进程的管理档案",
+      "sections": [
+        {
+          "id": "story",
+          "label": "暂停换人",
+          "heading": "暂停了进程 A，回来时它怎么不“失忆”？",
+          "paragraphs": [
+            "只有一个 CPU 时，操作系统会让进程轮流上场：先跑一会儿进程 A，再暂停它，换进程 B。可问题来了：A 被暂停时，可能正算到一半，手里还有打开的文件、算了一半的数据。等轮回到 A，它从哪里接着干？如果什么都没记，A 就像被打断后完全忘了自己刚才在做什么。",
+            "想象图书馆的借阅台：管理员同时帮好几位读者办事，每接待一位，就翻开这位读者的档案卡；被打断时，先在卡上写清“办到哪一步了”，再去接待下一位。操作系统也为每个进程准备了这样一张档案卡，叫做 PCB（Process Control Block，进程控制块）。进程一创建，PCB 就跟着建立；进程结束退出，PCB 也随之撤销。"
+          ],
+          "takeaway": "切换进程前把现场记进 PCB，回来时照着 PCB 恢复，进程才不会“失忆”。"
+        },
+        {
+          "id": "dossier",
+          "label": "档案内容",
+          "heading": "这张档案卡上都记了什么？",
+          "paragraphs": [
+            "第一类是身份信息：这是哪个进程、编号多少、属于哪个用户，好让操作系统分清谁是谁。第二类是状态与调度信息：它现在是在运行、就绪排队，还是在等待某件事；它的优先级多高，决定下一次轮到谁。",
+            "第三类是 CPU 现场，也就是暂停那一刻 CPU 里的关键数据，其中最重要的是 PC（Program Counter，程序计数器），它记着“下一条该执行哪条指令”。暂停 A 时，操作系统把这些数据存进 A 的 PCB；轮到 B 时，再从 B 的 PCB 取出上次的现场，装回 CPU。第四类是资源清单：这个进程占着哪些内存、打开了哪些文件等。注意，硬盘上的程序文件只是“菜谱”，PCB 记的是这一次“正在做菜”的进度。"
+          ],
+          "takeaway": "PCB 记四类信息：身份、状态与调度、CPU 现场（含 PC）、资源清单。"
+        },
+        {
+          "id": "caution",
+          "label": "谁能修改",
+          "heading": "进程能不能自己改档案？",
+          "paragraphs": [
+            "不能。PCB 存放在操作系统内核（系统最核心、掌握最高权限的管理部分）管理的区域里，用户进程不能直接读写。道理很简单：如果某个软件能把自己 PCB 里的优先级改成最高，或者把状态随手改成“运行中”，它就能霸占 CPU，其他进程永远轮不到，档案也会被弄乱。所以创建、修改、撤销 PCB 都只能由操作系统内核来做；用户进程想要更多资源，只能通过正规方式向操作系统提出请求，由内核决定是否同意。用户进程自己程序里的变量，它可以随便改，但那不是 PCB。"
+          ],
+          "takeaway": "PCB 由操作系统内核统一管理，用户进程不能直接读写自己的优先级、状态或档案。"
+        }
+      ],
+      "guided_predictions": [],
+      "quick_card_bullets": [
+        "PCB（Process Control Block，进程控制块）是操作系统为每个进程建的管理档案：随进程创建而建立，随进程退出而撤销。",
+        "PCB 记四类信息：身份、状态与调度（含优先级）、CPU 现场，其中包括 PC（Program Counter，程序计数器），以及占用的资源清单。",
+        "切换进程时先把旧进程的 CPU 现场存进它的 PCB，再从新进程的 PCB 恢复；PCB 只由内核修改，用户进程不能直接读写。"
+      ],
+      "zero_typing_check": {
+        "schema": 1,
+        "kp": "KP-02-040",
+        "lessonTitle": "PCB：操作系统给进程的管理档案",
+        "misconceptions": {
+          "disk_is_pcb": {
+            "belief": "我觉得硬盘上的程序文件就是进程的档案，切换进程时操作系统会去改写它。"
+          },
+          "user_var_is_pcb": {
+            "belief": "我觉得软件自己程序里的变量，比如进度数字，就是操作系统用来记现场的那份档案。"
+          },
+          "screen_is_context": {
+            "belief": "我觉得屏幕上正显示的画面就是进程的现场，只要画面还在，进程就能接着跑。"
+          },
+          "user_can_edit_pcb": {
+            "belief": "我觉得进程可以自己改档案里的优先级或状态，想快一点就把自己调高。"
+          },
+          "pcb_permanent": {
+            "belief": "我觉得进程的档案一直保留着，就算软件关掉了也还在。"
+          },
+          "no_record_needed": {
+            "belief": "我觉得暂停进程时不用记什么，回来时它自己会记得做到哪了。"
+          }
+        },
+        "scenarios": [
+          {
+            "id": "kp040_primary",
+            "title": "下载器暂停，看图软件上场",
+            "prompt": "电脑只有一个 CPU。下载管理器正在拼接一个大文件，操作系统把它暂停，换上此前已运行、被暂停的看图软件继续打开照片。过一会儿，又要切回下载管理器。",
+            "board": {
+              "instruction": "点选从下载器切到看图软件这一次切换中，操作系统真正要存入或取出的档案内容。",
+              "cells": [
+                {
+                  "id": "dl_state",
+                  "group": "与下载器有关",
+                  "label": "下载器档案状态",
+                  "gloss": "记下它从运行变为排队"
+                },
+                {
+                  "id": "dl_pc",
+                  "group": "与下载器有关",
+                  "label": "下载器指令位置",
+                  "gloss": "记下回来时从哪条指令继续"
+                },
+                {
+                  "id": "user_var",
+                  "group": "与下载器有关",
+                  "label": "下载器进度变量",
+                  "gloss": "下载器程序自己记的百分比"
+                },
+                {
+                  "id": "view_restore",
+                  "group": "与看图软件有关",
+                  "label": "看图软件旧现场",
+                  "gloss": "它上次暂停时保存的 CPU 现场"
+                },
+                {
+                  "id": "disk_file",
+                  "group": "与看图软件有关",
+                  "label": "硬盘看图程序文件",
+                  "gloss": "安装在硬盘上的静态程序"
+                },
+                {
+                  "id": "screen_pic",
+                  "group": "与看图软件有关",
+                  "label": "屏幕当前画面",
+                  "gloss": "显示器此刻亮着的内容"
+                }
+              ],
+              "expected": [
+                "dl_state",
+                "dl_pc",
+                "view_restore"
+              ],
+              "cellMisconception": {
+                "disk_file": "disk_is_pcb",
+                "user_var": "user_var_is_pcb",
+                "screen_pic": "screen_is_context",
+                "dl_pc": "no_record_needed"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "切回下载器时，它能从上次暂停的那条指令接着执行。",
+                "holds": true,
+                "why": "暂停时PC等现场已存进下载器的PCB，切回时照此恢复。"
+              },
+              {
+                "text": "切换时，操作系统要改写硬盘上的看图程序文件来记录进度。",
+                "holds": false,
+                "why": "程序文件只是静态的程序；运行进度记在内核里的PCB中。",
+                "misconception": "disk_is_pcb"
+              },
+              {
+                "text": "如果用户关闭了看图软件，它的PCB会被撤销。",
+                "holds": true,
+                "why": "PCB随进程创建而建立，随进程退出而撤销。"
+              },
+              {
+                "text": "下载器可以在暂停前把自己PCB里的状态改成“运行中”，避免被换下。",
+                "holds": false,
+                "why": "PCB由内核管理，用户进程不能直接改写。",
+                "misconception": "user_can_edit_pcb"
+              }
+            ],
+            "cause": {
+              "stem": "下载器被暂停又切回来后，为什么能从停下的那条指令接着执行？最直接的原因是：",
+              "options": [
+                {
+                  "text": "每个进程都有自己的编号，用来区分不同进程。",
+                  "causal": false,
+                  "whyNot": "编号只是身份信息，帮忙认人，但不负责记住做到哪一步。"
+                },
+                {
+                  "text": "下载器占用的文件记录在资源清单里。",
+                  "causal": false,
+                  "whyNot": "资源清单说明它占着哪些资源，但不说明下一条该执行哪条指令。"
+                },
+                {
+                  "text": "暂停时操作系统把它的 CPU 现场（含 PC）存进 PCB，切回时再装回 CPU。",
+                  "causal": true
+                },
+                {
+                  "text": "PCB存放在内核管理的区域里。",
+                  "causal": false,
+                  "whyNot": "这保证档案不被乱改，但能接着干靠的是保存并恢复现场。"
+                }
+              ]
+            }
+          },
+          {
+            "id": "kp040_variant",
+            "title": "翻译软件想插队",
+            "prompt": "翻译软件和笔记软件轮流使用同一个 CPU。翻译软件的开发者想让它总是先运行，于是在软件里加了一个“极速模式”开关，打开后程序会尝试直接把自己的优先级改成最高。",
+            "board": {
+              "instruction": "点选存放在内核里、翻译软件自己不能直接改写的内容。",
+              "cells": [
+                {
+                  "id": "tr_priority",
+                  "group": "与翻译软件有关",
+                  "label": "翻译进程优先级",
+                  "gloss": "决定它排队时的先后"
+                },
+                {
+                  "id": "speed_switch",
+                  "group": "与翻译软件有关",
+                  "label": "极速模式开关",
+                  "gloss": "翻译软件程序里的一个变量"
+                },
+                {
+                  "id": "tr_cache",
+                  "group": "与翻译软件有关",
+                  "label": "已翻译文本缓存",
+                  "gloss": "程序自己保存的翻译结果"
+                },
+                {
+                  "id": "tr_state",
+                  "group": "状态与文件",
+                  "label": "翻译进程状态",
+                  "gloss": "记着它是运行、就绪还是等待"
+                },
+                {
+                  "id": "note_state",
+                  "group": "状态与文件",
+                  "label": "笔记进程状态",
+                  "gloss": "记着它是运行、就绪还是等待"
+                },
+                {
+                  "id": "tr_disk",
+                  "group": "状态与文件",
+                  "label": "硬盘安装文件",
+                  "gloss": "安装后放在硬盘上的程序"
+                }
+              ],
+              "expected": [
+                "tr_priority",
+                "tr_state",
+                "note_state"
+              ],
+              "cellMisconception": {
+                "speed_switch": "user_var_is_pcb",
+                "tr_cache": "user_var_is_pcb",
+                "tr_disk": "disk_is_pcb"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "只要打开“极速模式”开关，不经操作系统同意，翻译软件档案里的优先级就会立刻变成最高。",
+                "holds": false,
+                "why": "开关只是程序自己的变量；优先级在PCB里，只有内核能改。",
+                "misconception": "user_can_edit_pcb"
+              },
+              {
+                "text": "翻译软件可以随意修改自己的翻译缓存。",
+                "holds": true,
+                "why": "缓存是进程自己的数据，不属于PCB。"
+              },
+              {
+                "text": "翻译软件想要更多运行机会，只能通过正规方式向操作系统提出请求。",
+                "holds": true,
+                "why": "是否调整调度信息由内核决定。"
+              },
+              {
+                "text": "翻译软件彻底关闭退出后，它的 PCB 档案仍会永久留在内核里。",
+                "holds": false,
+                "why": "PCB 随进程创建而建立，随进程退出而撤销，不会永久保留。",
+                "misconception": "pcb_permanent"
+              }
+            ],
+            "cause": {
+              "stem": "为什么翻译软件不能靠自己把优先级改成最高？",
+              "options": [
+                {
+                  "text": "PCB放在内核管理的区域，只有操作系统内核能修改它。",
+                  "causal": true
+                },
+                {
+                  "text": "PCB 里还记着进程的 CPU 现场，包括 PC。",
+                  "causal": false,
+                  "whyNot": "这说的是档案里有什么，不是谁有权修改。"
+                },
+                {
+                  "text": "进程退出时，它的PCB会被撤销。",
+                  "causal": false,
+                  "whyNot": "这讲的是档案的生命周期，和能否修改优先级无关。"
+                },
+                {
+                  "text": "进程自己程序里的变量可以由它自己修改。",
+                  "causal": false,
+                  "whyNot": "这是真的，但开关变量不是PCB，改它不会改到优先级。",
+                  "misconception": "user_var_is_pcb"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kp": "KP-02-041",
+      "title": "进程状态：运行、就绪、阻塞",
+      "sections": [
+        {
+          "id": "story",
+          "label": "两种等待",
+          "heading": "同样没在看病，原因却完全不同",
+          "paragraphs": [
+            "想象一家只有一位医生的小诊所。正在诊室里看病的病人，就像正在执行指令的进程，处于运行态。候诊区里的人身体、病历都准备好了，只差医生叫号，这就是就绪态：只缺 CPU，一旦轮到就能立刻继续。",
+            "另一类病人被医生开了化验单，正在等化验结果。这时就算医生空着，把他叫进诊室也没用，因为结果还没出来。进程等待 I/O（Input/Output，输入/输出）或某个外部事件时就是这样，处于阻塞态。它会主动让出 CPU，所以单核 CPU 上虽然最多只有一个进程在运行，却可以同时有很多个进程都在阻塞。"
+          ],
+          "takeaway": "就绪态只差 CPU；阻塞态缺的是 I/O 或事件，给它 CPU 也推进不了。"
+        },
+        {
+          "id": "lab",
+          "label": "动手预测",
+          "heading": "三个事件，进程各去哪里",
+          "paragraphs": [
+            "下面三个小实验都从一个具体事件出发：时间片（每次分给进程的一小段 CPU 时间）用完、发起读数据请求、数据终于到达。先判断进程会变成什么状态，再看结果验证。关键问题只有一个：此刻它缺的究竟是 CPU，还是外部条件？"
+          ],
+          "takeaway": "判断状态时先问：如果现在把 CPU 给它，它能不能马上继续？"
+        },
+        {
+          "id": "caution",
+          "label": "易混边界",
+          "heading": "数据到了，也要先回去排队",
+          "paragraphs": [
+            "最常见的误会是：化验结果一出来，病人就直接冲进诊室。实际上诊室里可能正有别人，他只能回到候诊区排队。同理，I/O 完成后，操作系统会修改该进程的 PCB（Process Control Block，进程控制块）中的状态，把它从阻塞态转为就绪态，而不是直接转为运行态，何时上 CPU 仍由调度（操作系统挑选下一个上 CPU 的进程）决定。另外，时间片用完的进程并不缺任何外部条件，它只是被请出诊室，所以回到就绪态，而不是阻塞态。"
+          ],
+          "takeaway": "阻塞态只能先到就绪态；时间片用完回就绪态，等 I/O 才进阻塞态。"
+        }
+      ],
+      "guided_predictions": [
+        {
+          "id": "pred_slice_end",
+          "prompt": "一个正在运行的进程用完了自己的时间片，但它本身什么也不缺，还想继续算。它会怎样？",
+          "options": [
+            {
+              "id": "running",
+              "label": "继续保持运行态"
+            },
+            {
+              "id": "ready",
+              "label": "转为就绪态"
+            },
+            {
+              "id": "blocked",
+              "label": "转为阻塞态"
+            }
+          ],
+          "feedback_by_option": {
+            "running": "时间片用完就要把 CPU 让给别人，不能一直占着，所以不会继续运行。",
+            "ready": "对！它只是被请出诊室，什么条件都不缺，只差再次轮到 CPU，因此回到就绪态排队。",
+            "blocked": "阻塞是因为在等 I/O 或事件。时间片用完的进程什么都不等，只差 CPU，所以不是阻塞。"
+          },
+          "demo": {
+            "engine": "process-states",
+            "input": {
+              "initial": "running",
+              "event": "slice_end",
+              "cpuFree": false
+            }
+          }
+        },
+        {
+          "id": "pred_wait_io",
+          "prompt": "一个正在运行的进程需要从磁盘读取一份文件，数据还没读回来。它会怎样？",
+          "options": [
+            {
+              "id": "running",
+              "label": "继续保持运行态"
+            },
+            {
+              "id": "ready",
+              "label": "转为就绪态"
+            },
+            {
+              "id": "blocked",
+              "label": "转为阻塞态"
+            }
+          ],
+          "feedback_by_option": {
+            "running": "数据没到，它占着 CPU 也只能干等，白白浪费处理器，所以不会继续运行。",
+            "ready": "就绪态表示给 CPU 就能继续。可它缺的是数据，给它 CPU 也推进不了。",
+            "blocked": "对！它在等 I/O 完成，即使 CPU 空着也没用，于是让出 CPU 进入阻塞态。"
+          },
+          "demo": {
+            "engine": "process-states",
+            "input": {
+              "initial": "running",
+              "event": "wait_io",
+              "cpuFree": false
+            }
+          }
+        },
+        {
+          "id": "pred_io_complete",
+          "prompt": "一个阻塞的进程等的文件终于读完了，而此刻 CPU 正被别的进程使用。它会怎样？",
+          "options": [
+            {
+              "id": "running",
+              "label": "转为运行态"
+            },
+            {
+              "id": "ready",
+              "label": "转为就绪态"
+            },
+            {
+              "id": "blocked",
+              "label": "继续保持阻塞态"
+            }
+          ],
+          "feedback_by_option": {
+            "running": "数据到了不等于轮到它。CPU 正被别人用，它得先去排队，由调度决定何时运行。",
+            "ready": "对！等待的条件齐了，现在只差 CPU，所以从阻塞态转为就绪态排队。",
+            "blocked": "它等的 I/O 已经完成，不再缺外部条件，没有理由继续阻塞。"
+          },
+          "demo": {
+            "engine": "process-states",
+            "input": {
+              "initial": "blocked",
+              "event": "io_complete",
+              "cpuFree": false
+            }
+          }
+        }
+      ],
+      "quick_card_bullets": [
+        "运行态：正在 CPU 上执行；就绪态：万事俱备，只差 CPU 调度。",
+        "阻塞态：在等 I/O（Input/Output，输入/输出）或事件，给它 CPU 也推进不了，因此会让出 CPU，单核 CPU 上也能有多个进程同时阻塞。",
+        "I/O 完成时，操作系统更新 PCB（Process Control Block，进程控制块）状态：阻塞态 → 就绪态，不会直接进入运行态；时间片用完：运行态 → 就绪态。"
+      ],
+      "zero_typing_check": {
+        "scenarios": [
+          {
+            "id": "kp041_primary",
+            "prompt": "音乐播放器进程正在运行，你点了下一首，它发出请求从磁盘读取这首歌的音频文件，数据还没读回来。此刻它处于什么情况？",
+            "board": {
+              "instruction": "点亮所有符合这个进程此刻情况的格子。",
+              "cells": [
+                {
+                  "id": "state_running",
+                  "group": "当前状态",
+                  "label": "运行态",
+                  "gloss": "正在执行指令"
+                },
+                {
+                  "id": "state_ready",
+                  "group": "当前状态",
+                  "label": "就绪态",
+                  "gloss": "只差 CPU 叫号"
+                },
+                {
+                  "id": "state_blocked",
+                  "group": "当前状态",
+                  "label": "阻塞态",
+                  "gloss": "在等 I/O 或事件"
+                },
+                {
+                  "id": "cpu_occupied",
+                  "group": "CPU 占用",
+                  "label": "它自己正占着 CPU",
+                  "gloss": "该进程此刻正在使用 CPU"
+                },
+                {
+                  "id": "waiting_event",
+                  "group": "等待原因",
+                  "label": "仍在等 I/O 或事件",
+                  "gloss": "条件未齐"
+                }
+              ],
+              "expected": {
+                "engine": "process-states",
+                "input": {
+                  "initial": "running",
+                  "event": "wait_io",
+                  "cpuFree": false
+                }
+              },
+              "cellMisconception": {
+                "state_running": "blocked_holds_cpu",
+                "state_ready": "not_running_same",
+                "cpu_occupied": "blocked_holds_cpu"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "此刻即使 CPU 完全空闲，把它调度上去，它也没法继续播放这首歌。",
+                "holds": true,
+                "why": "它缺的是音频数据，不是 CPU，数据没到就推进不了。"
+              },
+              {
+                "text": "它在等数据时让出了 CPU，别的进程可以趁机运行。",
+                "holds": true,
+                "why": "阻塞的进程不占 CPU，CPU 会被分给其他就绪进程。"
+              },
+              {
+                "text": "它和那些只差 CPU 叫号的进程排在同一个队列里，状态相同。",
+                "holds": false,
+                "why": "只差 CPU 的是就绪态；它在等 I/O，是阻塞态。",
+                "misconception": "not_running_same"
+              },
+              {
+                "text": "文件一读完，它就会立刻回到 CPU 上开始播放。",
+                "holds": false,
+                "why": "读完后它先转为就绪态排队，何时运行由调度决定。",
+                "misconception": "io_done_runs"
+              }
+            ],
+            "cause": {
+              "stem": "它此刻进入阻塞态，最直接的原因是什么？",
+              "options": [
+                {
+                  "text": "操作系统会记录每个进程当前处于哪种状态。",
+                  "causal": false,
+                  "whyNot": "这句话正确，但只说明状态被记录，没解释它为何变成阻塞。"
+                },
+                {
+                  "text": "它需要的音频数据还没从磁盘读回来，给它 CPU 也无法继续。",
+                  "causal": true
+                },
+                {
+                  "text": "单核 CPU 同一时刻最多只有一个进程处于运行态。",
+                  "causal": false,
+                  "whyNot": "这是正确事实，但它导致的是排队等 CPU 的就绪，而不是阻塞。",
+                  "misconception": "not_running_same"
+                },
+                {
+                  "text": "磁盘读取速度远比 CPU 执行指令慢。",
+                  "causal": false,
+                  "whyNot": "慢只决定等多久；磁盘再快，数据没到它照样阻塞。"
+                }
+              ]
+            },
+            "title": "情景 1：读取磁盘等数据"
+          },
+          {
+            "id": "kp041_variant",
+            "prompt": "聊天软件进程一直阻塞着，等待朋友发来新消息。现在消息到达了，但 CPU 正被视频剪辑进程占用。此刻聊天软件进程处于什么情况？",
+            "board": {
+              "instruction": "点亮所有符合这个进程此刻情况的格子。",
+              "cells": [
+                {
+                  "id": "state_running",
+                  "group": "当前状态",
+                  "label": "运行态",
+                  "gloss": "正在执行指令"
+                },
+                {
+                  "id": "state_ready",
+                  "group": "当前状态",
+                  "label": "就绪态",
+                  "gloss": "只差 CPU 叫号"
+                },
+                {
+                  "id": "state_blocked",
+                  "group": "当前状态",
+                  "label": "阻塞态",
+                  "gloss": "在等 I/O 或事件"
+                },
+                {
+                  "id": "cpu_occupied",
+                  "group": "CPU 占用",
+                  "label": "它自己正占着 CPU",
+                  "gloss": "该进程此刻正在使用 CPU"
+                },
+                {
+                  "id": "waiting_event",
+                  "group": "等待原因",
+                  "label": "仍在等 I/O 或事件",
+                  "gloss": "条件未齐"
+                }
+              ],
+              "expected": {
+                "engine": "process-states",
+                "input": {
+                  "initial": "blocked",
+                  "event": "io_complete",
+                  "cpuFree": false
+                }
+              },
+              "cellMisconception": {
+                "state_running": "io_done_runs",
+                "cpu_occupied": "io_done_runs",
+                "state_blocked": "stays_blocked",
+                "waiting_event": "stays_blocked"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "只要轮到它使用 CPU，它就能马上把新消息显示出来。",
+                "holds": true,
+                "why": "等待的条件已齐，它现在只差 CPU，正是就绪态的含义。"
+              },
+              {
+                "text": "消息一到，它就把视频剪辑进程挤下 CPU，自己开始运行。",
+                "holds": false,
+                "why": "它先转为就绪态排队，何时运行由调度决定，不是直接进入运行态。",
+                "misconception": "io_done_runs"
+              },
+              {
+                "text": "消息到达后，它仍然停留在阻塞态。",
+                "holds": false,
+                "why": "它等的事件已经发生，不再缺外部条件，会离开阻塞态。",
+                "misconception": "stays_blocked"
+              },
+              {
+                "text": "如果此刻还有别的进程在等键盘或网络，它们可以同时处于阻塞态。",
+                "holds": true,
+                "why": "阻塞的进程不占 CPU，单核 CPU 上可以有多个进程同时阻塞。"
+              }
+            ],
+            "cause": {
+              "stem": "它此刻进入就绪态而不是运行态，最直接的原因是什么？",
+              "options": [
+                {
+                  "text": "它等待的消息已经到达，不再缺外部条件。",
+                  "causal": false,
+                  "whyNot": "这正确，但只解释了它为何离开阻塞态，没解释为何没直接运行。"
+                },
+                {
+                  "text": "阻塞的进程在等待期间不占用 CPU。",
+                  "causal": false,
+                  "whyNot": "这是正确事实，但说的是等待期间，与此刻为何不能直接运行无关。"
+                },
+                {
+                  "text": "进程状态的变化由操作系统负责管理。",
+                  "causal": false,
+                  "whyNot": "这句话正确但太笼统，没有指出它此刻缺的是什么。"
+                },
+                {
+                  "text": "条件齐了之后它只差 CPU，而 CPU 何时分给它要由调度决定。",
+                  "causal": true
+                }
+              ]
+            },
+            "title": "情景 2：等的消息到了"
+          }
+        ],
+        "misconceptions": {
+          "not_running_same": {
+            "belief": "我觉得只要进程没在运行，排队等 CPU 和等数据都是同一种等待，没必要区分。"
+          },
+          "blocked_holds_cpu": {
+            "belief": "我觉得进程在等读文件的时候还会一直占着 CPU，这样数据一到就能接着干。"
+          },
+          "io_done_runs": {
+            "belief": "我觉得进程等的数据一到，它就会立刻回到 CPU 上接着执行。"
+          },
+          "stays_blocked": {
+            "belief": "我觉得进程原来在等待，那么事件发生后它也还停留在原来的等待状态里。"
+          }
+        },
+        "schema": 1,
+        "kp": "KP-02-041",
+        "lessonTitle": "进程状态：运行、就绪、阻塞"
+      }
+    },
+    {
+      "kp": "KP-02-043",
+      "title": "边打字边保存，编辑器是怎么做到的？",
+      "sections": [
+        {
+          "id": "story",
+          "label": "一保存就卡住",
+          "heading": "同一个进程里，为什么需要好几条执行线",
+          "paragraphs": [
+            "接着前几课：程序是硬盘上的文件，运行起来就是进程，操作系统（电脑的总管家）按进程分配内存和打开的文件。没看过前几课也没关系，先记住一句：同一个程序启动两次，得到进程 P 和进程 Q，它们各有各的内存空间。",
+            "现在只看进程 P，一个文档编辑器。假设它只有一条执行线，事情只能排队做：你正打着字，自动保存开始了，这条线转身去写硬盘；你接着敲键盘，屏幕却没反应，直到保存结束，字才一下子冒出来。解决办法是安排两条执行线：P1 管打字，P2 管自动保存。P2 等硬盘时，P1 照样接住你的输入。进程里这样一条独立往前走的执行线，就叫线程。"
+          ],
+          "takeaway": "线程是进程里一条独立往前走的执行线；操作系统挑选接下来让哪条线走，叫调度，所以线程是“独立调度的基本单位”。"
+        },
+        {
+          "id": "lab",
+          "label": "2D/3D 预测",
+          "heading": "哪些合用，哪些各管各的",
+          "paragraphs": [
+            "P1 和 P2 在同一个进程 P 里，Q1 和 Q2 在另一个进程 Q 里。每个进程内存里有一份文稿，每条线程有一枚记录“做到第几步”的书签和一叠临时便签。下面三个实验，先押一个答案，再看平面图和立体图一起变化。"
+          ],
+          "takeaway": "动手前先猜：一个动作只会改变它真正碰到的那个数字。"
+        },
+        {
+          "id": "naming",
+          "label": "说清分工与边界",
+          "heading": "把刚才看到的说清楚",
+          "paragraphs": [
+            "P1 改了内存里的文稿，P2 看到 1，Q1 看到的仍是 0：同一进程的线程共用进程的资源，不同进程默认互相隔离，要交换内容得另做安排（比如都去读写硬盘上的同一个文件）。这里做了一点简化：一条线程写完，同进程的另一条立刻就能看到。",
+            "P1 的进度和便签变了，P2 的都没动。那枚记着做到第几步的书签，叫 PC（Program Counter，程序计数器），和“个人电脑”无关；那叠记着手头中间结果、办完后回到哪的临时便签，叫栈。真实机器里记便签也要执行指令；这里把两者拆开，只为看清它们是两样东西。每条线程各有一份 PC 和栈，所以被操作系统切换下去之后，还能从原处接着做。这和前几课讲的暂停与恢复是同一个思路：进程被换下时，它的状态记在 PCB（Process Control Block，进程控制块）里；同进程内切换线程时，主要保存 PC、栈指针等少量寄存器内容，而且不用换内存空间，因此通常更轻。",
+            "注意：“自己的栈”不等于“别人碰不到”。程序出错时，可能把内容写到不归自己的位置，这叫写越界。各线程有自己的栈只是分工上的归属，不是硬件层面的防盗门——同一进程的线程共用整片内存空间，一旦某条线程写越界或崩溃，仍可能波及同进程的其他线程，甚至拖垮整个进程。共享让配合变容易，也有代价：两条线程同时改同一处，内容可能互相冲突。"
+          ],
+          "takeaway": "同进程的线程共用内存里的数据，各自私有 PC 和栈；不同进程默认互相隔离。私有只是分工，不是防护。"
+        },
+        {
+          "id": "summary",
+          "label": "五维对比",
+          "heading": "进程和线程，放在一起看",
+          "paragraphs": [
+            "前两行能在平面图上找到对应的现象，后三行是需要记住的结论。“并发执行”是指几件事在同一段时间里都有进展。"
+          ]
+        }
+      ],
+      "guided_predictions": [
+        {
+          "id": "pred_shared_boundary",
+          "prompt": "现在两个进程内存里的文稿都是 0。当进程 P 里的 P1 把内存里的文稿改到 1 时，同进程的 P2 和另一个进程 Q 里的 Q1，谁会立刻看到这个变化？",
+          "options": [
+            {
+              "id": "both",
+              "label": "P2 和 Q1 都会看到内存里的文稿变成 1"
+            },
+            {
+              "id": "neither",
+              "label": "P2 和 Q1 都看不到，只有 P1 自己看得到"
+            },
+            {
+              "id": "p2_only",
+              "label": "只有同进程的 P2 会看到变成 1，进程 Q 里的 Q1 看到的还是 0"
+            }
+          ],
+          "feedback_by_option": {
+            "both": "P2 确实看到了 1，但再看进程 Q：它内存里的文稿仍是 0。P 和 Q 虽然来自同一个编辑器程序，却各有各的内存空间，默认互不干扰，所以 P1 的改动到不了 Q1 那里。",
+            "neither": "Q1 看不到，这一半你说对了。但 P1 改的不是私人记录，而是进程 P 内存里的文稿。P2 也在进程 P 里，看的是同一份，所以它看到的也是 1。",
+            "p2_only": "判断正确。P1 和 P2 看的是进程 P 内存里的同一份文稿，所以都是 1；进程 Q 有自己的那一份，没人动过，仍是 0。"
+          },
+          "demo": {
+            "engine": "process-thread",
+            "input": {
+              "thread": "P1",
+              "action": "write"
+            },
+            "correct_option_id": "p2_only"
+          }
+        },
+        {
+          "id": "pred_pc_independence",
+          "prompt": "所有数字已回到 0。现在让 P1 往前执行一步（P1 的书签变成 1）。同在进程 P 里的 P2，它的书签会跟着变成 1 吗？",
+          "options": [
+            {
+              "id": "stays_zero",
+              "label": "不会，P2 的书签仍停在 0"
+            },
+            {
+              "id": "moves_together",
+              "label": "会跟着变成 1，因为它们属于同一个进程"
+            },
+            {
+              "id": "changes_shared",
+              "label": "不会变成 1，但进程 P 内存里的文稿会变成 1"
+            }
+          ],
+          "feedback_by_option": {
+            "stays_zero": "判断正确。每条线程用自己的书签记进度，P1 走了一步，P2 的书签还夹在原来的位置。",
+            "moves_together": "同属一个进程，合用的是内存里的文稿，不是进度。看平面图：P1 的书签到了 1，P2 的还在 0。两条线程各拿一枚书签，P1 往前走，不会翻动 P2 的那一枚。",
+            "changes_shared": "看平面图：进程 P 内存里的文稿仍是 0。走一步只推进 P1 自己的书签，不改内存里的文稿；P2 的书签也仍是 0。"
+          },
+          "demo": {
+            "engine": "process-thread",
+            "input": {
+              "thread": "P1",
+              "action": "run"
+            },
+            "correct_option_id": "stays_zero"
+          }
+        },
+        {
+          "id": "pred_stack_ownership",
+          "prompt": "所有数字已回到 0。现在让 P1 记一条便签（P1 的便签数变成 1）。P2 的便签数会跟着变吗？",
+          "options": [
+            {
+              "id": "changes_p2",
+              "label": "会，因为同进程线程共用全部内存，便签也合用一叠"
+            },
+            {
+              "id": "only_p1",
+              "label": "不会，只有 P1 自己的便签多了一条，P2 的便签数仍是 0"
+            },
+            {
+              "id": "changes_shared",
+              "label": "会，先写进进程 P 内存里的文稿，再同步给 P2"
+            }
+          ],
+          "feedback_by_option": {
+            "changes_p2": "前半句有道理：同一进程的线程确实共用一片内存空间。不过在这片空间里，每条线程各用各的一叠便签。看平面图：P1 的便签数是 1，P2 的便签数仍是 0。",
+            "only_p1": "判断正确。两条线程做的事不同，要记的中间结果也不同，混成一叠就乱了。所以便签各叠各的，只有 P1 的便签多了一条。",
+            "changes_shared": "便签和内存里的文稿是两个地方。P1 把便签直接叠在自己的那一叠上，不经过内存里的文稿。看平面图：进程 P 内存里的文稿仍是 0，P2 的便签数也仍是 0。"
+          },
+          "demo": {
+            "engine": "process-thread",
+            "input": {
+              "thread": "P1",
+              "action": "stack"
+            },
+            "correct_option_id": "only_p1"
+          }
+        }
+      ],
+      "comparison_rows": [
+        {
+          "dimension": "资源归属",
+          "process": "拥有自己的内存空间和打开的文件，P 和 Q 各有一份内存里的文稿",
+          "thread": "共用所在进程的资源，自己带着 PC 和栈等少量私有内容",
+          "basis": "observed"
+        },
+        {
+          "dimension": "独立性",
+          "process": "默认互相隔离：P1 改了内存里的文稿，Q 的那份仍是 0",
+          "thread": "进度和便签各记各的，但共用内存里的文稿，彼此可能受影响",
+          "basis": "observed"
+        },
+        {
+          "dimension": "并发执行",
+          "process": "P 和 Q 可以在同一段时间里各自推进",
+          "thread": "同一进程里的 P1 和 P2 也可以在同一段时间里各自推进",
+          "basis": "stated"
+        },
+        {
+          "dimension": "基本单位",
+          "process": "主要负责持有资源，是资源分配的基本单位",
+          "thread": "在支持线程的系统里，操作系统挑选接下来让谁走时，挑的是线程，它是独立调度的基本单位",
+          "basis": "stated"
+        },
+        {
+          "dimension": "创建与切换开销",
+          "process": "通常更重：新建要准备一套资源，从一个进程换到另一个，还要换用另一片内存空间",
+          "thread": "同进程内创建或切换线程通常更轻量，但不等于在所有场景下都一定更快",
+          "basis": "stated"
+        }
+      ],
+      "quick_card_bullets": [
+        "进程是资源分配的基本单位，线程是独立调度的基本单位；一个进程里可以有多条线程。",
+        "同进程的线程共用内存空间和打开的文件，各有自己的 PC（Program Counter，程序计数器）和栈；不同进程默认互相隔离。",
+        "进程被换下时状态记在 PCB（Process Control Block，进程控制块）里；同进程切换线程主要保存 PC、栈指针等少量寄存器内容，且不用换内存空间，因此通常更轻。",
+        "线程配合方便，但同时改一处可能冲突，一条写越界或崩溃可能拖垮整个进程。"
+      ],
+      "zero_typing_check": {
+        "scenarios": [
+          {
+            "id": "kp043_primary",
+            "prompt": "你开着导航软件（进程 P），旁边还开着一个音乐软件（进程 Q）。导航里，路线计算线程 P1 把已算好的新路线写进导航进程内存里的路线数据，然后又往下执行了一步；语音播报线程 P2 负责念路线。",
+            "board": {
+              "instruction": "点出这两步之后，数值发生变化的格子。",
+              "cells": [
+                {
+                  "id": "P.shared",
+                  "label": "导航内存里的路线数据",
+                  "group": "进程 P（同一进程）"
+                },
+                {
+                  "id": "P1.pc",
+                  "label": "P1 的书签（PC）",
+                  "group": "进程 P（同一进程）"
+                },
+                {
+                  "id": "P1.stack",
+                  "label": "P1 的便签（栈）",
+                  "group": "进程 P（同一进程）"
+                },
+                {
+                  "id": "P2.pc",
+                  "label": "P2 的书签（PC）",
+                  "group": "进程 P（同一进程）"
+                },
+                {
+                  "id": "P2.stack",
+                  "label": "P2 的便签（栈）",
+                  "group": "进程 P（同一进程）"
+                },
+                {
+                  "id": "Q.shared",
+                  "label": "音乐软件内存里的数据",
+                  "group": "进程 Q（另一进程）"
+                }
+              ],
+              "expected": {
+                "engine": "process-thread",
+                "input": {
+                  "steps": [
+                    {
+                      "thread": "P1",
+                      "action": "write"
+                    },
+                    {
+                      "thread": "P1",
+                      "action": "run"
+                    }
+                  ]
+                }
+              },
+              "cellMisconception": {
+                "P2.pc": "same_process_same_progress",
+                "P1.stack": "write_goes_to_stack",
+                "Q.shared": "same_machine_shares_memory"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "语音播报线程 P2 去读路线数据时，能读到 P1 刚写的新路线。",
+                "holds": true,
+                "why": "P1 和 P2 同在导航进程里，读写的是同一份路线数据。"
+              },
+              {
+                "text": "P1 往下执行一步后，P2 的执行进度也跟着前进了一步。",
+                "holds": false,
+                "why": "每条线程有自己的书签，P1 前进不会推动 P2。",
+                "misconception": "same_process_same_progress"
+              },
+              {
+                "text": "音乐软件里的数据会被 P1 的新路线覆盖。",
+                "holds": false,
+                "why": "音乐软件是另一个进程，有自己的内存空间，默认和导航隔离。",
+                "misconception": "same_machine_shares_memory"
+              },
+              {
+                "text": "如果 P1 写路线时出错写越界，播报线程 P2 也可能受到牵连。",
+                "holds": true,
+                "why": "同进程线程共用整片内存空间，私有只是分工，不是防护。"
+              }
+            ],
+            "cause": {
+              "stem": "P2 能读到 P1 写的新路线，而音乐软件看不到，最直接的原因是：",
+              "options": [
+                {
+                  "text": "线程是独立调度的基本单位，操作系统可以分别安排 P1 和 P2 何时运行。",
+                  "causal": false,
+                  "whyNot": "这说明它们能各自推进，但解释不了为什么 P2 看得到、音乐软件看不到。"
+                },
+                {
+                  "text": "同一进程的线程共用进程的内存空间，而不同进程默认各有各的内存空间。",
+                  "causal": true
+                },
+                {
+                  "text": "每条线程都有自己的 PC 和栈，用来记录各自的进度和中间结果。",
+                  "causal": false,
+                  "whyNot": "这讲的是线程私有的部分，路线数据并不在私有的书签和便签里。",
+                  "misconception": "write_goes_to_stack"
+                },
+                {
+                  "text": "同进程内切换线程通常比切换进程更轻量。",
+                  "causal": false,
+                  "whyNot": "这讲的是开销大小，和数据谁看得到无关。"
+                }
+              ]
+            },
+            "title": "情景 1：导航算路与语音播报"
+          },
+          {
+            "id": "kp043_variant",
+            "prompt": "你在看视频，播放器是进程 P：解码线程 P1 负责解出画面，字幕线程 P2 刚记下一条便签，记住“这句字幕显示完要回到哪”。同时，聊天软件（进程 Q）里的线程 Q1 把一条新消息写进了聊天软件内存里的数据。",
+            "board": {
+              "instruction": "点出这两步之后，数值发生变化的格子。",
+              "cells": [
+                {
+                  "id": "P.shared",
+                  "label": "播放器内存里的数据",
+                  "group": "进程 P（同一进程）"
+                },
+                {
+                  "id": "P1.pc",
+                  "label": "P1 的书签（PC）",
+                  "group": "进程 P（同一进程）"
+                },
+                {
+                  "id": "P1.stack",
+                  "label": "P1 的便签（栈）",
+                  "group": "进程 P（同一进程）"
+                },
+                {
+                  "id": "P2.pc",
+                  "label": "P2 的书签（PC）",
+                  "group": "进程 P（同一进程）"
+                },
+                {
+                  "id": "P2.stack",
+                  "label": "P2 的便签（栈）",
+                  "group": "进程 P（同一进程）"
+                },
+                {
+                  "id": "Q.shared",
+                  "label": "聊天软件内存里的数据",
+                  "group": "进程 Q（另一进程）"
+                }
+              ],
+              "expected": {
+                "engine": "process-thread",
+                "input": {
+                  "steps": [
+                    {
+                      "thread": "P2",
+                      "action": "stack"
+                    },
+                    {
+                      "thread": "Q1",
+                      "action": "write"
+                    }
+                  ]
+                }
+              },
+              "cellMisconception": {
+                "P1.stack": "stack_shared_in_process",
+                "P.shared": "same_machine_shares_memory",
+                "P2.pc": "note_moves_progress"
+              }
+            },
+            "verdicts": [
+              {
+                "text": "字幕线程 P2 记的便签，会同时出现在解码线程 P1 的便签里。",
+                "holds": false,
+                "why": "每条线程各有自己的栈，P2 的便签只叠在 P2 那里。",
+                "misconception": "stack_shared_in_process"
+              },
+              {
+                "text": "聊天软件写入的新消息，不会出现在播放器内存里的数据中。",
+                "holds": true,
+                "why": "播放器和聊天软件是两个进程，默认各有各的内存空间。"
+              },
+              {
+                "text": "P2 的便签和书签是同一份记录，改一个另一个也跟着变。",
+                "holds": false,
+                "why": "便签（栈）和书签（PC）记的是两样东西：一个记手头中间结果和返回位置，一个记执行到哪一步，互不混用。",
+                "misconception": "note_moves_progress"
+              },
+              {
+                "text": "P2 被换下后再回来，仍能凭自己的便签接着显示这句字幕。",
+                "holds": true,
+                "why": "线程私有的 PC 和栈记住了它做到哪、手头有什么，所以能从原处接着做。"
+              }
+            ],
+            "cause": {
+              "stem": "P2 记了便签，P1 的便签却没变，最直接的原因是：",
+              "options": [
+                {
+                  "text": "进程是资源分配的基本单位，内存空间按进程来分。",
+                  "causal": false,
+                  "whyNot": "P1 和 P2 在同一个进程里，按进程分资源解释不了它们之间为什么不一样。"
+                },
+                {
+                  "text": "不同进程默认互相隔离，要交换内容需要另做安排。",
+                  "causal": false,
+                  "whyNot": "这讲的是播放器和聊天软件之间，而 P1 和 P2 同属一个进程。"
+                },
+                {
+                  "text": "同一进程的线程共用进程的内存空间和打开的文件。",
+                  "causal": false,
+                  "whyNot": "这讲的是共用的部分，恰恰说明不了为什么便签没有共用。",
+                  "misconception": "stack_shared_in_process"
+                },
+                {
+                  "text": "每条线程有自己的栈，用来记各自手头的中间结果和办完后回到哪。",
+                  "causal": true
+                }
+              ]
+            },
+            "title": "情景 2：视频字幕与聊天消息"
+          }
+        ],
+        "misconceptions": {
+          "same_process_same_progress": {
+            "belief": "我觉得同一个进程里的线程是一起往前走的，一条走一步，另一条也会跟着走一步。"
+          },
+          "write_goes_to_stack": {
+            "belief": "我觉得线程写进去的数据，是先存在它自己的便签里的。"
+          },
+          "same_machine_shares_memory": {
+            "belief": "我觉得同一台电脑上开着的软件，内存里的数据都是相通的，一个改了别的也会变。"
+          },
+          "stack_shared_in_process": {
+            "belief": "我觉得同一个进程里的线程既然共用内存，便签也是合用一叠的。"
+          },
+          "note_moves_progress": {
+            "belief": "我觉得便签和书签记的是同一样东西，改一个另一个就会跟着变。"
+          }
+        },
+        "schema": 1,
+        "kp": "KP-02-043",
+        "lessonTitle": "边打字边保存，编辑器是怎么做到的？"
+      }
+    }
+  ]
+}

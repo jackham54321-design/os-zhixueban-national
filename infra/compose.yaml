@@ -1,0 +1,60 @@
+name: os-agent-system
+
+# Development-only convenience stack. Every published port is loopback-only and
+# the caller must inject a non-committed password as OS_AGENT_DEV_DB_PASSWORD.
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: os_agent
+      POSTGRES_USER: os_agent
+      POSTGRES_PASSWORD: ${OS_AGENT_DEV_DB_PASSWORD:?set a local development password}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - os_agent_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U os_agent -d os_agent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    environment:
+      OS_AGENT_ENVIRONMENT: development
+      OS_AGENT_DATABASE_URL: postgresql+psycopg://os_agent:${OS_AGENT_DEV_DB_PASSWORD:?set a local development password}@db:5432/os_agent
+      OS_AGENT_CORS_ORIGINS: '["http://localhost:5173"]'
+      OS_AGENT_CONTENT_WORKBOOK: /content/content.xlsx
+      OS_AGENT_CONTENT_ASSETS: /content/assets
+      OS_AGENT_MODEL_PROVIDER: disabled
+    command:
+      - /bin/sh
+      - -c
+      - alembic upgrade head && uvicorn os_agent_system.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    volumes:
+      - ../../outputs/20260730-os-agent-teacher-approval/操作系统课程智能体_教师审批修订版_v1.9.xlsx:/content/content.xlsx:ro
+      - ../../outputs/20260715-os-agent-data-cleaning/操作系统课程智能体_清洗数据_v1.7.assets:/content/assets:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:80"
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  os_agent_postgres:

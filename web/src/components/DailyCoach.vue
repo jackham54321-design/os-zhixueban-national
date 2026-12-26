@@ -71,12 +71,13 @@ async function plan(t:number){
   finally{if(current===seq)working.value=false}
 }
 async function startLab(){
+  if(!dueNow.value || props.first.kind==="resume")return;
   message.value="";
   const rule=readUiPreference(owner.value,retestKey+":rule");
-  const seed:Problem|undefined=dueNow.value ? {
+  const seed:Problem={
     kind:"replacement",algorithm:rule===1?"LRU":rule===2?"OPT":"FIFO",
     frame_count:3,references:[7,2,5,7,4,2,9]
-  }:undefined;
+  };
   if(!await launch?.(props.course,seed))message.value="陪练暂不可用，请确认课程、登录或测评状态。";
   else if(dueNow.value)stopRetest();
 }
@@ -92,7 +93,7 @@ const blocks=computed(()=>{
 });
 </script>
 <template>
-  <section class="today" aria-label="私人助教">
+  <section class="today" :class="{quiet: !muted && !expanded && !dueNow && !schedule?.tasks[0]?.due}" aria-label="私人助教">
     <template v-if="!muted">
       <div class="today-bar"><strong><i aria-hidden="true">✦</i> 今天能学多久？</strong>
         <div class="times"><button v-for="t in [5,10,20]" :key="t" :aria-pressed="expanded&&minutes===t" @click="plan(t)">{{t}} 分钟</button></div>
@@ -119,7 +120,7 @@ const blocks=computed(()=>{
         </template>
       </div>
       <div class="foot">
-        <button v-if="launch && first.kind!=='resume'" class="lab-link" @click="startLab">{{dueNow?'到复测时间了 · 独立再试一次':'页面置换 · 试一次陪练'}} →</button>
+        <button v-if="launch && first.kind !== 'resume' && dueNow" class="lab-link" @click="startLab">到复测时间了 · 独立再试一次 →</button>
         <button v-if="retest" @click="stopRetest">取消复测提醒</button>
         <button v-if="expanded" @click="expanded=false">收起</button>
         <button @click="mute(24)">明天再说</button>
@@ -147,4 +148,10 @@ const blocks=computed(()=>{
 .itinerary a{display:grid;grid-template-columns:auto 1fr auto;gap:14px;padding:14px 0;align-items:baseline;text-decoration:none;color:inherit;border-bottom:1px solid #e2e1ee}
 .itinerary b{font-size:14px;color:#364cca}.itinerary small,.today p{display:block;margin:5px 0;font-size:14px;line-height:1.65;color:#5a5d70}
 @media(max-width:620px){.today{padding:14px 14px 4px}.times{width:100%;gap:6px}.system-fusion .times button{flex:1;padding-inline:2px}.system-fusion .today .lab-link{width:100%;text-align:left}.foot{row-gap:0}.itinerary a{gap:9px}}
+.today.quiet{display:flex;align-items:center;flex-wrap:wrap;gap:2px 14px;margin:0 0 18px;padding:4px 10px;background:transparent;border:0;color:#565870}
+.quiet .today-bar{flex:1;justify-content:flex-start;gap:4px 12px}
+.quiet .today-bar strong{font-size:14px}.quiet i{display:none}
+.system-fusion .quiet button{font-size:13px;min-height:36px;padding:4px 7px}
+.quiet .times{width:auto;gap:4px}.quiet .times button{white-space:nowrap}
+@media(max-width:620px){.quiet .today-bar{display:contents}.quiet .times{order:1;width:100%}.quiet .foot{margin-left:auto;gap:2px}.today.quiet{padding:0;gap:4px}}
 </style>

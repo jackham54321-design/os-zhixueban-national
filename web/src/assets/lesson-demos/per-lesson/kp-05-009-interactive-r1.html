@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第40课｜页面置换算法</title>
+<style>
+:root{
+  --b:#2f4ed1;--ink:#243047;--muted:#526078;
+  --line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;
+  --green:#087c67;--amber:#b35a13;--purple:#7753a5
+}
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;background:var(--cream);color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,"PingFang SC",sans-serif
+}
+main{width:100%;max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}
+.intro,.note{color:var(--muted);font-size:13px;line-height:1.65}
+.intro{margin-bottom:12px}
+button{
+  min-width:0;min-height:44px;padding:8px 10px;
+  border:1.5px solid var(--line);border-radius:11px;
+  background:white;color:var(--ink);font:inherit;
+  font-weight:750;cursor:pointer;overflow-wrap:anywhere
+}
+button:focus-visible,input:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.modes button[aria-pressed=true],#next,#apply{
+  background:var(--b);border-color:var(--b);color:white
+}
+.board{
+  margin-top:12px;padding:14px;border:1.5px solid var(--line);
+  border-radius:17px;background:white;
+  box-shadow:0 3px 0 rgba(36,48,71,.04)
+}
+.heading{
+  display:flex;justify-content:space-between;align-items:center;
+  flex-wrap:wrap;gap:7px;margin:0 0 9px
+}
+.heading strong{font-size:15px}
+.pill{
+  padding:4px 10px;border-radius:20px;
+  background:#edf1ff;color:var(--b);font-size:12px;font-weight:800
+}
+.editor{
+  padding:11px;border:1px solid #d8e0ee;
+  border-radius:12px;background:#f8faff
+}
+.editor label{display:block;font-weight:800;font-size:13px;margin-bottom:6px}
+.editor input{
+  display:block;width:100%;min-width:0;height:44px;
+  border:1.5px solid #aebbd0;border-radius:10px;
+  padding:8px 10px;background:white;color:var(--ink);
+  font:inherit;font-size:14px;font-variant-numeric:tabular-nums
+}
+.editor input[aria-invalid=true]{border-color:#b8403a;background:#fff9f8}
+.presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px}
+.presets button{font-size:12px}
+#apply{width:100%;margin-top:9px}
+#inputNotice{margin-top:7px;font-size:12px;color:var(--muted)}
+#inputNotice.invalid{color:#a7352f;font-weight:750}
+.section-title{font-weight:800;font-size:14px;margin:14px 0 7px}
+.references{
+  display:flex;flex-wrap:wrap;gap:5px;
+  padding:10px;border:1px solid #dbe2ed;
+  border-radius:12px;background:#fafbfe;
+  min-height:58px
+}
+.ref{
+  --tone:#2f4ed1;--wash:#edf1ff;
+  min-width:37px;min-height:37px;display:flex;
+  flex-direction:column;align-items:center;justify-content:center;
+  border:1.5px solid #d5dce8;border-radius:9px;
+  background:white;color:#667187;line-height:1.25;
+  padding:3px 5px
+}
+.ref b{font-size:16px}
+.ref small{font-size:10px;color:inherit}
+.ref.done{
+  border-color:var(--tone);background:var(--wash);color:var(--tone)
+}
+.ref.current{
+  border-color:var(--tone);background:var(--tone);
+  color:white;box-shadow:inset 0 0 0 1px white
+}
+.ref.next{border-style:dashed;border-color:var(--tone);color:var(--tone)}
+[data-page="0"],[data-page="4"],[data-page="8"]{
+  --tone:#2f4ed1;--wash:#edf1ff
+}
+[data-page="1"],[data-page="5"],[data-page="9"]{
+  --tone:#087c67;--wash:#e8f7ef
+}
+[data-page="2"],[data-page="6"]{
+  --tone:#995010;--wash:#fff0df
+}
+[data-page="3"],[data-page="7"]{
+  --tone:#7753a5;--wash:#f1eafb
+}
+.metrics{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:7px;margin-top:12px
+}
+.metric{
+  min-width:0;padding:9px 5px;text-align:center;
+  border:1px solid var(--line);border-radius:11px;background:#f8faff
+}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--amber)}
+.metric:nth-child(3){border-top:3px solid var(--purple)}
+.metric:nth-child(4){border-top:3px solid var(--green)}
+.metric small{display:block;font-size:11px;color:var(--muted)}
+.metric strong{
+  display:block;font-size:clamp(17px,3vw,22px);
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere
+}
+.metric:nth-child(2) strong{color:#955015}
+.metric:nth-child(3) strong{color:var(--purple)}
+.metric:nth-child(4) strong{color:var(--green)}
+.scene{
+  margin-top:13px;padding:12px;border:1px solid #dbe2ee;
+  border-radius:13px;background:#f8faff
+}
+.scene-heading{
+  display:flex;justify-content:space-between;
+  flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px
+}
+.scene-heading strong{font-size:15px}
+#currentPage{font-size:13px;font-weight:800;color:var(--b)}
+.frames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.frame{
+  --tone:#2f4ed1;--wash:#edf1ff;
+  min-width:0;padding:12px 8px;border:1.5px solid var(--line);
+  border-radius:12px;background:white;text-align:center
+}
+.frame.filled{border-color:var(--tone);background:var(--wash)}
+.frame.touched{border-width:2px;padding:11.5px 7.5px}
+.frame small{display:block;font-size:12px;color:var(--muted)}
+.frame strong{
+  display:block;font-size:27px;font-weight:850;
+  color:var(--tone);margin:5px 0;font-variant-numeric:tabular-nums
+}
+.frame .future{font-size:12px;line-height:1.5;color:#46536b;min-height:20px}
+#frame0,#frame1,#frame2{min-width:0}
+.policy{
+  margin-top:10px;padding:10px;border:1px solid #d8dfeb;
+  border-radius:10px;background:white
+}
+.policy strong{display:block;font-size:13px;margin-bottom:6px}
+#order{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:32px}
+.order-chip{
+  padding:5px 9px;border:1px solid var(--tone);
+  border-radius:8px;background:var(--wash);color:var(--tone);
+  font-weight:800;font-size:13px
+}
+.order-arrow{color:#718099;font-weight:800}
+.order-empty{color:var(--muted);font-size:12px}
+.event{
+  margin-top:11px;padding:10px 12px;border-radius:10px;
+  border:1px solid #d8e0ec;background:white
+}
+.event-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.verdict{
+  display:inline-block;border-radius:20px;
+  padding:4px 10px;font-size:12px;font-weight:800;
+  background:#edf1ff;color:var(--b)
+}
+.verdict.hit{background:#e3f5eb;color:#075e50}
+.verdict.fault{background:#fff0dc;color:#955015}
+.verdict.replace{background:#f1eafb;color:#69428f}
+.event strong{font-size:14px}
+#eventDetail{font-size:12px;color:var(--muted);margin-top:5px}
+.controls{
+  display:grid;grid-template-columns:1fr 1.4fr 1fr;
+  gap:8px;margin-top:12px
+}
+#next{background:var(--b);border-color:var(--b);color:white}
+#reset{background:white}
+#status{
+  min-height:83px;margin-top:12px;padding:11px 13px;
+  border-left:4px solid var(--b);border-radius:0 10px 10px 0;
+  background:var(--soft)
+}
+#status strong{display:block;font-size:15px}
+#status p{margin-top:4px;font-size:13px;color:#46536b;line-height:1.6}
+.note{margin-top:10px}
+.visual-toolbar{display:flex;justify-content:flex-end;margin:0 0 9px}
+.visual-toolbar[hidden]{display:none}
+#visual-motion{min-height:44px;background:white;font-size:12px}
+#visual-motion[aria-pressed=true]{border-color:var(--b);color:var(--b)}
+@media(max-width:360px){
+  main{padding:10px 7px}
+  .board{padding:10px 8px}
+  .metrics{grid-template-columns:1fr 1fr}
+  .metric strong{font-size:19px}
+  .frames{grid-template-columns:1fr}
+  .frame{
+    display:grid;grid-template-columns:45px 1fr;
+    align-items:center;gap:2px 10px;text-align:left;
+    padding:8px 10px
+  }
+  .frame.touched{padding:7.5px 9.5px}
+  .frame small{grid-row:1/span 2}
+  .frame strong{font-size:23px;margin:0}
+  .frame .future{grid-column:2}
+  .presets{grid-template-columns:1fr}
+  .controls{grid-template-columns:1fr 1fr}
+  #next{grid-column:1/-1;grid-row:1}
+}
+@media(max-width:260px){
+  .modes{grid-template-columns:1fr}
+  .scene{padding:9px 7px}
+  .ref{min-width:34px;min-height:35px;padding:3px}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{
+  animation:none!important;transition:none!important;scroll-behavior:auto!important
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+:is(.controls,.mode-group,.actions,.modes,.choices,.buttons,.tabs,.presets,.job,.row-actions,.operation-actions,.quick,.stepBar)>button{text-wrap:balance;min-height:44px}
+</style>
+</head>
+<body>
+<main>
+<h1>三个页框，究竟该换走哪一页？</h1>
+<p class="intro">
+  初始三个页框全空。选择 OPT、FIFO 或 LRU，逐次访问同一引用串。
+  首次装入算缺页，不算页面置换。
+</p>
+
+<div class="modes" role="group" aria-label="选择页面置换算法">
+<button type="button" data-mode="OPT" aria-pressed="true">OPT · 最佳置换</button>
+<button type="button" data-mode="FIFO" aria-pressed="false">FIFO · 先进先出</button>
+<button type="button" data-mode="LRU" aria-pressed="false">LRU · 最近最久未使用</button>
+</div>
+
+<section class="board">
+<div class="editor">
+<label for="sequenceInput">引用串（页号 0～9，用逗号分隔，最多30项）</label>
+<input id="sequenceInput" type="text"
+value="1,2,3,1,4,2,5,1,2,3,4,5"
+autocomplete="off" spellcheck="false"
+aria-describedby="inputNotice">
+<div class="presets">
+<button type="button" id="defaultPreset">默认12项</button>
+<button type="button" id="shortPreset">短串5项</button>
+<button type="button" id="schoolPreset">本校21项</button>
+</div>
+<button id="apply" type="button">应用引用串并从头开始</button>
+<p id="inputNotice" aria-live="polite">当前已应用12项；编辑后需点击应用。</p>
+</div>
+
+<div class="heading" style="margin-top:14px">
+<strong>引用串 · 从左向右访问</strong>
+<span class="pill" id="progress">已处理 0 / 12</span>
+</div>
+<div class="references" id="references" aria-label="按先后顺序排列的页号"></div>
+<p class="note" style="margin-top:6px">步号从1开始。实色表示刚访问，虚线框表示下一次待访问。</p>
+
+<div class="metrics">
+<div class="metric"><small>命中次数</small><strong id="hits">0</strong></div>
+<div class="metric"><small>缺页次数</small><strong id="faults">0</strong></div>
+<div class="metric"><small>置换次数</small><strong id="replacements">0</strong></div>
+<div class="metric"><small>当前缺页率</small><strong id="faultRate">—</strong></div>
+</div>
+
+<section class="scene" aria-label="三个物理页框">
+<div class="scene-heading">
+<strong>物理页框 · 固定3个</strong>
+<span id="currentPage">尚未访问</span>
+</div>
+<div class="frames">
+<div class="frame" id="frame0">
+<small>页框 F0</small>
+<strong id="page0">空</strong>
+<div class="future" id="future0">空闲</div>
+</div>
+<div class="frame" id="frame1">
+<small>页框 F1</small>
+<strong id="page1">空</strong>
+<div class="future" id="future1">空闲</div>
+</div>
+<div class="frame" id="frame2">
+<small>页框 F2</small>
+<strong id="page2">空</strong>
+<div class="future" id="future2">空闲</div>
+</div>
+</div>
+
+<div class="policy">
+<strong id="policyLabel">OPT · 观察未来使用位置</strong>
+<div id="order">
+<span class="order-empty">尚无驻留页</span>
+</div>
+</div>
+</section>
+
+<div class="event">
+<div class="event-row">
+<span class="verdict" id="outcome">尚未访问</span>
+<strong id="lastStep">等待第一条引用</strong>
+</div>
+<p id="eventDetail">初始三个页框都空闲，第一条引用将直接装入。</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一次访问 →</button>
+<button id="back" type="button" disabled>← 上一步</button>
+</div>
+
+<div id="status" role="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">准备开始 OPT 置换实验</strong>
+<p id="statusText">
+  首次装入不需要淘汰已有页面。每一步都重新核对已有页框与本次请求。
+</p>
+</div>
+
+<p class="note">
+  缺页率 = 缺页次数 ÷ 已处理的引用次数；尚未访问时显示“—”。
+  OPT 使用未来引用信息；FIFO 命中不改变入队顺序；LRU 命中会更新最近使用顺序。
+  重来保留当前算法和已应用引用串。
+</p>
+</section>
+</main>
+
+<script>
+(function(){
+"use strict";
+
+const $=id=>document.getElementById(id);
+
+const DEFAULT=[1,2,3,1,4,2,5,1,2,3,4,5];
+const SHORT=[1,2,3,1,4];
+const SCHOOL=[
+  6,0,1,2,0,3,0,5,2,3,0,
+  3,2,1,2,0,1,1,6,0,1
+];
+
+let refs=[...DEFAULT];
+let mode="OPT";
+let progress=0;
+let refNodes=[];
+
+/* 输入验证：每项必须是单个0～9整数，长度1～30。 */
+function parseSequence(raw){
+  const source=raw.trim();
+
+  if(!source){
+    return {ok:false,error:"引用串不能为空。"};
+  }
+
+  const tokens=source.split(/[,，]/);
+
+  if(tokens.length<1||tokens.length>30){
+    return {ok:false,error:"引用串必须包含1～30个页号。"};
+  }
+
+  const values=[];
+
+  for(let i=0;i<tokens.length;i++){
+    const token=tokens[i].trim();
+
+    if(!/^[0-9]$/.test(token)){
+      return {
+        ok:false,
+        error:"第"+(i+1)+"项无效：每项必须是0～9的单个整数。"
+      };
+    }
+
+    values.push(Number(token));
+  }
+
+  return {ok:true,values};
+}
+
+function validateDraft(){
+  const result=parseSequence($("sequenceInput").value);
+
+  $("apply").disabled=!result.ok;
+  $("sequenceInput").setAttribute(
+    "aria-invalid",String(!result.ok)
+  );
+
+  const notice=$("inputNotice");
+  notice.classList.toggle("invalid",!result.ok);
+
+  if(!result.ok){
+    notice.textContent=result.error+
+      " 当前已应用的序列仍保留。";
+  }else{
+    const same=result.values.length===refs.length&&
+      result.values.every((v,i)=>v===refs[i]);
+
+    notice.textContent=same
+      ?"当前已应用"+refs.length+"项。"
+      :"输入合法，共"+result.values.length+
+       "项；点击“应用”后才会重置并使用新序列。";
+  }
+}
+
+/*
+ * 纯计算：每次从第1次引用重放到 progress。
+ * 回退不使用反向修改，不会重复累加缺页或置换。
+ */
+function simulate(count){
+  const frames=[null,null,null];
+  const fifo=[];
+  const lru=[];
+
+  let hits=0,faults=0,replacements=0;
+  let last=null;
+
+  function futureUse(page,afterIndex){
+    const position=refs.indexOf(page,afterIndex);
+    return position<0?Infinity:position;
+  }
+
+  function futureText(position){
+    return position===Infinity
+      ?"不再出现"
+      :"第"+(position+1)+"次";
+  }
+
+  for(let i=0;i<count;i++){
+    const requested=refs[i];
+    let slot=frames.indexOf(requested);
+
+    const before=[...frames];
+    const beforeFIFO=[...fifo];
+    const beforeLRU=[...lru];
+
+    if(slot!==-1){
+      hits++;
+
+      if(mode==="LRU"){
+        const pos=lru.indexOf(requested);
+        lru.splice(pos,1);
+        lru.push(requested);
+      }
+
+      last={
+        index:i,
+        page:requested,
+        slot,
+        type:"hit",
+        victim:null,
+        before,
+        after:[...frames],
+        fifoBefore:beforeFIFO,
+        lruBefore:beforeLRU
+      };
+      continue;
+    }
+
+    faults++;
+    slot=frames.indexOf(null);
+
+    let victim=null;
+    let comparison=[];
+
+    if(slot===-1){
+      replacements++;
+
+      if(mode==="FIFO"){
+        victim=fifo.shift();
+        slot=frames.indexOf(victim);
+      }else if(mode==="LRU"){
+        victim=lru.shift();
+        slot=frames.indexOf(victim);
+      }else{
+        // OPT：下次使用最远（不再出现视为∞）。
+        // 并列固定选最小页框号。
+        let farthest=-1;
+        let chosen=0;
+
+        for(let f=0;f<3;f++){
+          const position=futureUse(frames[f],i+1);
+
+          comparison.push({
+            slot:f,
+            page:frames[f],
+            position,
+            description:futureText(position)
+          });
+
+          if(position>farthest){
+            farthest=position;
+            chosen=f;
+          }
+        }
+
+        slot=chosen;
+        victim=frames[slot];
+      }
+    }
+
+    frames[slot]=requested;
+
+    if(mode==="FIFO")fifo.push(requested);
+    if(mode==="LRU")lru.push(requested);
+
+    last={
+      index:i,
+      page:requested,
+      slot,
+      type:victim===null?"load":"replace",
+      victim,
+      before,
+      after:[...frames],
+      comparison,
+      fifoBefore:beforeFIFO,
+      lruBefore:beforeLRU
+    };
+  }
+
+  return {
+    frames,
+    fifo,
+    lru,
+    hits,
+    faults,
+    replacements,
+    last
+  };
+}
+
+function makeReferenceChips(){
+  const box=$("references");
+  box.replaceChildren();
+  refNodes=[];
+
+  refs.forEach((page,i)=>{
+    const chip=document.createElement("span");
+    chip.className="ref";
+    chip.dataset.page=String(page);
+
+    const digit=document.createElement("b");
+    digit.textContent=page;
+
+    const number=document.createElement("small");
+    number.textContent=i+1;
+
+    chip.append(digit,number);
+    chip.setAttribute(
+      "aria-label","第"+(i+1)+"次引用页"+page
+    );
+
+    box.append(chip);
+    refNodes.push(chip);
+  });
+}
+
+function updateReferences(){
+  for(let i=0;i<refNodes.length;i++){
+    const chip=refNodes[i];
+
+    chip.classList.toggle("done",i<progress);
+    chip.classList.toggle("current",i===progress-1);
+    chip.classList.toggle("next",i===progress);
+  }
+}
+
+function nextUse(page){
+  const index=refs.indexOf(page,progress);
+  return index<0?"不再出现":"第"+(index+1)+"次";
+}
+
+function makeOrderChip(page){
+  const chip=document.createElement("span");
+  chip.className="order-chip";
+  chip.dataset.page=String(page);
+  chip.textContent="p"+page;
+  return chip;
+}
+
+function renderOrder(result){
+  const box=$("order");
+  box.replaceChildren();
+
+  if(mode==="OPT"){
+    $("policyLabel").textContent=
+      "OPT · 各驻留页未来何时再使用";
+
+    if(result.frames.every(p=>p===null)){
+      const item=document.createElement("span");
+      item.className="order-empty";
+      item.textContent="尚无驻留页";
+      box.append(item);
+    }else{
+      const item=document.createElement("span");
+      item.className="order-empty";
+      item.textContent=
+        "查看各页框下方的未来引用位置；不再使用视为最晚。";
+      box.append(item);
+    }
+    return;
+  }
+
+  const fifo=mode==="FIFO";
+  $("policyLabel").textContent=fifo
+    ?"FIFO 队列 · 最早装入 → 最晚装入"
+    :"LRU 顺序 · 最久未用 → 最近使用";
+
+  const order=fifo?result.fifo:result.lru;
+
+  if(order.length===0){
+    const empty=document.createElement("span");
+    empty.className="order-empty";
+    empty.textContent="队列为空";
+    box.append(empty);
+    return;
+  }
+
+  order.forEach((page,i)=>{
+    if(i>0){
+      const arrow=document.createElement("span");
+      arrow.className="order-arrow";
+      arrow.textContent="→";
+      box.append(arrow);
+    }
+    box.append(makeOrderChip(page));
+  });
+}
+
+function describeEvent(result){
+  const event=result.last;
+
+  if(!event){
+    return {
+      type:"",
+      label:"尚未访问",
+      title:"等待第一条引用",
+      detail:"下一次将访问 p"+refs[0]+"。",
+      reason:"三个页框都为空。首次访问需要装入页面，记1次缺页，但不发生置换。"
+    };
+  }
+
+  const p=event.page;
+  const f=event.slot;
+  const n=event.index+1;
+
+  if(event.type==="hit"){
+    let explanation="p"+p+" 已驻留于 F"+f+
+      "，直接命中；缺页和置换次数都不增加。";
+
+    if(mode==="FIFO"){
+      explanation+=" FIFO 只关注进入内存的先后，命中不调整队列。";
+    }else if(mode==="LRU"){
+      explanation+=" 本次使用后，p"+p+
+        " 移到 LRU 顺序末尾，成为最近使用页。";
+    }else{
+      explanation+=" OPT 不需要淘汰已有页面。";
+    }
+
+    return {
+      type:"hit",
+      label:"命中",
+      title:"第"+n+"次 · p"+p+" 命中 F"+f,
+      detail:"页框内容保持不变。",
+      reason:explanation
+    };
+  }
+
+  if(event.type==="load"){
+    return {
+      type:"fault",
+      label:"缺页 · 首次装入",
+      title:"第"+n+"次 · p"+p+" 装入 F"+f,
+      detail:"使用空闲页框，没有牺牲页。",
+      reason:"p"+p+" 尚未驻留，产生1次缺页。"+
+        "由于 F"+f+" 原本空闲，直接装入即可，置换次数不增加。"
+    };
+  }
+
+  const victim=event.victim;
+  let explanation="p"+p+" 不在内存，三个页框已满。";
+
+  if(mode==="FIFO"){
+    explanation+=" FIFO 装入顺序原为 "+
+      event.fifoBefore.map(x=>"p"+x).join(" → ")+
+      "；最早进入的 p"+victim+" 被淘汰。";
+  }else if(mode==="LRU"){
+    explanation+=" LRU 从最久到最近的顺序原为 "+
+      event.lruBefore.map(x=>"p"+x).join(" → ")+
+      "；最久未使用的 p"+victim+" 被淘汰。";
+  }else{
+    const lookahead=event.comparison.map(x=>
+      "F"+x.slot+" 的 p"+x.page+"："+x.description
+    ).join("；");
+
+    explanation+=" 未来下次引用为："+lookahead+
+      "。选择最晚再用的 p"+victim+
+      "；若并列，则选页框号最小者。";
+  }
+
+  explanation+=" 本次缺页和置换各增加1次。";
+
+  return {
+    type:"replace",
+    label:"缺页 · 发生置换",
+    title:"第"+n+"次 · 用 p"+p+" 替换 p"+victim,
+    detail:"F"+f+"：p"+victim+" → p"+p,
+    reason:explanation
+  };
+}
+
+function render(){
+  const result=simulate(progress);
+  const event=describeEvent(result);
+
+  $("progress").textContent=
+    "已处理 "+progress+" / "+refs.length;
+
+  $("hits").textContent=result.hits;
+  $("faults").textContent=result.faults;
+  $("replacements").textContent=result.replacements;
+
+  $("faultRate").textContent=progress===0
+    ?"—"
+    :(result.faults/progress*100).toFixed(1).replace(/\.0$/,"")+
+      "%（"+result.faults+"/"+progress+"）";
+
+  $("currentPage").textContent=result.last
+    ?"刚访问：p"+result.last.page
+    :"尚未访问";
+
+  for(let f=0;f<3;f++){
+    const page=result.frames[f];
+    const card=$("frame"+f);
+
+    card.className="frame";
+    card.removeAttribute("data-page");
+
+    $("page"+f).textContent=page===null?"空闲":"p"+page;
+
+    if(page!==null){
+      card.classList.add("filled");
+      card.dataset.page=String(page);
+    }
+
+    if(result.last&&result.last.slot===f){
+      card.classList.add("touched");
+    }
+
+    if(page===null){
+      $("future"+f).textContent="尚无驻留页";
+    }else if(mode==="OPT"){
+      $("future"+f).textContent="未来："+nextUse(page);
+    }else if(result.last&&result.last.slot===f){
+      $("future"+f).textContent=result.last.type==="hit"
+        ?"本次命中"
+        :"本次装入";
+    }else{
+      $("future"+f).textContent="当前驻留";
+    }
+  }
+
+  $("outcome").className="verdict "+event.type;
+  $("outcome").textContent=event.label;
+  $("lastStep").textContent=event.title;
+  $("eventDetail").textContent=event.detail;
+
+  $("statusTitle").textContent=event.title;
+  $("statusText").textContent=event.reason;
+
+  renderOrder(result);
+  updateReferences();
+
+  $("next").disabled=progress===refs.length;
+  $("back").disabled=progress===0;
+
+  $("next").textContent=progress===refs.length
+    ?"全部访问完成"
+    :"下一次访问 →";
+
+  document.querySelectorAll("[data-mode]").forEach(button=>{
+    button.setAttribute(
+      "aria-pressed",
+      String(button.dataset.mode===mode)
+    );
+  });
+}
+
+function resetProgress(){
+  progress=0;
+
+  // 放弃尚未应用的编辑值，保持当前已应用引用串。
+  $("sequenceInput").value=refs.join(",");
+  validateDraft();
+  render();
+}
+
+function applySequence(values){
+  refs=[...values];
+  progress=0;
+
+  $("sequenceInput").value=refs.join(",");
+  makeReferenceChips();
+  validateDraft();
+  render();
+}
+
+function applyDraft(){
+  const parsed=parseSequence($("sequenceInput").value);
+
+  if(!parsed.ok){
+    validateDraft();
+    return;
+  }
+
+  applySequence(parsed.values);
+}
+
+function chooseMode(value){
+  mode=value;
+  resetProgress();
+}
+
+$("next").addEventListener("click",()=>{
+  if(progress>=refs.length)return;
+  progress++;
+  render();
+});
+
+$("back").addEventListener("click",()=>{
+  if(progress<=0)return;
+  progress--;
+  render();
+});
+
+$("reset").addEventListener("click",resetProgress);
+
+$("apply").addEventListener("click",applyDraft);
+
+$("sequenceInput").addEventListener(
+  "input",validateDraft
+);
+
+$("sequenceInput").addEventListener("keydown",event=>{
+  if(event.key==="Enter"&&!$("apply").disabled){
+    applyDraft();
+  }
+});
+
+$("defaultPreset").addEventListener("click",()=>{
+  applySequence(DEFAULT);
+});
+
+$("shortPreset").addEventListener("click",()=>{
+  applySequence(SHORT);
+});
+
+$("schoolPreset").addEventListener("click",()=>{
+  applySequence(SCHOOL);
+});
+
+document.querySelectorAll("[data-mode]").forEach(button=>{
+  button.addEventListener("click",()=>{
+    chooseMode(button.dataset.mode);
+  });
+});
+
+makeReferenceChips();
+validateDraft();
+render();
+
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#faults", "#replacements", "#faultRate", "#frame0", "#frame1", "#frame2", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

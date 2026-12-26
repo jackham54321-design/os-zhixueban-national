@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第60课 · FCFS与SSTF磁盘调度</title>
+<style>
+:root{
+  --b:#2f4ed1;--ink:#243047;--muted:#526078;
+  --line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;
+  --green:#087c67;--amber:#b35a13;--purple:#7753a5
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+  "PingFang SC","Microsoft YaHei",sans-serif
+}
+main{
+  width:100%;max-width:850px;margin:auto;
+  padding:14px 10px;overflow-wrap:anywhere
+}
+h1{
+  margin:0 0 7px;
+  font-size:clamp(21px,4vw,27px);line-height:1.35
+}
+p{margin:0}
+.intro,.note{
+  color:var(--muted);font-size:13px;line-height:1.65
+}
+.intro{margin-bottom:12px}
+button,input{font:inherit}
+button{
+  min-height:44px;padding:8px 9px;
+  border:1.5px solid var(--line);border-radius:11px;
+  background:white;color:var(--ink);font-weight:750;
+  cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;outline-offset:3px
+}
+button:disabled{opacity:.52;cursor:default}
+.board{
+  padding:13px;border:1.5px solid var(--line);
+  border-radius:17px;background:white;
+  box-shadow:0 3px 0 rgba(36,48,71,.05)
+}
+.heading{
+  display:flex;justify-content:space-between;
+  align-items:center;flex-wrap:wrap;gap:7px;
+  margin:0 0 9px
+}
+.heading strong{font-size:15px}
+.pill{
+  padding:4px 10px;border-radius:20px;
+  background:#edf1ff;color:var(--b);
+  font-size:12px;font-weight:800
+}
+.inputs{
+  display:grid;
+  grid-template-columns:minmax(0,.55fr) minmax(0,1.45fr);
+  gap:8px
+}
+.field label{
+  display:block;font-size:12px;font-weight:800;
+  margin-bottom:5px
+}
+.field input{
+  display:block;width:100%;height:44px;
+  padding:7px 9px;border:1.5px solid #aebbd0;
+  border-radius:10px;background:white;color:var(--ink);
+  font-weight:750;font-variant-numeric:tabular-nums
+}
+.field input[aria-invalid=true]{
+  border-color:#b8403a;background:#fff7f5
+}
+.presets{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:6px;margin-top:9px
+}
+.presets button{font-size:12px}
+.presets button[aria-pressed=true]{
+  border-color:var(--b);background:#edf1ff;color:var(--b)
+}
+.requests{
+  display:flex;flex-wrap:wrap;gap:5px;
+  padding:8px;border:1px solid #dce3ee;
+  border-radius:11px;background:#f8faff
+}
+.req{
+  display:grid;place-items:center;min-height:39px;
+  padding:3px 7px;border:1.5px solid #cbd5e5;
+  border-radius:8px;background:white;color:#536078;
+  font-weight:800;line-height:1.25
+}
+.req small{font-size:10px;color:inherit;font-weight:500}
+.req.done{
+  border-color:var(--green);background:#e8f7ef;
+  color:var(--green)
+}
+.req.next{
+  border-color:var(--b);background:#edf1ff;color:var(--b)
+}
+.tracks{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;align-items:start;margin-top:12px
+}
+.track{
+  min-width:0;padding:11px;
+  border:1.5px solid var(--line);
+  border-radius:13px;background:#fff
+}
+.track.fcfs{border-top:4px solid var(--amber)}
+.track.sstf{border-top:4px solid var(--green)}
+.track-title{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:6px;flex-wrap:wrap
+}
+.track-title b{font-size:17px}
+.track-title small{
+  font-size:11px;color:var(--muted)
+}
+.stats{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:6px;margin-top:9px
+}
+.stat{
+  min-width:0;padding:8px 6px;
+  border:1px solid var(--line);
+  border-radius:10px;text-align:center;background:#f8faff
+}
+.stat small{
+  display:block;font-size:11px;color:var(--muted)
+}
+.stat strong{
+  display:block;font-size:22px;
+  font-variant-numeric:tabular-nums
+}
+.fcfs .stat strong{color:#955015}
+.sstf .stat strong{color:var(--green)}
+.rail{
+  position:relative;height:18px;margin:13px 7px 1px;
+  border:1px solid #bec9d9;border-radius:10px;
+  background:linear-gradient(90deg,#edf1ff,#e8f7ef)
+}
+.marker{
+  position:absolute;top:-6px;
+  width:11px;height:30px;
+  border:2px solid white;border-radius:8px;
+  transform:translateX(-50%);
+  background:var(--amber);
+  box-shadow:0 0 0 1px #955015
+}
+.sstf .marker{
+  background:var(--green);
+  box-shadow:0 0 0 1px #075e50
+}
+.rail-axis{
+  display:flex;justify-content:space-between;
+  font-size:11px;color:var(--muted);margin:7px 0 9px
+}
+.last{
+  padding:9px;border:1px solid #dce3ee;
+  border-radius:11px;background:#f8faff
+}
+.last small{
+  display:block;color:var(--muted);font-size:11px
+}
+.last strong{
+  display:block;margin-top:4px;font-size:14px;
+  overflow-wrap:anywhere
+}
+.last-grid{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:5px;margin-top:8px
+}
+.last-item{
+  min-width:0;padding:7px 4px;
+  border:1px solid #e0e5ee;border-radius:8px;
+  background:white;text-align:center
+}
+.last-item small{font-size:10px}
+.last-item b{
+  display:block;font-size:17px;
+  font-variant-numeric:tabular-nums
+}
+.last-item:nth-child(3) b{color:var(--purple)}
+.section-label{
+  display:block;margin:11px 0 5px;
+  font-size:12px;font-weight:800
+}
+.queue,.order{
+  display:flex;flex-wrap:wrap;gap:4px;align-items:center;
+  min-height:29px
+}
+.chip{
+  display:inline-flex;gap:3px;align-items:baseline;
+  padding:4px 7px;border:1px solid #c9d5e8;
+  border-radius:7px;background:#f7f9ff;
+  color:#46536b;font-size:12px;font-weight:750
+}
+.chip small{font-size:10px;color:var(--muted)}
+.order .chip{
+  border-color:#a4caba;background:#e8f7ef;color:var(--green)
+}
+.history{
+  display:grid;gap:3px;
+  margin-top:5px
+}
+.history-row{
+  display:grid;
+  grid-template-columns:26px minmax(0,1fr) auto;
+  gap:5px;align-items:center;
+  padding:5px 7px;border:1px solid #e1e5ed;
+  border-radius:7px;background:#fafbfe;
+  font-size:11px
+}
+.history-row:last-child{
+  border-color:#9eb5ed;background:#edf1ff
+}
+.history-row .stepno{color:var(--muted)}
+.history-row strong{
+  font-size:12px;overflow-wrap:anywhere
+}
+.history-row .distance{
+  color:#764394;font-weight:800;
+  font-variant-numeric:tabular-nums
+}
+.empty{font-size:12px;color:var(--muted)}
+.controls{
+  display:flex;gap:8px;margin-top:12px
+}
+#next{
+  flex:1;background:var(--b);
+  border-color:var(--b);color:white
+}
+#status{
+  margin-top:12px;padding:11px 13px;
+  min-height:82px;border-left:4px solid var(--b);
+  border-radius:0 10px 10px 0;background:var(--soft)
+}
+#status strong{display:block;font-size:15px}
+#status p{
+  margin-top:4px;font-size:13px;
+  color:#46536b;line-height:1.6
+}
+.note{margin-top:10px}
+@media(max-width:560px){
+  .tracks{grid-template-columns:1fr}
+}
+@media(max-width:360px){
+  main{padding:9px 6px}
+  .board{padding:10px 7px}
+  .track{padding:9px 7px}
+  .inputs{grid-template-columns:1fr}
+  .presets{grid-template-columns:1fr}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important
+  }
+}
+@media(max-width:360px){.chip{padding:3px 4px;font-size:11px;gap:2px}.history{max-height:180px;overflow-y:auto;scrollbar-width:thin}.history:focus-visible{outline:3px solid #9aa8e9;outline-offset:2px}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>先来先服务，还是就近服务？</h1>
+<p class="intro">
+  FCFS按请求到达顺序移动磁头；SSTF每次从剩余请求中，
+  选择距离当前磁头最近的一项。两边同步推进，直接比较移动量。
+</p>
+
+<section class="board">
+<div class="heading">
+<strong>同一磁盘 · 柱面范围0～199</strong>
+<span class="pill" id="progress">已服务 0 / 8</span>
+</div>
+
+<div class="inputs">
+<div class="field">
+<label for="startInput">初始磁头位置</label>
+<input id="startInput" type="text" inputmode="numeric"
+value="53" autocomplete="off">
+</div>
+<div class="field">
+<label for="queueInput">请求队列（1～12项，逗号分隔）</label>
+<input id="queueInput" type="text"
+value="98,183,37,122,14,124,65,67"
+autocomplete="off" spellcheck="false">
+</div>
+</div>
+
+<div class="presets" role="group" aria-label="选择预设请求">
+<button id="defaultPreset" type="button" aria-pressed="true">
+  默认 · 53 / 8项
+</button>
+<button id="otherPreset" type="button" aria-pressed="false">
+  另一组 · 72 / 7项
+</button>
+<button id="tiePreset" type="button" aria-pressed="false">
+  重复与等距
+</button>
+</div>
+
+<div class="heading" style="margin-top:13px">
+<strong>请求到达顺序 · 编号从1开始</strong>
+</div>
+<div class="requests" id="requests"></div>
+
+<div class="tracks">
+<section class="track fcfs" aria-label="FCFS调度轨迹">
+<div class="track-title">
+<b>FCFS</b><small>按到达顺序</small>
+</div>
+<div class="stats">
+<div class="stat">
+<small>当前磁头</small><strong id="fcfsHead">53</strong>
+</div>
+<div class="stat">
+<small>累计移动柱面数</small><strong id="fcfsTotal">0</strong>
+</div>
+</div>
+<div class="rail" aria-label="FCFS当前磁头在0至199柱面上的位置">
+<span class="marker" id="fcfsMarker"></span>
+</div>
+<div class="rail-axis"><span>0</span><span>199</span></div>
+
+<div class="last">
+<small>最近一次服务</small>
+<strong id="fcfsLast">尚未服务</strong>
+<div class="last-grid">
+<div class="last-item">
+<small>出发柱面</small><b id="fcfsFrom">—</b>
+</div>
+<div class="last-item">
+<small>目标柱面</small><b id="fcfsTo">—</b>
+</div>
+<div class="last-item">
+<small>绝对距离</small><b id="fcfsDistance">—</b>
+</div>
+</div>
+</div>
+
+<span class="section-label">剩余请求（原到达顺序）</span>
+<div class="queue" id="fcfsPending"></div>
+<span class="section-label">已完成的服务次序</span>
+<div class="order" id="fcfsOrder"></div>
+<span class="section-label">逐步移动记录</span>
+<div class="history" id="fcfsHistory" tabindex="0" role="region" aria-label="FCFS逐步移动记录"></div>
+</section>
+
+<section class="track sstf" aria-label="SSTF调度轨迹">
+<div class="track-title">
+<b>SSTF</b><small>每步重新比较距离</small>
+</div>
+<div class="stats">
+<div class="stat">
+<small>当前磁头</small><strong id="sstfHead">53</strong>
+</div>
+<div class="stat">
+<small>累计移动柱面数</small><strong id="sstfTotal">0</strong>
+</div>
+</div>
+<div class="rail" aria-label="SSTF当前磁头在0至199柱面上的位置">
+<span class="marker" id="sstfMarker"></span>
+</div>
+<div class="rail-axis"><span>0</span><span>199</span></div>
+
+<div class="last">
+<small>最近一次服务</small>
+<strong id="sstfLast">尚未服务</strong>
+<div class="last-grid">
+<div class="last-item">
+<small>出发柱面</small><b id="sstfFrom">—</b>
+</div>
+<div class="last-item">
+<small>目标柱面</small><b id="sstfTo">—</b>
+</div>
+<div class="last-item">
+<small>绝对距离</small><b id="sstfDistance">—</b>
+</div>
+</div>
+</div>
+
+<span class="section-label">剩余请求（原到达顺序）</span>
+<div class="queue" id="sstfPending"></div>
+<span class="section-label">已完成的服务次序</span>
+<div class="order" id="sstfOrder"></div>
+<span class="section-label">逐步移动记录</span>
+<div class="history" id="sstfHistory" tabindex="0" role="region" aria-label="SSTF逐步移动记录"></div>
+</section>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">服务下一项 →</button>
+</div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">两条轨迹均从柱面53出发</strong>
+<p id="statusText">
+  FCFS将先服务98；SSTF将从当前柱面53出发，
+  比较所有待处理请求的绝对距离。
+</p>
+</div>
+
+<p class="note">
+  每个请求都独立计数，包括重复柱面请求；同柱面的移动距离可以是0。
+  SSTF等距时选择原到达顺序更早的一项。
+  本图所有请求一开始已到齐，不演示不断有新请求到达的过程；
+  若近处请求持续到来，SSTF可能使远处请求长时间等待。
+</p>
+</section>
+</main>
+
+<script>
+(function(){
+"use strict";
+
+const $=id=>document.getElementById(id);
+
+const presets={
+  standard:{
+    start:53,
+    requests:[98,183,37,122,14,124,65,67]
+  },
+  other:{
+    start:72,
+    requests:[98,37,122,14,124,65,82]
+  },
+  tie:{
+    start:53,
+    requests:[55,51,55]
+  }
+};
+
+let progress=0;
+
+function parseInteger(value){
+  const raw=value.trim();
+  if(!/^\d+$/.test(raw))return null;
+
+  const n=Number(raw);
+  return Number.isSafeInteger(n)&&n>=0&&n<=199
+    ?n:null;
+}
+
+function parseInputs(){
+  const start=parseInteger($("startInput").value);
+  const source=$("queueInput").value.trim();
+
+  if(start===null){
+    return {
+      ok:false,field:"start",
+      error:"初始磁头位置必须是0～199的整数。"
+    };
+  }
+
+  if(!source){
+    return {
+      ok:false,field:"queue",
+      error:"请求队列不能为空，至少需要1个请求。"
+    };
+  }
+
+  const tokens=source.split(/[,，]/);
+
+  if(tokens.length<1||tokens.length>12){
+    return {
+      ok:false,field:"queue",
+      error:"请求队列必须包含1～12个请求；不能超出12项。"
+    };
+  }
+
+  const requests=[];
+
+  for(let i=0;i<tokens.length;i++){
+    const n=parseInteger(tokens[i]);
+
+    if(n===null){
+      return {
+        ok:false,field:"queue",
+        error:"第"+(i+1)+"项请求无效：每项必须是0～199的整数，不能有空项、小数或负数。"
+      };
+    }
+
+    requests.push(n);
+  }
+
+  return {ok:true,start,requests};
+}
+
+/*
+ * 纯重算，不修改原请求数组。
+ * SSTF每次根据当前磁头和剩余请求重新选择。
+ * 距离相同时，以原始到达下标更小者优先。
+ */
+function simulate(start,requests,method,count){
+  const pending=requests.map((cylinder,index)=>({
+    cylinder,index
+  }));
+
+  const history=[];
+  let head=start,total=0;
+
+  for(let step=0;step<count;step++){
+    let chosen;
+
+    if(method==="FCFS"){
+      chosen=pending[0];
+    }else{
+      chosen=pending.reduce((best,item)=>{
+        if(!best)return item;
+
+        const a=Math.abs(item.cylinder-head);
+        const b=Math.abs(best.cylinder-head);
+
+        if(a<b)return item;
+        if(a===b&&item.index<best.index)return item;
+
+        return best;
+      },null);
+    }
+
+    const from=head;
+    const distance=Math.abs(chosen.cylinder-from);
+
+    total+=distance;
+    head=chosen.cylinder;
+
+    history.push({
+      from,
+      to:head,
+      distance,
+      total,
+      arrival:chosen.index+1
+    });
+
+    pending.splice(pending.indexOf(chosen),1);
+  }
+
+  return {head,total,pending,history};
+}
+
+function make(tag,cls,text){
+  const el=document.createElement(tag);
+  el.className=cls;
+  if(text!==undefined)el.textContent=String(text);
+  return el;
+}
+
+function renderRequests(parsed){
+  const root=$("requests");
+  root.replaceChildren();
+
+  if(!parsed.ok){
+    root.append(make("span","empty","输入无效，没有可执行的请求队列。"));
+    return;
+  }
+
+  parsed.requests.forEach((value,i)=>{
+    const chip=make(
+      "span",
+      "req"
+    );
+
+    chip.append(
+      make("b","",value),
+      make("small","",i+1)
+    );
+
+    chip.setAttribute(
+      "aria-label",
+      "第"+(i+1)+"个到达的请求：柱面"+value
+    );
+
+    root.append(chip);
+  });
+}
+
+function renderChips(root,entries,showArrival){
+  root.replaceChildren();
+
+  if(!entries.length){
+    root.append(make("span","empty","无"));
+    return;
+  }
+
+  for(const entry of entries){
+    const chip=make("span","chip");
+
+    chip.append(make("b","",entry.cylinder));
+
+    if(showArrival){
+      chip.append(make("small","","#"+(entry.index+1)));
+    }
+
+    root.append(chip);
+  }
+}
+
+function renderTrack(prefix,result,valid){
+  const head=$(prefix+"Head");
+  const total=$(prefix+"Total");
+  const last=$(prefix+"Last");
+  const pending=$(prefix+"Pending");
+  const order=$(prefix+"Order");
+  const history=$(prefix+"History");
+  const marker=$(prefix+"Marker");
+
+  history.replaceChildren();
+  pending.replaceChildren();
+  order.replaceChildren();
+
+  if(!valid){
+    head.textContent="—";
+    total.textContent="—";
+    last.textContent="输入无效";
+    $(prefix+"From").textContent="—";
+    $(prefix+"To").textContent="—";
+    $(prefix+"Distance").textContent="—";
+    marker.hidden=true;
+
+    for(const el of [pending,order,history]){
+      el.append(make("span","empty","暂无有效结果"));
+    }
+    return;
+  }
+
+  marker.hidden=false;
+  marker.style.left=(result.head/199*100)+"%";
+
+  head.textContent=result.head;
+  total.textContent=result.total;
+
+  const latest=result.history[result.history.length-1];
+
+  if(latest){
+    last.textContent="请求 #"+latest.arrival+
+      "：柱面"+latest.from+" → "+latest.to;
+    $(prefix+"From").textContent=latest.from;
+    $(prefix+"To").textContent=latest.to;
+    $(prefix+"Distance").textContent=latest.distance;
+  }else{
+    last.textContent="尚未服务";
+    $(prefix+"From").textContent="—";
+    $(prefix+"To").textContent="—";
+    $(prefix+"Distance").textContent="—";
+  }
+
+  renderChips(pending,result.pending,true);
+
+  const served=result.history.map(item=>({
+    cylinder:item.to,index:item.arrival-1
+  }));
+
+  renderChips(order,served,true);
+
+  if(!result.history.length){
+    history.append(make("span","empty","尚无移动记录"));
+  }else{
+    result.history.forEach((item,i)=>{
+      const row=make("div","history-row");
+
+      row.append(
+        make("span","stepno",i+1),
+        make(
+          "strong","",
+          item.from+" → "+item.to+"（请求#"+item.arrival+"）"
+        ),
+        make(
+          "span","distance",
+          "|Δ|="+item.distance+" · Σ"+item.total
+        )
+      );
+
+      history.append(row);
+    });
+  }
+}
+
+function render(){
+  const parsed=parseInputs();
+
+  $("startInput").setAttribute(
+    "aria-invalid",
+    String(parsed.field==="start")
+  );
+
+  $("queueInput").setAttribute(
+    "aria-invalid",
+    String(parsed.field==="queue")
+  );
+
+  for(const [id,key] of [
+    ["defaultPreset","standard"],
+    ["otherPreset","other"],
+    ["tiePreset","tie"]
+  ]){
+    const preset=presets[key];
+
+    const same=parsed.ok&&
+      parsed.start===preset.start&&
+      parsed.requests.length===preset.requests.length&&
+      parsed.requests.every((n,i)=>n===preset.requests[i]);
+
+    $(id).setAttribute("aria-pressed",String(same));
+  }
+
+  if(!parsed.ok){
+    $("progress").textContent="输入无效";
+    renderRequests(parsed);
+
+    renderTrack("fcfs",null,false);
+    renderTrack("sstf",null,false);
+
+    $("statusTitle").textContent="无法执行磁盘调度";
+    $("statusText").textContent=parsed.error+
+      " 已清除原来的轨迹与累计移动量。";
+
+    $("next").disabled=true;
+    $("next").textContent="请先修正输入";
+    return;
+  }
+
+  const n=parsed.requests.length;
+
+  if(progress>n)progress=0;
+
+  const fcfs=simulate(
+    parsed.start,parsed.requests,"FCFS",progress
+  );
+  const sstf=simulate(
+    parsed.start,parsed.requests,"SSTF",progress
+  );
+
+  $("progress").textContent=
+    "已服务 "+progress+" / "+n;
+
+  renderRequests(parsed);
+  renderTrack("fcfs",fcfs,true);
+  renderTrack("sstf",sstf,true);
+
+  $("next").disabled=progress===n;
+  $("next").textContent=progress===n
+    ?"全部请求已服务"
+    :"服务下一项 →";
+
+  if(progress===0){
+    $("statusTitle").textContent=
+      "两条轨迹均从柱面"+parsed.start+"出发";
+
+    $("statusText").textContent=
+      "FCFS将先处理请求#1（柱面"+parsed.requests[0]+
+      "）；SSTF将对全部"+n+
+      "项待处理请求比较与当前磁头的距离。";
+  }else if(progress===n){
+    $("statusTitle").textContent=
+      "全部完成：FCFS "+fcfs.total+
+      "，SSTF "+sstf.total;
+
+    $("statusText").textContent=
+      "两种方法均服务了"+n+
+      "项请求。FCFS按原到达顺序；SSTF每次重新根据当前磁头选择最近的剩余请求。";
+  }else{
+    const a=fcfs.history[progress-1];
+    const b=sstf.history[progress-1];
+
+    $("statusTitle").textContent=
+      "已服务第"+progress+"项，查看两条轨迹的选择";
+
+    $("statusText").textContent=
+      "FCFS：柱面"+a.from+"→"+a.to+
+      "，移动"+a.distance+
+      "，累计"+fcfs.total+
+      "；SSTF：柱面"+b.from+"→"+b.to+
+      "，移动"+b.distance+
+      "，累计"+sstf.total+"。";
+  }
+}
+
+function reset(){
+  progress=0;
+  render();
+}
+
+function applyPreset(name){
+  const preset=presets[name];
+
+  $("startInput").value=String(preset.start);
+  $("queueInput").value=preset.requests.join(",");
+
+  reset();
+}
+
+$("startInput").addEventListener("input",reset);
+$("queueInput").addEventListener("input",reset);
+
+$("defaultPreset").addEventListener(
+  "click",()=>applyPreset("standard")
+);
+$("otherPreset").addEventListener(
+  "click",()=>applyPreset("other")
+);
+$("tiePreset").addEventListener(
+  "click",()=>applyPreset("tie")
+);
+
+$("next").addEventListener("click",()=>{
+  const parsed=parseInputs();
+
+  if(!parsed.ok||progress>=parsed.requests.length)return;
+
+  progress++;
+  render();
+});
+
+$("reset").addEventListener("click",reset);
+
+reset();
+
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#fcfsHead", "#sstfHead", "#fcfsTotal", "#sstfTotal", "#fcfsLast", "#sstfLast", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

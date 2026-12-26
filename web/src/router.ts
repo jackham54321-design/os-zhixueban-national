@@ -9,6 +9,7 @@ import LearningHome from "./components/LearningHome.vue";
 import LearningNotFound from "./components/LearningNotFound.vue";
 import PublicLearningHome from "./components/PublicLearningHome.vue";
 import { revealKnowledgePointHash, waitForKnowledgePointRendered } from "./routeScroll";
+import { schoolFinalRoutesEnabled } from "./schoolFinalRelease";
 import { studioEnabled } from "./motionStudio";
 
 function hashTarget(hash: string): HTMLElement | null {
@@ -31,11 +32,36 @@ export function createAppRouter(
         if (position) return position;
         return { left: 0, top: 0 };
       }
+      if (to.name === "exam-408" && to.hash) return false;
+      // The training workspace positions a selected question after updating the URL.
+      if (studioEnabled && !savedPosition && !to.hash && to.name === "exam-408-training" &&
+        to.name === _from.name && to.query.courseId === _from.query.courseId && to.query.attempt) return false;
       const target = hashTarget(to.hash);
       if (target) return { el: target };
       return savedPosition ?? { left: 0, top: 0 };
     },
     routes: [
+    ...(schoolFinalRoutesEnabled ? [{
+      path: "/learn/final/essentials/:topic",
+      name: "school-final-essential",
+      component: () => import("./components/SchoolFinalEssential.vue")
+    }, {
+      path: "/learn/final/practice",
+      name: "school-final-practice",
+      component: () => import("./components/SchoolFinalBankPractice.vue")
+    }, {
+      path: "/learn/final/scope-review",
+      name: "final-review-scope-review",
+      component: () => import("./components/FinalReviewScopeReview.vue")
+    }, {
+      path: "/learn/final/sample",
+      name: "final-review-sample",
+      component: () => import("./components/FinalReviewSample.vue")
+    }, {
+      path: "/learn/final/problems/:slug",
+      name: "final-review-problem",
+      component: () => import("./components/FinalReviewProblem.vue")
+    }] : []),
       { path: "/", name: "public-home", component: PublicLearningHome },
       { path: "/welcome", name: "public-welcome", component: PublicLearningHome },
       ...(studioEnabled ? [{ path: "/lab/disk", name: "disk-lens", component: () => import("./components/DiskLens.vue") }] : []),
@@ -75,9 +101,25 @@ export function createAppRouter(
         name: "historical-attempt",
         component: () => import("./components/HistoricalAttemptView.vue")
       },
-      { path: "/learn/final/:rest(.*)*", name: "final-review", component: LearningNotFound },
-      { path: "/learn/408/:rest(.*)*", name: "exam-408", component: LearningNotFound },
-      { path: "/learn/408/practice", name: "exam-408-training", component: LearningNotFound },
+    {
+      path: "/learn/final",
+      name: "final-review",
+      component: () => import("./components/FinalReviewWorkspace.vue")
+    },
+    {
+      path: "/learn/408",
+      name: "exam-408",
+      component: () => import("./components/Exam408Workspace.vue")
+    },
+    {
+      path: "/learn/408/practice",
+      name: "exam-408-training",
+      component: () => import("./components/Exam408TrainingWorkspace.vue")
+    },
+      {
+        path: "/learn/408/memory-sample",
+        redirect: { path: "/learn", query: {} }
+      },
       {
         path: "/learn/stages/:stageId",
         name: "stage-roadmap",

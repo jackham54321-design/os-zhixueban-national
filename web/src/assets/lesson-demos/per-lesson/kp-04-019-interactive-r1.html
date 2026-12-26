@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第34课｜分页切割与离散放置</title>
+<style>
+:root{--b:#2f4ed1;--blue:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{color:var(--ink);font:14px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{width:100%;max-width:850px;min-width:0;margin:auto;padding:15px 11px 20px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 8px}
+h2{font-size:15px;margin:0 0 9px}
+p{margin:0}
+.intro,.note{font-size:13px;color:var(--muted);line-height:1.65}
+.intro{margin-bottom:13px}
+button{min-width:0;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font:inherit;font-weight:750;cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation;transition:background-color 220ms,border-color 220ms,color 220ms,transform 180ms}
+button:focus-visible,input:focus-visible{outline:3px solid #8fa5ff;outline-offset:3px}
+button:disabled{opacity:.52;cursor:default;transform:none!important}
+button:active:not(:disabled){transform:translateY(1px)}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.modes button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.board{margin-top:12px;padding:15px;border:1.5px solid var(--line);border-radius:17px;background:white;box-shadow:0 3px 0 rgba(36,48,71,.04)}
+.field{display:flex;align-items:end;gap:9px;flex-wrap:wrap;margin-bottom:11px}
+.field label{display:block;font-weight:800;margin-bottom:5px}
+.field input{width:155px;max-width:100%;min-width:0;height:44px;padding:7px 9px;border:1.5px solid #aebbd0;border-radius:10px;font:inherit;font-size:18px;font-weight:750;background:white;color:var(--ink)}
+.field small{font-size:12px;color:var(--muted);padding-bottom:9px}
+.section-head{display:flex;justify-content:space-between;gap:6px;align-items:center;flex-wrap:wrap;margin:13px 0 8px}
+.section-head h2{margin:0}
+.tag{border-radius:20px;background:#edf1ff;padding:4px 9px;color:var(--b);font-size:12px;font-weight:800}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.metric{min-width:0;text-align:center;padding:8px 4px;border:1px solid var(--line);border-radius:11px;background:#f8faff}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--amber)}
+.metric:nth-child(3){border-top:3px solid var(--green)}
+.metric:nth-child(4){border-top:3px solid var(--purple)}
+.metric small{display:block;color:var(--muted);font-size:11px}
+.metric strong{display:block;font-size:clamp(16px,3vw,22px);font-variant-numeric:tabular-nums}
+.pages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:7px}
+.page{min-width:0;padding:10px;border:1.5px solid #bfccec;border-radius:12px;background:#edf1ff}
+.page.loaded{border-color:var(--green);background:#e8f7f0}
+.page b{display:block;color:var(--b);font-size:17px}
+.page.loaded b{color:var(--green)}
+.page span{display:block;color:#42516a;font-size:12px;margin-top:3px}
+.page strong{display:block;font-size:13px;margin-top:6px}
+.frames{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.frame{min-width:0;padding:8px 4px;border:1.5px solid var(--line);border-radius:11px;background:#f7f8fb;text-align:center}
+.frame b{display:block;font-size:15px}
+.frame small{display:block;font-size:11px;color:#56627a}
+.frame strong{display:block;font-size:12px;margin:5px 0;color:var(--ink)}
+.frame.taken{border-color:#c5b4da;background:#f3edfb}
+.frame.free{border-color:#9ccfba;background:#e9f8ef}
+.frame.mapped{border-color:var(--b);background:#edf1ff}
+.frame.mapped strong{color:var(--b)}
+.arrow{color:var(--b);text-align:center;font-size:17px;font-weight:850;padding:5px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}
+#next{flex:1}
+#reset{background:white}
+#status{margin-top:12px;min-height:75px;padding:11px 13px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:3px}
+.note{margin-top:10px}
+.visual-toolbar{display:flex;justify-content:flex-end;align-items:center;margin:0 0 9px}
+.visual-toolbar[hidden]{display:none}
+#visual-motion{min-height:44px;font-size:12px;background:white}
+#visual-motion[aria-pressed=true]{border-color:var(--b);color:var(--b)}
+.v-change{animation:visual-change 240ms ease-out both}
+@keyframes visual-change{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:360px){
+main{padding:10px 7px 15px}
+.board{padding:10px 8px}
+.metrics{grid-template-columns:1fr 1fr}
+.metric strong{font-size:19px}
+.frames{grid-template-columns:repeat(2,minmax(0,1fr))}
+.modes{gap:5px}
+button{padding-inline:6px}
+}
+@media(max-width:260px){.field input{width:100%}.field>div{width:100%}}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html.no-motion button:active:not(:disabled){transform:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:360px){.pages{grid-template-columns:repeat(2,minmax(0,1fr))}.page{padding:7px 5px}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>逻辑页挨着，物理页框也要挨着吗？</h1>
+<p class="intro">页与页框大小相同。先切成逻辑页，再逐页装入不相邻的空闲页框。</p>
+
+<section class="board">
+<div class="field">
+<div>
+<label for="length">进程长度（1～8192B）</label>
+<input id="length" type="text" inputmode="numeric" value="2500" autocomplete="off">
+</div>
+<small>字节 B</small>
+</div>
+<div class="section-head"><h2>选择页大小</h2><span class="tag" id="phase">等待切页</span></div>
+<div class="modes" role="group" aria-label="选择页大小">
+<button type="button" data-size="512" aria-pressed="false">512B</button>
+<button type="button" data-size="1024" aria-pressed="true">1024B</button>
+<button type="button" data-size="2048" aria-pressed="false">2048B</button>
+</div>
+
+<div class="section-head"><h2>页数与空间</h2></div>
+<div class="metrics">
+<div class="metric"><small>逻辑页数</small><strong id="pageCount">—</strong></div>
+<div class="metric"><small>装入后占用</small><strong id="occupiedBytes">—</strong></div>
+<div class="metric"><small>末页未用</small><strong id="fragment">—</strong></div>
+<div class="metric"><small>已装入页</small><strong id="loadedCount">0</strong></div>
+</div>
+
+<div class="section-head">
+<h2>逻辑页 · 顺序连续</h2>
+<span class="tag" id="logicalState">尚未切页</span>
+</div>
+<div class="pages" id="pages"></div>
+<div class="arrow" aria-hidden="true">↓ 逐页映射到可用页框</div>
+<div class="section-head">
+<h2>物理内存 · 8 个等大页框</h2>
+<span class="tag">F1 / F4 / F6 空闲</span>
+</div>
+<div class="frames" id="frames"></div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">① 切页 →</button>
+</div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">准备切割 2500B 的进程</strong>
+<p id="statusText">选用 1024B 页：切成 3 页后，需要 3 个空闲页框。</p>
+</div>
+<p class="note">这里只演示基本分页装入：F0、F2、F3、F5、F7 已被其他进程占用。全部逻辑页装入后才算本进程装入完成，不涉及缺页置换。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const FRAME_COUNT=8,FREE_FRAMES=[1,4,6];
+let size=1024,pages=[],loaded=0,phase=0,shortage=false;
+let title="",explain="";
+function validLength(){
+const raw=$("length").value.trim();
+if(!/^\d+$/.test(raw))return null;
+const n=Number(raw);
+return Number.isSafeInteger(n)&&n>=1&&n<=8192?n:null;
+}
+function clear(){
+pages=[];loaded=0;phase=0;shortage=false;
+title="准备切页";
+explain="输入进程字节长度，再按页大小切割。改变条件会清除旧的装入结果。";
+render();
+}
+function reset(){
+$("length").value="2500";size=1024;
+clear();
+title="准备切割 2500B 的进程";
+explain="页大小 1024B，预计 3 个逻辑页。物理可用页框为 F1、F4、F6。";
+render();
+}
+function step(){
+if(phase===3||shortage)return;
+if(phase===0){
+const n=validLength();
+if(n===null){
+title="长度无效，不能切页";
+explain="只能输入 1～8192 的整数 B；没有生成逻辑页。";
+render();return;
+}
+const count=Math.ceil(n/size);
+pages=Array.from({length:count},(_,i)=>({
+id:i,used:Math.min(size,n-i*size)
+}));
+phase=1;
+title="① 切页完成：共 "+count+" 页";
+explain="前面的完整页各使用 "+size+"B；末页实际使用 "+
+pages[count-1].used+"B，剩余 "+(count*size-n)+"B。还没有装入任何页框。";
+if(count>FREE_FRAMES.length){
+explain+=" 可用页框只有 3 个，下一步检查会拒绝装入。";
+}
+}else if(phase===1){
+if(pages.length>FREE_FRAMES.length){
+shortage=true;
+title="装入失败：页框数量不足";
+explain="需要 "+pages.length+" 个页框，只有 "+FREE_FRAMES.length+
+" 个可用。没有进行部分装入，也没有丢弃任何逻辑页。";
+}else{
+phase=2;
+loaded=1;
+title="② p0 装入 F1";
+explain="p0 放入物理页框 F1。每个页框容量都是 "+
+size+"B；还有 "+(pages.length-loaded)+" 页待装入。";
+if(loaded===pages.length)finish();
+}
+}else if(phase===2){
+const page=loaded;
+loaded++;
+title="② p"+page+" 装入 F"+FREE_FRAMES[page];
+explain="逻辑 p"+page+" 在物理 F"+FREE_FRAMES[page]+
+"。逻辑页相邻，并不要求物理页框相邻。";
+if(loaded===pages.length)finish();
+}
+render();
+}
+function finish(){
+phase=3;
+const n=validLength(),allocated=pages.length*size;
+title="装入完成："+pages.length+" 页全部驻留";
+explain="占用 "+allocated+"B 页框容量，进程实际使用 "+
+n+"B；末页内部空闲 "+(allocated-n)+"B。映射 "+
+pages.map((p,i)=>"p"+i+"→F"+FREE_FRAMES[i]).join("、")+"。";
+}
+function add(parent,tag,cls,text){
+const node=document.createElement(tag);
+node.className=cls;
+if(text!==undefined)node.textContent=text;
+parent.append(node);
+return node;
+}
+function render(){
+const n=pages.length?validLength():null;
+$("pageCount").textContent=pages.length||"—";
+$("occupiedBytes").textContent=pages.length?(pages.length*size)+"B":"—";
+$("fragment").textContent=pages.length?(pages.length*size-n)+"B":"—";
+$("loadedCount").textContent=loaded+" / "+pages.length;
+$("logicalState").textContent=phase===0?"未切页":phase===3?"已全部装入":shortage?"页框不足":"已切页";
+$("phase").textContent=phase===0?"待切页":phase===3?"装入完成":shortage?"无法装入":"装入第 "+(loaded+1)+" 页";
+const pbox=$("pages");pbox.replaceChildren();
+if(!pages.length)add(pbox,"div","page","等待切页");
+for(const p of pages){
+const mapped=p.id<loaded;
+const box=add(pbox,"div","page"+(mapped?" loaded":""));
+add(box,"b","","p"+p.id);
+add(box,"span","","逻辑 ["+(p.id*size)+","+Math.min(n,(p.id+1)*size)+")");
+add(box,"span","","实际 "+p.used+"B / 页容量 "+size+"B");
+add(box,"strong","",mapped?"已装入 F"+FREE_FRAMES[p.id]:"尚未装入");
+}
+const fbox=$("frames");fbox.replaceChildren();
+for(let i=0;i<FRAME_COUNT;i++){
+const slot=FREE_FRAMES.indexOf(i);
+const mapped=slot>=0&&slot<loaded;
+const cls=mapped?"mapped":slot>=0?"free":"taken";
+const box=add(fbox,"div","frame "+cls);
+add(box,"b","","F"+i);
+add(box,"strong","",mapped?"存放 p"+slot:slot>=0?"空闲":"其他进程占用");
+add(box,"small","","物理 ["+(i*size)+","+((i+1)*size)+")");
+}
+document.querySelectorAll("[data-size]").forEach(b=>
+b.setAttribute("aria-pressed",String(Number(b.dataset.size)===size)));
+$("next").disabled=phase===3||shortage;
+$("next").textContent=phase===0?"① 切页 →":shortage?"装入失败":
+phase===3?"全部装入完成":phase===1?"② 检查并装入 p0 →":
+"② 装入 p"+loaded+" →";
+$("statusTitle").textContent=title;
+$("statusText").textContent=explain;
+}
+document.querySelectorAll("[data-size]").forEach(b=>b.addEventListener("click",()=>{
+size=Number(b.dataset.size);clear();
+}));
+$("length").addEventListener("input",clear);
+$("next").addEventListener("click",step);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#pageCount", "#occupiedBytes", "#fragment", "#loadedCount", "#phase", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

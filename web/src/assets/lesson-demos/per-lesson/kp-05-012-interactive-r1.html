@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第41课 · 简单 CLOCK 页面置换</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:14px 10px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{font-size:13px;color:var(--muted)}.intro{margin-bottom:11px}
+button{font:inherit;font-weight:750;min-height:44px;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.modes,.presets,.controls,.cost-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.modes button[aria-pressed=true],.cost-actions button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.board{margin-top:12px;padding:13px;border:1.5px solid var(--line);border-radius:17px;background:white}
+.heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:7px;margin:12px 0 8px}
+.heading strong{font-size:15px}
+.pill{background:#edf1ff;color:var(--b);padding:4px 10px;border-radius:20px;font-size:12px;font-weight:800}
+.presets{grid-template-columns:repeat(3,minmax(0,1fr))}
+.presets button{font-size:12px}
+.refs{display:flex;flex-wrap:wrap;gap:5px;padding:9px;border:1px solid #dbe2ed;border-radius:11px;background:#fafbfe}
+.ref{display:grid;place-items:center;min-width:34px;min-height:39px;padding:3px 5px;border:1px solid #cbd5e4;border-radius:8px;background:white;color:#43516b;font-weight:800}
+.ref small{font-size:10px;font-weight:500}
+.ref.done{background:#e8f7ef;border-color:var(--green);color:var(--green)}
+.ref.current{border-color:var(--b);background:var(--b);color:white}
+.frames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.frame{min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:10px 6px;text-align:center;background:#fff}
+.frame.pointer{border-color:var(--b);background:#edf1ff}
+.frame.checked{box-shadow:inset 0 0 0 2px #b35a13}
+.frame small{display:block;font-size:12px;color:var(--muted)}
+.frame strong{display:block;font-size:25px;color:var(--b);font-variant-numeric:tabular-nums}
+.frame .flag{display:block;font-size:13px;font-weight:800;color:var(--purple);margin-top:4px}
+.frame .handmark{display:block;min-height:18px;font-size:11px;font-weight:750;color:var(--b)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:11px}
+.stat{min-width:0;text-align:center;padding:8px 4px;border:1px solid var(--line);border-radius:10px;background:#f8faff}
+.stat small{display:block;font-size:11px;color:var(--muted)}
+.stat strong{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+.stat:nth-child(1){border-top:3px solid var(--b)}
+.stat:nth-child(2){border-top:3px solid var(--amber)}
+.stat:nth-child(3){border-top:3px solid var(--purple)}
+.stat:nth-child(4){border-top:3px solid var(--green)}
+.trace{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.trace span{padding:4px 7px;border-radius:7px;background:#f1f4fa;color:#43516b;font-size:11px}
+.cost-actions{margin-top:9px}
+.cost-actions button{font-size:12px}
+.cost-card{border:1px solid #d8cbe9;background:#faf7fd;border-radius:12px;padding:11px;margin-top:10px}
+.cost-card strong{display:block;font-size:17px}
+.cost-card p{font-size:13px;color:var(--muted)}
+.cost-flags{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.cost-flag{padding:7px 3px;border:1px solid var(--line);border-radius:9px;text-align:center;background:white}
+.cost-flag small{display:block;font-size:11px;color:var(--muted)}
+.cost-flag strong{font-size:20px;color:var(--purple)}
+#phase{color:var(--purple)}
+.controls{grid-template-columns:1fr 1.5fr;margin-top:12px}
+#next{background:var(--b);color:white}
+#status{padding:11px 13px;margin-top:11px;border-left:4px solid var(--b);background:var(--soft);border-radius:0 10px 10px 0;min-height:82px}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:10px;line-height:1.65}
+[hidden]{display:none!important}
+@media(max-width:360px){
+main{padding:10px 7px}
+.board{padding:10px 7px}
+.stats{grid-template-columns:1fr 1fr}
+.frame{padding:8px 3px}
+.frame strong{font-size:21px}
+.presets{grid-template-columns:1fr}
+}
+@media(max-width:260px){
+.modes,.cost-actions{grid-template-columns:1fr}
+.cost-flags{grid-template-columns:1fr 1fr}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>指针转一圈，究竟淘汰哪一页？</h1>
+<p class="intro">简单 CLOCK：3个初始空页框，指针从F0开始。逐个微动作观察访问位R如何变化。</p>
+
+<div class="modes" role="group" aria-label="选择实验">
+<button id="clockMode" type="button" aria-pressed="true">简单 CLOCK</button>
+<button id="costMode" type="button" aria-pressed="false">读写与换出代价</button>
+</div>
+
+<section class="board">
+<div id="clockPanel">
+<div class="heading">
+<strong>选择引用串</strong><span class="pill" id="progress">已处理 0 / 7</span>
+</div>
+<div class="presets">
+<button type="button" data-preset="default">默认7项</button>
+<button type="button" data-preset="short">短串6项</button>
+<button type="button" data-preset="five">短串5项</button>
+</div>
+
+<div class="heading"><strong>引用顺序 · 步号从1开始</strong></div>
+<div class="refs" id="references"></div>
+<div class="heading">
+<strong>三个页框与访问位</strong>
+<span class="pill" id="hand">指针 F0</span>
+</div>
+<div class="frames">
+<div class="frame" id="frame0">
+<small>页框 F0</small><strong id="page0">空</strong>
+<span class="flag" id="r0">R=0</span><span class="handmark" id="mark0">← 指针</span>
+</div>
+<div class="frame" id="frame1">
+<small>页框 F1</small><strong id="page1">空</strong>
+<span class="flag" id="r1">R=0</span><span class="handmark" id="mark1"></span>
+</div>
+<div class="frame" id="frame2">
+<small>页框 F2</small><strong id="page2">空</strong>
+<span class="flag" id="r2">R=0</span><span class="handmark" id="mark2"></span>
+</div>
+</div>
+<div class="stats">
+<div class="stat"><small>命中次数</small><strong id="hits">0</strong></div>
+<div class="stat"><small>缺页次数</small><strong id="faults">0</strong></div>
+<div class="stat"><small>置换次数</small><strong id="replacements">0</strong></div>
+<div class="stat"><small>当前引用</small><strong id="currentPage">p1</strong></div>
+</div>
+<div class="heading"><strong>最近的微动作</strong><span class="pill" id="phase">等待访问</span></div>
+<div class="trace" id="trace"></div>
+<p class="note">统计于“提交引用”时结算；扫描期间的本次缺页只标记一次。未检查到的页框，其R位不会被清除。</p>
+</div>
+
+<div id="costPanel" hidden>
+<div class="heading"><strong>一次换出代价比较</strong><span class="pill">不扩展CLOCK算法</span></div>
+<div class="cost-actions" role="group" aria-label="选择牺牲页初始状态">
+<button id="clean" type="button" aria-pressed="true">干净页 · R0 M0</button>
+<button id="dirty" type="button" aria-pressed="false">脏页 · R0 M1</button>
+</div>
+<div class="cost-card">
+<strong id="oldPage">唯一页框 F0：旧页 p7</strong>
+<p id="costState">已选干净场景；旧页R=0、M=0。</p>
+<div class="cost-flags">
+<div class="cost-flag"><small>访问位</small><strong id="costR">0</strong></div>
+<div class="cost-flag"><small>修改位</small><strong id="costM">0</strong></div>
+<div class="cost-flag"><small>磁盘读</small><strong id="diskRead">0</strong></div>
+<div class="cost-flag"><small>磁盘写</small><strong id="diskWrite">0</strong></div>
+</div>
+</div>
+<div class="cost-actions">
+<button id="readOld" type="button">读当前页</button>
+<button id="writeOld" type="button">写当前页</button>
+</div>
+<p class="note">读取只设置R=1，不设置M；写入设置R=1、M=1。若R=1，先清R才可在本次简单扫描中选中它。新页读盘一次，只有脏牺牲页需先写回一次。</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一微动作 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">准备访问 p1</strong>
+<p id="statusText">初始页框为空，首次缺页直接装入F0，不需要扫描淘汰。</p>
+</div>
+</section>
+</main>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const sequences={
+default:[1,2,3,2,4,1,2],
+short:[1,2,3,1,4,2],
+five:[1,2,3,2,4]
+};
+let experiment="clock",preset="default",refs=[...sequences.default];
+let frames,R,hand,progress,hits,faults,replacements,stage,pending,checked,trace;
+let costPreset="clean",cost;
+let title="",explain="";
+function initClock(){
+frames=[null,null,null];R=[0,0,0];hand=0;progress=0;
+hits=0;faults=0;replacements=0;stage="idle";
+pending=null;checked=null;trace=[];
+title="准备访问 p"+refs[0];
+explain="初始三个页框全空；下一次点击先判断是否命中或缺页。";
+}
+function initCost(){
+cost={page:7,R:0,M:costPreset==="dirty"?1:0,read:0,write:0,stage:"ready"};
+title="初始候选页 p7：R0 / M"+cost.M;
+explain="当前R=0，可以直接选为牺牲页；先试读、写或开始逐步换出。";
+}
+function reset(){
+if(experiment==="clock")initClock();
+else initCost();
+render();
+}
+function note(message){
+trace.push(message);
+if(trace.length>6)trace.shift();
+}
+function stepClock(){
+if(progress>=refs.length&&stage==="idle")return;
+const target=refs[progress];
+if(stage==="idle"){
+const slot=frames.indexOf(target);
+checked=null;
+if(slot>=0){
+R[slot]=1;
+pending={type:"hit",page:target,slot};
+stage="commit";
+title="命中 p"+target+"：仅将F"+slot+"的R设为1";
+explain="命中不移动指针，也不清除其他页框的R。下一步提交本次引用。";
+note("命中 p"+target+"，R"+slot+"←1");
+}else{
+pending={type:"fault",page:target,slot:null};
+stage=frames.includes(null)?"load":"scan";
+title="标记缺页：请求 p"+target;
+explain=stage==="load"?
+"当前仍有空框；不需要淘汰。此时尚未提交本次引用。":
+"三个框均满，从当前指针开始逐框检查R；本次缺页只标记一次。";
+note("p"+target+"：发现缺页");
+}
+}else if(stage==="load"){
+const slot=hand;
+if(frames[slot]!==null)throw Error("空框阶段指针应指向空框");
+frames[slot]=target;R[slot]=1;
+pending.type="load";pending.slot=slot;
+hand=(hand+1)%3;stage="commit";
+title="装入 p"+target+" → F"+slot;
+explain="使用空框F"+slot+"，R设1，指针前进至F"+hand+"；没有淘汰页面。";
+note("空框F"+slot+"装入p"+target);
+}else if(stage==="scan"){
+checked=hand;
+if(R[hand]===1){
+stage="clear";
+title="检查F"+hand+"：R=1";
+explain="此页近期被访问过，暂不淘汰。下一微动作才清除R并移动指针。";
+}else{
+stage="replace";
+title="检查F"+hand+"：R=0";
+explain="指针找到可淘汰页p"+frames[hand]+"；下一微动作执行置换。";
+}
+note("检查F"+hand+"，R="+R[hand]);
+}else if(stage==="clear"){
+const old=hand;
+R[old]=0;hand=(hand+1)%3;checked=null;stage="scan";
+title="清除F"+old+"的R，指针移至F"+hand;
+explain="只清刚检查的F"+old+"。其他尚未检查的页框保持原R值。";
+note("R"+old+"←0，移至F"+hand);
+}else if(stage==="replace"){
+const slot=hand,victim=frames[slot];
+frames[slot]=target;R[slot]=1;
+pending.type="replace";pending.slot=slot;pending.victim=victim;
+hand=(hand+1)%3;checked=null;stage="commit";
+title="淘汰p"+victim+"，F"+slot+"装入p"+target;
+explain="新页R=1，指针前进到F"+hand+"。本次将计入1次缺页和1次置换。";
+note("F"+slot+"：p"+victim+"→p"+target);
+}else if(stage==="commit"){
+if(pending.type==="hit")hits++;
+else faults++;
+if(pending.type==="replace")replacements++;
+progress++;pending=null;checked=null;stage="idle";
+title="已提交第"+progress+"次引用";
+explain=progress===refs.length?
+"全部引用完成：命中"+hits+"次、缺页"+faults+"次、置换"+replacements+"次。":
+"累计命中"+hits+"、缺页"+faults+"、置换"+replacements+
+"；下一次访问p"+refs[progress]+"。";
+note("提交第"+progress+"次引用");
+}
+render();
+}
+function stepCost(){
+if(cost.stage==="done")return;
+if(cost.stage==="ready"){
+if(cost.R===1){
+cost.R=0;
+title="检查R=1，先清为0";
+explain="这一微动作只清R；M仍为"+cost.M+"。下一次再检查候选。";
+}else{
+cost.stage="selected";
+title="选定R0的旧页p7";
+explain="此刻可以换出。M="+cost.M+
+(cost.M?"，必须先把修改写回磁盘。":"，外存已有最新副本，可跳过写盘。");
+}
+}else if(cost.stage==="selected"){
+if(cost.M===1){cost.write++;cost.M=0;}
+cost.stage="load";
+title=cost.write?"脏页已写回 · 磁盘写1次":"干净页 · 跳过磁盘写入";
+explain="现在旧页有可用后备副本；下一步从磁盘读取目标页p4。";
+}else if(cost.stage==="load"){
+cost.read++;cost.page=4;cost.R=1;cost.M=0;
+cost.stage="commit";
+title="读入p4 · 磁盘读1次";
+explain="新页是读取装入，因此M=0、R=1；读盘计数增加1。";
+}else if(cost.stage==="commit"){
+cost.stage="done";
+title="换页完成";
+explain="本次磁盘读"+cost.read+"次、写"+cost.write+
+"次。干净页无需回写，脏页需回写后再读入新页。";
+}
+render();
+}
+function makeRef(){
+const box=$("references");box.replaceChildren();
+refs.forEach((p,i)=>{
+const node=document.createElement("span");
+node.className="ref"+(i<progress?" done":i===progress?" current":"");
+node.title="第"+(i+1)+"次访问p"+p;
+const b=document.createElement("b");b.textContent=p;
+const s=document.createElement("small");s.textContent=i+1;
+node.append(b,s);box.append(node);
+});
+}
+function render(){
+const clock=experiment==="clock";
+$("clockPanel").hidden=!clock;$("costPanel").hidden=clock;
+$("clockMode").setAttribute("aria-pressed",String(clock));
+$("costMode").setAttribute("aria-pressed",String(!clock));
+if(clock){
+makeRef();
+$("progress").textContent="已处理 "+progress+" / "+refs.length;
+$("hand").textContent="指针 F"+hand;
+$("hits").textContent=hits;$("faults").textContent=faults;
+$("replacements").textContent=replacements;
+$("currentPage").textContent=progress<refs.length?"p"+refs[progress]:"完成";
+$("phase").textContent={
+idle:"等待访问",load:"空框装入",scan:"扫描R",
+clear:"清R并移动",replace:"执行置换",commit:"提交引用"
+}[stage];
+for(let f=0;f<3;f++){
+$("page"+f).textContent=frames[f]===null?"空":"p"+frames[f];
+$("r"+f).textContent="R="+R[f];
+$("mark"+f).textContent=f===hand?"← 指针":"";
+$("frame"+f).className="frame"+
+(f===hand?" pointer":"")+(f===checked?" checked":"");
+}
+const box=$("trace");box.replaceChildren();
+for(const item of trace){
+const node=document.createElement("span");node.textContent=item;box.append(node);
+}
+$("next").disabled=progress===refs.length&&stage==="idle";
+$("next").textContent=stage==="commit"?"提交引用 →":
+progress===refs.length?"全部完成":"下一微动作 →";
+}else{
+$("clean").setAttribute("aria-pressed",String(costPreset==="clean"));
+$("dirty").setAttribute("aria-pressed",String(costPreset==="dirty"));
+$("oldPage").textContent="唯一页框 F0：p"+cost.page;
+$("costState").textContent="阶段："+({
+ready:"检查候选页",selected:"已选中牺牲页",
+load:"待读入新页",commit:"待完成",done:"换页完成"
+}[cost.stage]);
+$("costR").textContent=cost.R;
+$("costM").textContent=cost.M;
+$("diskRead").textContent=cost.read;
+$("diskWrite").textContent=cost.write;
+$("readOld").disabled=cost.stage!=="ready";
+$("writeOld").disabled=cost.stage!=="ready";
+$("next").disabled=cost.stage==="done";
+$("next").textContent=cost.stage==="done"?"换页完成":"下一微动作 →";
+}
+$("statusTitle").textContent=title;
+$("statusText").textContent=explain;
+}
+$("clockMode").addEventListener("click",()=>{experiment="clock";reset()});
+$("costMode").addEventListener("click",()=>{experiment="cost";reset()});
+document.querySelectorAll("[data-preset]").forEach(b=>b.addEventListener("click",()=>{
+preset=b.dataset.preset;refs=[...sequences[preset]];
+experiment="clock";reset();
+}));
+for(const name of ["clean","dirty"]){
+$(name).addEventListener("click",()=>{costPreset=name;experiment="cost";reset()});
+}
+$("readOld").addEventListener("click",()=>{
+if(cost.stage!=="ready")return;
+cost.R=1;
+title="读取旧页p7：R设1，M保持"+cost.M;
+explain="读操作不修改页面内容，因此不会把干净页变脏。";
+render();
+});
+$("writeOld").addEventListener("click",()=>{
+if(cost.stage!=="ready")return;
+cost.R=1;cost.M=1;
+title="写入旧页p7：R=1，M=1";
+explain="写操作改变页内容。若随后换出，需要先回写最新数据。";
+render();
+});
+$("next").addEventListener("click",()=>experiment==="clock"?stepClock():stepCost());
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#faults", "#replacements", "#hand", "#phase", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

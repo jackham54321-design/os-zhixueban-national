@@ -1,0 +1,16 @@
+digraph PageTable {
+  graph [rankdir=TB, bgcolor="transparent", pad="0.2", nodesep="0.3", ranksep="0.5", fontname="PingFang SC"];
+  node [shape=box, style="rounded,filled", fillcolor="#edf4ed", color="#245c48", fontcolor="#193b30", fontname="PingFang SC", fontsize=14, margin="0.2,0.14"];
+  edge [color="#245c48", fontcolor="#245c48", fontname="PingFang SC", fontsize=12, arrowsize=0.8];
+
+  logical [label="逻辑地址 2500；页大小 1024 B"];
+  split [label="2500 ÷ 1024 = 2 余 452\n页号 p = 2；页内偏移 d = 452"];
+  table [label="查页表：页 2 → 页框 7\n还需检查有效位与访问权限"];
+  invalid [label="无有效映射或权限违规：\n先处理缺页／保护异常，不拼物理地址", fillcolor="#fff1e9", color="#a4432f", fontcolor="#8a3525"];
+  physical [label="有效：物理地址 = 7 × 1024 + 452 = 7620", fillcolor="#d8e9df"];
+
+  logical -> split -> table;
+  table -> physical [label="合法且在主存"];
+  table -> invalid [label="否则", color="#a4432f", fontcolor="#a4432f"];
+  { rank=same; physical; invalid; }
+}

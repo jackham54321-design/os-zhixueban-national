@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第55课 · 文件物理块的定位方式</title>
+<style>
+:root{--b:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+main{max-width:850px;margin:auto;padding:13px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 7px}
+p{margin:0}.intro,.note{font-size:13px;color:var(--muted);line-height:1.6}.intro{margin-bottom:11px}
+button,select{font:inherit}
+button{min-height:44px;min-width:0;padding:8px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font-weight:750;cursor:pointer;overflow-wrap:anywhere}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.52;cursor:default}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.modes button[aria-pressed=true],#next{background:var(--b);color:white;border-color:var(--b)}
+.board{margin-top:12px;padding:12px;border:1.5px solid var(--line);border-radius:17px;background:white}
+.heading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:7px;margin:0 0 9px}
+.heading strong{font-size:15px}
+.pill{border-radius:20px;background:#edf1ff;color:var(--b);font-size:12px;font-weight:800;padding:4px 9px}
+.settings{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.field label{display:block;font-size:12px;font-weight:800;margin-bottom:5px}
+.field select{display:block;min-height:44px;width:100%;min-width:0;padding:7px;border:1.5px solid #aebbd0;border-radius:10px;background:white;color:var(--ink);font-weight:750}
+.checkbox{display:flex;align-items:center;gap:7px;padding:9px 7px;border:1px solid #d5dfed;border-radius:10px;background:#f8faff;font-size:12px;font-weight:800}
+.checkbox input{width:19px;height:19px;flex-shrink:0;accent-color:var(--purple)}
+.visual{padding:10px;border:1px solid #dce3ef;border-radius:12px;background:#fafbff;margin-top:12px}
+.visual small{display:block;font-size:12px;color:var(--muted)}
+.maprow{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.block{min-width:0;padding:7px 9px;border:1.5px solid #b6c6e8;border-radius:9px;background:#edf1ff;color:var(--b);font-size:12px;font-weight:850}
+.block.visited{background:#fff0df;border-color:var(--amber);color:#955015}
+.block.target{background:#e8f7ef;border-color:var(--green);color:var(--green)}
+.arrow{align-self:center;color:#7d8ba0;font-weight:850}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
+.metric{padding:8px 4px;min-width:0;border:1px solid var(--line);border-radius:10px;background:#f8faff;text-align:center}
+.metric:nth-child(1){border-top:3px solid var(--b)}
+.metric:nth-child(2){border-top:3px solid var(--purple)}
+.metric:nth-child(3){border-top:3px solid var(--amber)}
+.metric:nth-child(4){border-top:3px solid var(--green)}
+.metric small{display:block;font-size:11px;color:var(--muted)}
+.metric strong{display:block;font-size:19px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#physical{color:var(--green)}
+#metaReads{color:var(--purple)}
+#dataReads{color:#955015}
+.trace{margin-top:12px;border:1px solid #dce3ee;border-radius:11px;padding:10px;background:#fff}
+.trace small{display:block;font-size:12px;color:var(--muted)}
+.trace strong{display:block;font-size:14px;color:var(--b);margin-top:5px;overflow-wrap:anywhere}
+#scanPath{font-size:12px;color:#46536b;margin-top:6px;line-height:1.7;overflow-wrap:anywhere}
+.growth{margin-top:12px;padding:11px;border:1px solid #e1d2ba;border-radius:12px;background:#fffbf4}
+.growth strong{display:block;color:#955015;font-size:14px}
+.growth p{font-size:12px;color:#526078;margin:5px 0 8px}
+#grow{width:100%;color:#955015;border-color:#b35a13}
+#growthResult{display:block;margin-top:7px;color:#744414;font-size:12px;font-weight:750;overflow-wrap:anywhere}
+.controls{display:flex;gap:8px;margin-top:12px}
+#next{flex:1}
+#status{border-left:4px solid var(--b);background:var(--soft);border-radius:0 10px 10px 0;padding:11px 12px;margin-top:11px;min-height:78px}
+#status strong{display:block;font-size:15px}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.note{margin-top:10px}
+@media(max-width:390px){
+main{padding:9px 6px}.board{padding:9px 7px}
+.metrics{grid-template-columns:1fr 1fr}
+.settings{grid-template-columns:1fr}
+}
+@media(max-width:260px){
+.modes{grid-template-columns:1fr}
+.metric strong{font-size:17px}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>找同一块数据，要绕多少路？</h1>
+<p class="intro">同一个8块文件，分别用连续、隐式链接、独立索引分配。逐步定位目标逻辑块，数清索引和数据读盘。</p>
+
+<div class="modes" role="group" aria-label="选择文件分配方式">
+<button id="contiguous" type="button" aria-pressed="true">连续分配</button>
+<button id="linked" type="button" aria-pressed="false">隐式链接</button>
+<button id="indexed" type="button" aria-pressed="false">独立索引</button>
+</div>
+
+<section class="board">
+<div class="heading">
+<strong>选择同一个逻辑块</strong>
+<span class="pill" id="progress">第 0 步</span>
+</div>
+<div class="settings">
+<div class="field">
+<label for="logical">目标逻辑块号（从0起）</label>
+<select id="logical">
+<option value="0">逻辑块 0</option>
+<option value="1">逻辑块 1</option>
+<option value="2">逻辑块 2</option>
+<option value="3">逻辑块 3</option>
+<option value="4">逻辑块 4</option>
+<option value="5">逻辑块 5</option>
+<option value="6">逻辑块 6</option>
+<option value="7" selected>逻辑块 7</option>
+</select>
+</div>
+<label class="checkbox" for="cached">
+<input id="cached" type="checkbox">
+<span>索引块已缓存（仅独立索引适用）</span>
+</label>
+</div>
+
+<div class="visual">
+<small id="layoutLabel">连续分配：起始物理块20，长度8块</small>
+<div class="maprow" id="layout"></div>
+</div>
+
+<div class="metrics">
+<div class="metric"><small>目标物理块</small><strong id="physical">—</strong></div>
+<div class="metric"><small>索引元数据读盘</small><strong id="metaReads">0</strong></div>
+<div class="metric"><small>数据块读盘</small><strong id="dataReads">0</strong></div>
+<div class="metric"><small>合计读盘</small><strong id="totalReads">0</strong></div>
+</div>
+
+<div class="trace">
+<small>当前定位到的块</small>
+<strong id="currentBlock">尚未开始</strong>
+<small style="margin-top:8px">实际查找路径</small>
+<div id="scanPath">尚无定位步骤</div>
+<small style="margin-top:8px">隐式链已走跳数</small>
+<strong id="hops">0</strong>
+</div>
+
+<div class="growth">
+<strong>独立实验 · 文件再增长一个逻辑块</strong>
+<p>原文件只含逻辑块0～7。邻接块28已被其他文件占用；另有一个可用的物理空块120。</p>
+<button id="grow" type="button">尝试新增逻辑块8</button>
+<span id="growthResult">尚未尝试增长；上方定位范围保持0～7。</span>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">准备按连续分配定位逻辑块7</strong>
+<p id="statusText">起始块20已知；直接计算20+7，然后读取目标数据块。</p>
+</div>
+<p class="note">默认假设文件分配元数据已在内存、目标数据未缓存。隐式链的后继指针位于数据块内，需顺链读块；这里不是FAT。独立索引块是否已缓存可单独选择。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const chain=[20,44,8,91,33,6,70,55];
+const index=[18,50,8,15,40,75,23,93];
+let mode="contiguous",step=0,finished=false;
+let metaReads=0,dataReads=0,hops=0,physical=null;
+let cursor=0,path=[],grown=false,growthText="";
+let title="",explain="",current="";
+function target(){return Number($("logical").value)}
+function resetTrace(){
+step=0;finished=false;metaReads=0;dataReads=0;
+hops=0;physical=null;cursor=0;path=[];
+grown=false;growthText="尚未尝试增长；上方定位范围保持0～7。";
+current="尚未开始";
+title="准备定位逻辑块"+target();
+explain=mode==="contiguous"?
+"连续分配：直接用起始块20加逻辑块号，再读取目标数据。":
+mode==="linked"?
+"隐式链接：从起始物理块20沿指针逐块走到目标，每读一个链结点都要读取数据块。":
+"独立索引：先取得索引项["+target()+"]所指向的物理块，再读取目标数据。";
+render();
+}
+function reset(){
+mode="contiguous";$("logical").value="7";$("cached").checked=false;
+resetTrace();
+}
+function advance(){
+if(finished)return;
+const k=target();
+if(mode==="contiguous"){
+if(step===0){
+physical=20+k;current="计算得到物理块 "+physical;
+path=["起始块20","逻辑偏移"+k,"物理块"+physical];
+title="直接计算：20+"+k+"="+physical;
+explain="连续分配已知起始块和长度，目标在该区间内，不必逐块沿链查询。";
+}else{
+dataReads++;finished=true;current="已读取物理块 "+physical;
+title="连续分配读取完成";
+explain="目标逻辑块"+k+"对应物理块"+physical+
+"。索引元数据读盘0次、数据读盘1次。";
+}
+}else if(mode==="linked"){
+const i=cursor,block=chain[i];
+dataReads++;
+path.push("块"+block);
+current="第"+(i+1)+"个链结点：物理块"+block;
+if(i===k){
+physical=block;finished=true;
+title="隐式链接找到目标：物理块"+block;
+explain="逻辑块"+k+"需从链头逐块读至目标，共走"+
+hops+"次后继指针、读取"+dataReads+"个数据块。";
+}else{
+const following=chain[i+1];
+hops++;cursor++;
+title="读取块"+block+"，得到下一指针"+following;
+explain="块"+block+"中保存后继物理块号"+following+
+"；下一步继续读取它。此前已走"+hops+"跳。";
+}
+}else{
+if(step===0){
+metaReads=$("cached").checked?0:1;
+physical=index[k];current="索引项["+k+"] → 物理块"+physical;
+path=[$("cached").checked?"使用内存中的索引表":"读取独立索引块","索引项["+k+"]","块"+physical];
+title="索引表直接指出目标物理块"+physical;
+explain=$("cached").checked?
+"索引块已缓存，本次不增加索引读盘；仍需读取物理块"+physical+"的数据。":
+"索引块未缓存，本次先读索引块1次；还需再读目标数据块。";
+}else{
+dataReads++;finished=true;current="已读取物理块 "+physical;
+title="独立索引定位完成";
+explain="物理块"+physical+
+"，索引元数据读盘"+metaReads+"次，数据读盘1次，共"+(metaReads+1)+"次。";
+}
+}
+step++;
+render();
+}
+function grow(){
+if(grown)return;
+if(mode==="contiguous"){
+growthText="增长失败：原块范围[20,28)的紧邻块28已占用，无法直接保持连续增长。";
+title="连续分配不能直接扩大原连续区";
+explain="第9个逻辑块必须紧接物理块27，但块28已被占用；本次没有扩展。";
+}else{
+grown=true;
+growthText="增长成功：新增逻辑块8 → 空闲物理块120；原逻辑块0～7的映射未变。";
+title=mode==="linked"?"链接分配：尾部指向新块120":"索引分配：新增索引项8→120";
+explain=mode==="linked"?
+"原链尾块55的后继可指向空闲块120，无需与55物理相邻。":
+"可新增索引项8→120，数据块不需要与原块93相邻。";
+}
+render();
+}
+function element(tag,cls,text){
+const n=document.createElement(tag);n.className=cls;
+if(text!==undefined)n.textContent=text;return n;
+}
+function renderLayout(){
+const box=$("layout");box.replaceChildren();
+const list=mode==="contiguous"?Array.from({length:8},(_,i)=>20+i):
+mode==="linked"?chain:index;
+$("layoutLabel").textContent=mode==="contiguous"?
+"连续分配：起始20、长度8，物理块[20,28)":
+mode==="linked"?"隐式链：每块内含指向下一块的指针":
+"独立索引项[0..7] → 各数据物理块";
+list.forEach((n,i)=>{
+if(i)box.append(element("span","arrow",mode==="linked"?"→":"·"));
+const visited=mode==="linked"&&i<path.length;
+const selected=physical===n;
+box.append(element("span","block"+(visited?" visited":"")+(selected?" target":""),String(n)));
+});
+}
+function render(){
+$("progress").textContent="第 "+step+" 步"+(finished?" · 完成":"");
+$("physical").textContent=physical===null?"—":physical;
+$("metaReads").textContent=metaReads;
+$("dataReads").textContent=dataReads;
+$("totalReads").textContent=metaReads+dataReads;
+$("currentBlock").textContent=current;
+$("scanPath").textContent=path.length?path.join(" → "):"尚无定位步骤";
+$("hops").textContent=hops;
+$("growthResult").textContent=growthText;
+$("grow").disabled=grown;
+$("cached").disabled=mode!=="indexed";
+$("next").disabled=finished;
+$("next").textContent=finished?"定位完成":"下一步 →";
+$("statusTitle").textContent=title;$("statusText").textContent=explain;
+for(const id of ["contiguous","linked","indexed"])
+$(id).setAttribute("aria-pressed",String(mode===id));
+renderLayout();
+}
+for(const id of ["contiguous","linked","indexed"]){
+$(id).addEventListener("click",()=>{mode=id;resetTrace()});
+}
+$("logical").addEventListener("change",resetTrace);
+$("cached").addEventListener("change",resetTrace);
+$("next").addEventListener("click",advance);
+$("grow").addEventListener("click",grow);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#currentBlock", "#physical", "#metaReads", "#dataReads", "#totalReads", "#scanPath", "#growthResult", "#statusTitle"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

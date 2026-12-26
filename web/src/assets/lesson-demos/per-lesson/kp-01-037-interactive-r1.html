@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第6课｜中断与异常</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:white;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:780px;margin:auto;padding:12px 9px}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 7px}
+.intro{margin:0 0 12px;font-size:13px;color:#58657b}
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+button{font:inherit;font-size:13px;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:7px 5px;background:white;color:var(--ink);overflow-wrap:anywhere}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button[aria-pressed=true],#next{background:var(--b);color:white;border-color:var(--b)}
+button:disabled{opacity:.55;cursor:default}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.metric{border:1px solid var(--line);border-radius:10px;padding:9px;min-width:0}
+.metric small{display:block;color:#5b667b;font-size:12px}
+.metric strong{display:block;font-size:15px;margin-top:3px;overflow-wrap:anywhere}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px}
+.node{border:1.5px solid var(--line);border-radius:10px;padding:9px 5px;text-align:center;min-width:0}
+.node.active{border-color:var(--b);background:var(--soft)}
+.node b{display:block;font-size:14px}
+.node span{display:block;font-size:12px;color:#536079;margin-top:4px;overflow-wrap:anywhere}
+.clock{margin-top:10px;font-weight:750;font-size:13px;color:var(--b)}
+#status{margin-top:11px;background:var(--soft);border-left:4px solid var(--b);border-radius:0 9px 9px 0;padding:10px 12px;min-height:91px}
+#status strong{display:block}
+#status p{margin:4px 0 0;font-size:13px;color:#46536b}
+.controls{display:flex;gap:8px;margin-top:12px}
+.controls button{padding:8px 14px}
+#next{flex:1}
+.note{font-size:12px;color:#58657b;margin:10px 0 0}
+@media(max-width:290px){
+main{padding:8px 5px}
+.board{padding:9px 7px}
+.modes{grid-template-columns:1fr;gap:5px}
+.node{padding:7px 3px}
+.node b{font-size:12px}
+.node span{font-size:11px}
+.metric{padding:7px 5px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>CPU 正在干活，谁打断了它？</h1>
+<p class="intro">从同一段用户程序出发，换一个事件，观察 CPU 进入哪条处理路径。</p>
+
+<div class="modes" role="group" aria-label="选择事件">
+<button data-kind="device" aria-pressed="true">外设中断</button>
+<button data-kind="timer" aria-pressed="false">定时器中断</button>
+<button data-kind="zero" aria-pressed="false">当前指令除零</button>
+</div>
+<div class="modes" style="margin-top:6px">
+<button data-kind="call" aria-pressed="false">普通函数调用</button>
+</div>
+
+<section class="board">
+<div class="metrics">
+<div class="metric"><small>事件来源</small><strong id="source">CPU 外部 · 外设</strong></div>
+<div class="metric"><small>CPU 模式</small><strong id="mode">用户态</strong></div>
+<div class="metric"><small>当前指令 / 动作</small><strong id="instruction">用户程序运行中</strong></div>
+<div class="metric"><small>执行流状态</small><strong id="program">正常运行</strong></div>
+</div>
+
+<div class="flow">
+<div class="node active" id="n1"><b>原执行流</b><span id="d1">用户程序</span></div>
+<div class="node" id="n2"><b id="h2">事件处理</b><span id="d2">等待事件</span></div>
+<div class="node" id="n3"><b id="h3">处理结果</b><span id="d3">尚未处理</span></div>
+</div>
+
+<div class="clock" id="progress">第 0 / 3 步</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">准备观察</strong>
+<p id="explain">点击下一步，看看事件是否改变 CPU 模式。</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">执行下一步 →</button>
+</div>
+</section>
+<p class="note">外部中断与正在执行的指令不同步；除零异常由当前指令触发。这里把中断处理简化为保存现场、处理、恢复执行流。</p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let kind="device",step=0;
+const config={
+device:{
+source:"CPU 外部 · 外设",initial:"用户程序运行中",
+states:[
+["收到外设中断","内核态","保存现场","暂停 · 现场已保存","CPU 响应外设信号，保存必要现场并进入内核处理。"],
+["处理中断","内核态","处理中断请求","原执行流暂停","内核运行相应的中断处理程序。"],
+["恢复原执行流","用户态","继续原程序","正常运行","处理结束后恢复现场，返回原来的执行流。"]
+]},
+timer:{
+source:"CPU 外部 · 定时器",initial:"用户程序运行中",
+states:[
+["收到定时器中断","内核态","保存现场","暂停 · 现场已保存","定时器发出中断，CPU 保存现场并进入内核。"],
+["处理中断","内核态","处理计时事件","原执行流暂停","内核处理定时器中断，本例随后返回原程序。"],
+["恢复原执行流","用户态","继续原程序","正常运行","恢复先前现场，继续原执行流。"]
+]},
+zero:{
+source:"CPU 内部 · 当前指令",initial:"准备执行 10 ÷ 0",
+states:[
+["发生除零异常","内核态","执行 10 ÷ 0","异常 · 无正常结果","错误来自当前指令，CPU 进入内核异常处理。"],
+["系统处理异常","内核态","检查除零错误","不能正常继续","本例选择终止出错进程，不假定能恢复该指令。"],
+["进程被终止","内核态","原进程停止","已终止","出错进程不再继续执行，系统可安排其他工作。"]
+]},
+call:{
+source:"程序内部 · 普通调用",initial:"准备调用函数 f()",
+states:[
+["执行函数调用","用户态","调用 f()","正常运行","普通函数调用转入函数代码，不因此进入内核态。"],
+["执行函数代码","用户态","函数 f() 内部","正常运行","CPU 仍执行当前程序的用户态代码。"],
+["函数正常返回","用户态","继续调用处后续代码","正常运行","函数返回调用位置，CPU 模式始终没有改变。"]
+]}
+};
+function render(){
+const c=config[kind];
+$("source").textContent=c.source;
+$("progress").textContent="第 "+step+" / 3 步";
+const s=step?c.states[step-1]:null;
+$("mode").textContent=s?s[1]:"用户态";
+$("instruction").textContent=s?s[2]:c.initial;
+$("program").textContent=s?s[3]:"正常运行";
+$("title").textContent=s?s[0]:"准备观察";
+$("explain").textContent=s?s[4]:"点击下一步，看看事件是否改变 CPU 模式。";
+$("h2").textContent=kind==="call"?"函数代码":"事件处理";
+$("h3").textContent=kind==="call"?"函数返回":"处理结果";
+$("d1").textContent=kind==="zero"?"出错指令":"用户程序";
+$("d2").textContent=step>=2?(kind==="call"?"函数运行":"系统处理"):"等待执行";
+$("d3").textContent=step===3?s[3]:"尚未结束";
+for(let i=1;i<=3;i++)$("n"+i).classList.toggle("active",(step===0?1:step===1?2:step===2?2:3)===i);
+document.querySelectorAll("[data-kind]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.kind===kind)));
+$("next").disabled=step===3;
+}
+function reset(){step=0;render()}
+document.querySelectorAll("[data-kind]").forEach(b=>b.addEventListener("click",()=>{kind=b.dataset.kind;reset()}));
+$("next").addEventListener("click",()=>{if(step<3){step++;render()}});
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+</body>
+</html>

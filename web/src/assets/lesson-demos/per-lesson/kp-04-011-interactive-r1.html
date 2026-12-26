@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第32课｜动态分区分配算法</title>
+<style>
+:root{--b:#2f4ed1;--blue:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{color:var(--ink);font:14px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{width:100%;max-width:850px;min-width:0;margin:auto;padding:15px 11px 20px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 8px}
+h2{font-size:15px;margin:0 0 8px}
+p{margin:0}.intro,.note{font-size:13px;color:var(--muted);line-height:1.65}.intro{margin-bottom:12px}
+button{min-width:0;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font:inherit;font-weight:750;cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation;transition:background-color 220ms,border-color 220ms,color 220ms,transform 180ms}
+button:focus-visible,input:focus-visible{outline:3px solid #8fa5ff;outline-offset:3px}
+button:disabled{opacity:.52;cursor:default;transform:none!important}
+button:active:not(:disabled){transform:translateY(1px)}
+.modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.modes button[aria-pressed=true],#next{background:var(--b);color:white;border-color:var(--b)}
+.board{margin-top:12px;padding:15px;border:1.5px solid var(--line);border-radius:17px;background:white;box-shadow:0 3px 0 rgba(36,48,71,.04)}
+.input-area{display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.input-area label{display:block;font-weight:800;font-size:13px;margin-bottom:5px}
+.input-area input{width:115px;max-width:100%;height:44px;border:1.5px solid #aebbd0;border-radius:10px;padding:7px 9px;background:white;color:var(--ink);font:inherit;font-size:18px;font-weight:750}
+.preset{display:flex;flex-wrap:wrap;gap:6px}
+.preset button{font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.stat{min-width:0;padding:9px 5px;border:1px solid var(--line);border-radius:11px;background:#f8faff;text-align:center}
+.stat:nth-child(1){border-top:3px solid var(--b)}
+.stat:nth-child(2){border-top:3px solid var(--green)}
+.stat:nth-child(3){border-top:3px solid var(--amber)}
+.stat small{display:block;font-size:11px;color:var(--muted)}
+.stat strong{display:block;font-size:clamp(16px,3vw,22px);font-variant-numeric:tabular-nums}
+.section-head{display:flex;justify-content:space-between;gap:7px;flex-wrap:wrap;margin:13px 0 7px;font-weight:800}
+.section-head small{font-weight:500}
+.strip{display:flex;width:100%;height:42px;border:1.5px solid #344058;border-radius:9px;background:#f1f3f7}
+.block{flex-shrink:0;min-width:0;display:grid;place-items:center;border-right:1px solid white;font-weight:800;font-size:12px;color:white}
+.block.free{background:#e2f3e8;color:#075d4e}
+.block.old{background:#7753a5}
+.block.new{background:var(--b)}
+.block.inspect{box-shadow:inset 0 0 0 3px #b35a13}
+.block.chosen{box-shadow:inset 0 0 0 3px #2f4ed1}
+.strip .block:first-child{border-radius:7px 0 0 7px}
+.strip .block:last-child{border-radius:0 7px 7px 0;border-right:0}
+.axis{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-top:4px}
+.segments{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:5px;margin-top:9px}
+.segment{min-width:0;padding:7px;border:1px solid var(--line);border-radius:9px;background:#fafbfe;font-size:12px}
+.segment b{display:block}
+.segment span{color:var(--muted)}
+.segment.inspect{border-color:#b35a13;background:#fff5e7}
+.segment.chosen{border-color:var(--b);background:#edf1ff}
+.scan{margin-top:12px;padding:11px;border:1px solid #d7e0ee;border-radius:12px;background:#f8faff}
+.scan-head{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:7px}
+#phase{font-size:12px;font-weight:800;color:var(--b);background:#e9efff;border-radius:20px;padding:4px 10px}
+.scan-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.scan-cell{min-width:0;padding:8px;border:1px solid #e0e5ef;border-radius:9px;background:white}
+.scan-cell small{display:block;font-size:12px;color:var(--muted)}
+.scan-cell strong{display:block;margin-top:3px;font-size:14px;overflow-wrap:anywhere}
+#scanLog{font-size:12px;color:#526078;margin-top:8px;line-height:1.65}
+.controls{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+#next{flex:1 1 145px}
+#reset,#reclaim,#compact{background:white;color:var(--ink)}
+#reclaim:not(:disabled){border-color:var(--green);color:var(--green)}
+#compact:not(:disabled){border-color:var(--purple);color:var(--purple)}
+#status{margin-top:12px;padding:11px 13px;min-height:77px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{margin-top:3px;font-size:13px;color:#46536b;line-height:1.6}
+.note{margin-top:9px}
+.visual-toolbar{display:flex;justify-content:flex-end;align-items:center;margin:0 0 9px}
+.visual-toolbar[hidden]{display:none}
+#visual-motion{min-height:44px;background:white;font-size:12px}
+#visual-motion[aria-pressed=true]{border-color:var(--b);color:var(--b)}
+.v-change{animation:visual-change 240ms ease-out both}
+@keyframes visual-change{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:380px){
+main{padding:10px 7px 15px}
+.board{padding:10px 8px}
+.modes{grid-template-columns:1fr 1fr;gap:5px}
+.stats{grid-template-columns:1fr}
+.stat{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;gap:8px}
+.stat strong{font-size:18px}
+.scan-row{grid-template-columns:1fr}
+.controls{display:grid;grid-template-columns:1fr 1fr}
+#next{grid-column:1/-1;grid-row:1}
+}
+@media(max-width:270px){.input-area input{width:100%}.input-area>div:first-child{width:100%}.modes button{padding:6px}}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html.no-motion button:active:not(:disabled){transform:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+:is(.controls,.mode-group,.actions,.modes,.choices,.buttons,.tabs,.presets,.job,.row-actions,.operation-actions,.quick,.stepBar)>button{text-wrap:balance;min-height:44px}
+@media(min-width:341px) and (max-width:639px){.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.controls>button{min-width:0}}
+</style>
+</head>
+<body>
+<main>
+<h1>同样三个空洞，四种算法会选谁？</h1>
+<p class="intro">空洞 [0,500)、[600,800)、[900,1500)KB。逐个扫描、选择、分配，再尝试回收或紧凑。</p>
+<div class="modes" role="group" aria-label="选择空闲分区算法">
+<button type="button" data-mode="FF" aria-pressed="true">FF · 首次</button>
+<button type="button" data-mode="NF" aria-pressed="false">NF · 循环首次</button>
+<button type="button" data-mode="BF" aria-pressed="false">BF · 最佳</button>
+<button type="button" data-mode="WF" aria-pressed="false">WF · 最坏</button>
+</div>
+<section class="board">
+<div class="input-area">
+<div><label for="request">申请空间（KB）</label>
+<input type="number" id="request" min="1" step="1" value="180" inputmode="numeric"></div>
+<div class="preset" role="group" aria-label="申请大小快捷值">
+<button type="button" data-size="180">180</button>
+<button type="button" data-size="350">350</button>
+<button type="button" data-size="650">650</button>
+</div>
+</div>
+<div class="stats">
+<div class="stat"><small>当前扫描起点</small><strong id="cursor">0KB</strong></div>
+<div class="stat"><small>总空闲</small><strong id="freeTotal">1300KB</strong></div>
+<div class="stat"><small>最大空洞</small><strong id="largestHole">600KB</strong></div>
+</div>
+
+<div class="section-head"><span>内存布局</span><small>地址区间右端不含 · 总计 1500KB</small></div>
+<div class="strip" id="memoryBar" aria-label="内存按地址顺序排列"></div>
+<div class="axis"><span>0KB</span><span>1500KB</span></div>
+<div class="segments" id="segments"></div>
+
+<div class="scan">
+<div class="scan-head"><strong>逐次扫描与决策</strong><span id="phase">准备扫描</span></div>
+<div class="scan-row">
+<div class="scan-cell"><small>本步检查的空洞</small><strong id="inspected">尚未检查</strong></div>
+<div class="scan-cell"><small>选中的空洞</small><strong id="selected">尚未选中</strong></div>
+</div>
+<p id="scanLog">扫描记录：尚无</p>
+</div>
+
+<div class="controls">
+<button id="next" type="button">下一步扫描 →</button>
+<button id="reclaim" type="button" disabled>回收最近分配</button>
+<button id="compact" type="button">紧凑内存</button>
+<button id="reset" type="button">重来</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">FF 从低地址开始寻找</strong>
+<p id="statusText">请求 180KB；每次点击检查一个空洞，选中后再点击执行分配。</p>
+</div>
+<p class="note">回收只合并相邻空洞，不搬动进程；紧凑会移动进程，需要动态重定位。整体对换则把进程整体移到外存以腾出内存。BF 并不保证普遍最优。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const TOTAL=1500;
+const initial=[
+{start:0,size:500,kind:"free"},
+{start:500,size:100,kind:"old",name:"原进程 X"},
+{start:600,size:200,kind:"free"},
+{start:800,size:100,kind:"old",name:"原进程 Y"},
+{start:900,size:600,kind:"free"}
+];
+let mode="FF",segs=[],cursor=600,serial=0,history=[];
+let scans=[],scanIndex=0,chosen=null,phase="scan",inspected=null,log=[];
+let title="",explain="";
+const fmt=v=>"["+v.start+","+(v.start+v.size)+")";
+const validSize=()=>{
+const raw=$("request").value.trim();
+return /^\d+$/.test(raw)&&Number.isSafeInteger(Number(raw))&&Number(raw)>0?Number(raw):null;
+};
+function cancelScan(){
+scans=[];scanIndex=0;chosen=null;phase="scan";inspected=null;log=[];
+}
+function reset(){
+segs=initial.map(s=>({...s}));cursor=600;serial=0;history=[];
+$("request").value="180";cancelScan();
+title=mode+"：准备查找 180KB 空洞";
+explain="每点一次检查一段候选空洞。找到目标后，还要再点一次才真正分配。";
+render();
+}
+function freeList(){
+return segs.filter(s=>s.kind==="free");
+}
+function buildScans(){
+const holes=freeList();
+if(mode!=="NF")return holes.map(s=>({start:s.start,size:s.size}));
+const output=[];
+for(const [begin,end] of [[cursor,TOTAL],[0,cursor]]){
+for(const s of holes){
+const from=Math.max(begin,s.start);
+const to=Math.min(end,s.start+s.size);
+if(to>from)output.push({start:from,size:to-from});
+}
+}
+return output;
+}
+function startScan(){
+const size=validSize();
+if(size===null){
+title="申请大小无效";
+explain="请输入正整数 KB；未修改内存。";
+render();return false;
+}
+scans=buildScans();scanIndex=0;chosen=null;phase="scan";inspected=null;log=[];
+return true;
+}
+function step(){
+if(phase==="failed")return;
+if(phase==="allocate"){allocate();return;}
+if(!scans.length&&scanIndex===0&&!startScan())return;
+const size=validSize();
+if(scanIndex>=scans.length){phase="failed";render();return;}
+const h=scans[scanIndex++];
+inspected=h;
+const fits=h.size>=size;
+log.push(fmt(h)+":"+h.size+"KB"+(fits?" ✓":" ×"));
+title="扫描 "+fmt(h)+"，可用 "+h.size+"KB";
+explain=fits
+?"这段连续空间可以容纳 "+size+"KB。"
+:"这段只有 "+h.size+"KB，装不下 "+size+"KB。";
+if((mode==="FF"||mode==="NF")&&fits){
+chosen=h;phase="allocate";
+explain+=" "+mode+" 找到第一段合适空间；下一步从本次候选起点分配。";
+}else if(scanIndex===scans.length){
+const options=scans.filter(x=>x.size>=size);
+if(!options.length){
+phase="failed";
+title="扫描完毕：分配失败";
+explain="没有连续空洞可容纳 "+size+"KB，内存未改变。";
+}else{
+options.sort((a,b)=>(mode==="BF"?a.size-b.size:b.size-a.size)||a.start-b.start);
+chosen=options[0];phase="allocate";
+title=mode+" 已比较全部空洞，选中 "+fmt(chosen);
+explain=mode==="BF"
+?"在所有合格空洞中选容量最小者，下一步执行分配。"
+:"在所有合格空洞中选容量最大者，下一步执行分配。";
+}
+}
+render();
+}
+function allocate(){
+if(!chosen)return;
+const size=validSize();
+const position=chosen.start;
+const i=segs.findIndex(s=>s.kind==="free"&&
+s.start<=position&&s.start+s.size>=position+size);
+if(i<0){cancelScan();title="选中位置已失效";explain="请重新扫描。";render();return;}
+const s=segs[i],entries=[];
+if(position>s.start)entries.push({start:s.start,size:position-s.start,kind:"free"});
+serial++;
+const id="N"+serial;
+entries.push({start:position,size,kind:"new",name:"新进程 "+id,id});
+const end=position+size;
+if(end<s.start+s.size)entries.push({start:end,size:s.start+s.size-end,kind:"free"});
+segs.splice(i,1,...entries);
+history.push(id);
+if(mode==="NF")cursor=end%TOTAL;
+cancelScan();
+title="分配成功：新进程 "+id+" 占用 ["+position+","+end+")";
+explain="从选中空洞的可用起点分配 "+size+
+"KB。"+(mode==="NF"?" NF 游标更新为 "+cursor+"KB。":"")+"继续申请可观察剩余空洞变化。";
+render();
+}
+function coalesce(){
+const result=[];
+for(const s of segs){
+const prior=result[result.length-1];
+if(prior&&prior.kind==="free"&&s.kind==="free"&&prior.start+prior.size===s.start){
+prior.size+=s.size;
+}else result.push({...s});
+}
+segs=result;
+}
+function reclaim(){
+while(history.length&&!segs.some(s=>s.id===history[history.length-1]))history.pop();
+if(!history.length)return;
+const id=history.pop();
+const i=segs.findIndex(s=>s.id===id);
+const old=segs[i];
+segs[i]={start:old.start,size:old.size,kind:"free"};
+const countBefore=freeList().length;
+coalesce();
+const merged=countBefore-freeList().length;
+cancelScan();
+title="回收 "+id+" 的 "+old.size+"KB";
+explain="["+old.start+","+(old.start+old.size)+") 变为空洞。"+
+(merged?"合并了 "+merged+" 处相邻空洞。":"本次没有可合并的相邻空洞。")+
+"其他进程的地址没有移动。";
+render();
+}
+function compact(){
+const before=segs.filter(s=>s.kind!=="free");
+let place=0,moved=0;
+const packed=[];
+for(const s of before){
+if(s.start!==place)moved++;
+packed.push({...s,start:place});
+place+=s.size;
+}
+if(place<TOTAL)packed.push({start:place,size:TOTAL-place,kind:"free"});
+segs=packed;
+cursor=place%TOTAL;
+cancelScan();
+title="紧凑完成：合并剩余空闲空间";
+explain="移动了 "+moved+" 个已占用分区，空闲区集中为 ["+place+","+TOTAL+
+")。被移动的进程需动态重定位；这不是简单回收。";
+render();
+}
+function add(parent,cls,text){
+const el=document.createElement("div");el.className=cls;
+if(text!==undefined)el.textContent=text;
+parent.append(el);return el;
+}
+function draw(){
+const bar=$("memoryBar"),list=$("segments");
+bar.replaceChildren();list.replaceChildren();
+for(const s of segs){
+const isInspect=inspected&&s.kind==="free"&&
+inspected.start>=s.start&&inspected.start<s.start+s.size;
+const isChosen=chosen&&s.kind==="free"&&
+chosen.start>=s.start&&chosen.start<s.start+s.size;
+const cls=(isChosen?" chosen":isInspect?" inspect":"");
+const block=add(bar,"block "+s.kind+cls,
+s.size>=130?(s.kind==="free"?"空":s.name||"新"):"");
+block.style.width=(s.size/TOTAL*100)+"%";
+block.title=(s.name||"空洞")+" "+fmt(s)+"，"+s.size+"KB";
+const card=add(list,"segment"+cls);
+add(card,"", (s.name||"空洞")+" · "+s.size+"KB");
+card.firstChild.style.fontWeight="800";
+add(card,"",fmt(s));
+card.lastChild.style.color="#526078";
+}
+}
+function render(){
+draw();
+$("cursor").textContent=(mode==="NF"?cursor:0)+"KB";
+$("freeTotal").textContent=freeList().reduce((a,s)=>a+s.size,0)+"KB";
+$("largestHole").textContent=Math.max(0,...freeList().map(s=>s.size))+"KB";
+$("phase").textContent=phase==="allocate"?"待执行分配":phase==="failed"?"无可用空洞":"扫描中";
+$("inspected").textContent=inspected?fmt(inspected)+" · "+inspected.size+"KB":"尚未检查";
+$("selected").textContent=chosen?fmt(chosen)+" · "+chosen.size+"KB":"尚未选中";
+$("scanLog").textContent=log.length?"扫描记录："+log.join(" → "):"扫描记录：尚无";
+$("statusTitle").textContent=title;$("statusText").textContent=explain;
+$("next").disabled=phase==="failed";
+$("next").textContent=phase==="allocate"?"执行分配 →":phase==="failed"?"本次无可用空洞":"下一步扫描 →";
+$("reclaim").disabled=!segs.some(s=>s.kind==="new");
+document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mode===mode)));
+}
+function requestChanged(){
+cancelScan();
+title="请求调整为 "+$("request").value+"KB";
+explain="已取消旧扫描进度，内存布局保持不变；下一步重新按 "+mode+" 查找。";
+render();
+}
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>{mode=b.dataset.mode;reset()}));
+document.querySelectorAll("[data-size]").forEach(b=>b.addEventListener("click",()=>{$("request").value=b.dataset.size;requestChanged()}));
+$("request").addEventListener("input",requestChanged);
+$("next").addEventListener("click",step);
+$("reclaim").addEventListener("click",reclaim);
+$("compact").addEventListener("click",compact);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#cursor", "#freeTotal", "#largestHole", "#inspected", "#selected", "#phase"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "schema_version": 2,
+  "source": "os-agent-release-gate-attestation",
+  "gate": "REPLACE_WITH_ONE_REQUIRED_GATE",
+  "status": "blocked",
+  "checked_at": "",
+  "deployment_target": {
+    "instance_id": "lhins-fkzfrlxk",
+    "public_origin": "https://os.uplinkwolf.cn",
+    "application_path": "/"
+  },
+  "checks": {},
+  "attestation": {
+    "boundary": "trusted_release_approver_review",
+    "supporting_evidence": [
+      {
+        "evidence_ref": "",
+        "evidence_sha256": ""
+      }
+    ]
+  }
+}

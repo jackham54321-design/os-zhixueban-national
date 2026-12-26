@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第5课｜用户态、内核态与特权</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f1f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:white;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:800px;margin:auto;padding:12px 9px}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 6px}
+p{margin:0}
+.intro{font-size:13px;color:#58657b;margin-bottom:12px}
+label{display:block;font-weight:750;font-size:13px;margin:10px 0 6px}
+.buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.ops{grid-template-columns:repeat(3,minmax(0,1fr))}
+button{font:inherit;font-size:13px;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);padding:7px 4px;overflow-wrap:anywhere}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button[aria-pressed=true],#next{background:var(--b);color:white;border-color:var(--b)}
+button:disabled{opacity:.55;cursor:default}
+.panel{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+.summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.pill{border-radius:20px;background:var(--soft);color:var(--b);padding:5px 10px;font-size:13px;font-weight:800}
+.scene{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}
+.node{border:1.5px solid var(--line);border-radius:10px;padding:10px 7px;min-width:0}
+.node.active{border-color:var(--b);background:var(--soft)}
+.node b{display:block;font-size:15px}
+.node small{display:block;font-size:12px;color:#526078;margin-top:4px}
+.symbol{width:30px;height:30px;border:2px solid var(--ink);border-radius:9px;background:#e5ebff;display:grid;place-items:center;color:var(--b);font-weight:900;margin-bottom:6px}
+#status{margin-top:12px;padding:10px 12px;border-left:4px solid var(--b);border-radius:0 9px 9px 0;background:var(--soft);min-height:77px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin-top:4px}
+.controls{display:flex;gap:8px;margin-top:11px}
+.controls button{padding:8px 13px}
+#next{flex:1}
+.footer{font-size:12px;color:#58657b;margin-top:10px}
+@media(max-width:290px){
+main{padding:8px 5px}
+.panel{padding:9px 7px}
+.ops{grid-template-columns:1fr}
+.node{padding:8px 5px}
+.node b{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>这条指令，谁有资格执行？</h1>
+<p class="intro">同一颗 CPU，当前运行环境不同，允许执行的指令也不同。</p>
+
+<label>当前运行场景</label>
+<div class="buttons" role="group" aria-label="运行场景">
+<button id="user" aria-pressed="true">普通程序 · 用户态</button>
+<button id="kernel" aria-pressed="false">操作系统 · 内核态</button>
+</div>
+
+<label>选择要执行的操作</label>
+<div class="buttons ops" role="group" aria-label="选择操作">
+<button id="add" aria-pressed="true">普通加法</button>
+<button id="disable" aria-pressed="false">关闭中断</button>
+<button id="file" aria-pressed="false">请求文件服务</button>
+</div>
+
+<section class="panel">
+<div class="summary">
+<strong>CPU 当前模式</strong>
+<span class="pill" id="mode">用户态</span>
+</div>
+
+<div class="scene">
+<div class="node active" id="ncode">
+<div class="symbol">＋</div>
+<b>当前代码</b>
+<small id="codeText">准备执行加法</small>
+</div>
+<div class="node" id="nentry">
+<div class="symbol">↓</div>
+<b>系统调用入口</b>
+<small id="entryText">尚未经过</small>
+</div>
+<div class="node" id="nservice">
+<div class="symbol">⚙</div>
+<b>内核服务</b>
+<small id="serviceText">等待请求</small>
+</div>
+<div class="node" id="nresult">
+<div class="symbol">✓</div>
+<b>执行结果</b>
+<small id="resultText">尚未执行</small>
+</div>
+</div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">准备好了</strong>
+<p id="explain">点击执行，看看 CPU 是否允许这项操作。</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">执行下一步 →</button>
+</div>
+</section>
+<p class="footer">这里只演示 CPU 特权检查：处于内核态不等于自动拥有所有文件或业务访问权限。普通程序不能靠修改一个变量自行提权。</p>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let context="user",op="add",step=0;
+
+function maxSteps(){
+return op==="file"&&context==="user"?3:1;
+}
+function render(){
+const kernelContext=context==="kernel";
+const fileCall=op==="file"&&!kernelContext;
+const inKernel=kernelContext||(fileCall&&(step===1||step===2));
+$("mode").textContent=inKernel?"内核态":"用户态";
+
+for(const id of ["user","kernel"])
+$(id).setAttribute("aria-pressed",String(id===context));
+for(const id of ["add","disable","file"])
+$(id).setAttribute("aria-pressed",String(id===op));
+
+const names={add:"普通加法",disable:"关闭中断",file:"请求文件服务"};
+$("codeText").textContent=names[op];
+$("entryText").textContent=fileCall&&step>=1?"已通过系统调用入口":"尚未经过";
+$("serviceText").textContent=
+fileCall&&step===1?"等待处理":
+fileCall&&step===2?"内核正在处理文件请求":fileCall&&step===3?"内核已完成处理":
+kernelContext&&op==="file"&&step===1?"直接在内核中处理":"等待请求";
+
+let active="ncode",title="等待执行",explain="选择操作，然后执行。",result="尚未执行";
+
+if(step){
+if(op==="add"){
+active="nresult";title="普通加法执行成功";
+explain="普通计算不需要特权。当前 CPU 模式不变。";result="加法完成";
+}else if(op==="disable"){
+active="nresult";
+if(kernelContext){
+title="内核态允许执行";
+explain="关闭中断是特权操作，当前内核代码可以执行。";
+result="特权检查通过";
+}else{
+title="用户态禁止执行";
+explain="普通程序不能直接关闭中断，也不能自行把 CPU 改成内核态。";
+result="拒绝执行";
+}
+}else if(kernelContext){
+active="nservice";title="内核执行文件服务";
+explain="操作系统已在内核态，不需要再次经系统调用入口；具体文件权限仍需另行检查。";
+result="进入服务处理";
+}else if(step===1){
+active="nentry";title="经系统调用入口切换";
+explain="普通程序请求服务，CPU 经受控入口从用户态进入内核态。";
+result="正在进入内核";
+}else if(step===2){
+active="nservice";title="内核处理文件请求";
+explain="由内核执行服务；这里假定文件访问条件允许。";
+result="服务已处理";
+}else{
+active="nresult";title="返回用户态";
+explain="服务返回后，普通程序继续运行，不能因此保留内核态权限。";
+result="调用成功返回";
+}
+}
+$("resultText").textContent=result;
+for(const id of ["ncode","nentry","nservice","nresult"])
+$(id).classList.toggle("active",id===active);
+$("title").textContent=title;
+$("explain").textContent=explain;
+$("next").disabled=step>=maxSteps();
+$("next").textContent=step>=maxSteps()?"本次结束":"执行下一步 →";
+}
+function reset(){step=0;render()}
+for(const id of ["user","kernel"])
+$(id).addEventListener("click",()=>{context=id;reset()});
+for(const id of ["add","disable","file"])
+$(id).addEventListener("click",()=>{op=id;reset()});
+$("next").addEventListener("click",()=>{
+if(step<maxSteps()){step++;render()}
+});
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+</body>
+</html>

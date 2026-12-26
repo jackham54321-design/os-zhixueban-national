@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第10课｜进程状态转换</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:760px;margin:auto;padding:12px 9px}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 7px}
+.intro{margin:0 0 12px;color:#596579;font-size:13px}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px}
+.nodes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.node{border:1.5px solid var(--line);background:#f7f8fb;border-radius:9px;text-align:center;padding:10px 2px;font-size:13px;font-weight:750;min-width:0}
+.node.active{border:2px solid var(--b);background:var(--soft);color:var(--b)}
+.node span{display:block;font-size:11px;color:#596579;margin-top:3px;font-weight:400}
+.queues{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:13px}
+.queue{border:1px solid var(--line);border-radius:10px;padding:9px 5px;min-width:0;text-align:center}
+.queue small{display:block;font-size:12px;color:#596579}
+.queue strong{display:block;font-size:17px;margin-top:5px;min-height:25px}
+.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:13px}
+button{font:inherit;font-weight:750;font-size:13px;cursor:pointer;min-height:44px;padding:8px 5px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink)}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--b);color:white;border-color:var(--b)}
+#status{margin-top:12px;padding:10px;border-left:4px solid var(--b);background:var(--soft);border-radius:0 9px 9px 0;min-height:77px}
+#status strong{display:block}
+#status p{margin:4px 0 0;font-size:13px;color:#46536b}
+#reset{width:100%;margin-top:10px}
+@media(max-width:390px){
+main{padding:8px 5px}.board{padding:9px 7px}
+.nodes{grid-template-columns:repeat(3,minmax(0,1fr))}
+.node{padding:8px 2px}
+.queues{gap:4px}.queue{padding:7px 3px}
+.queue small{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+<style data-visual-revision="first30-r1">
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+/* file: lesson-10.css */
+#n-none{--tone:#64748b;--wash:#f1f3f6}
+#n-ready{--tone:#2f4ed1;--wash:#edf1ff}
+#n-running{--tone:#087c67;--wash:#e8f7f0}
+#n-blocked{--tone:#b35a13;--wash:#fff0df}
+#n-ended{--tone:#7753a5;--wash:#f1eafb}
+.nodes .node{
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  padding:10px 4px;
+  background:white;
+}
+.nodes .node.active{
+  border-color:var(--tone);
+  background:var(--wash);
+  color:var(--tone);
+}
+.nodes .node span{color:#526078}
+.queue{
+  border:1px solid var(--line);
+  background:#fff;
+  border-radius:11px;
+}
+.queue:nth-child(1){border-top:3px solid #2f4ed1}
+.queue:nth-child(2){border-top:3px solid #087c67}
+.queue:nth-child(3){border-top:3px solid #b35a13}
+#readyQ{color:#2f4ed1}
+#cpu{color:#087c67}
+#waitQ{color:#955015}
+.actions button.primary{
+  border-color:#2f4ed1;
+  background:#2f4ed1;
+  color:white;
+}
+#status{background:#f1f4ff}
+@media(max-width:340px){
+  .nodes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .queues{grid-template-columns:1fr}
+  .actions{grid-template-columns:1fr}
+  .queue{padding:7px}
+  .queue strong{min-height:0;margin-top:2px}
+}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+@media(min-width:261px){.actions>button:last-child:nth-child(odd){grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+<h1>进程说走就走？还得看状态！</h1>
+<p class="intro">亲手控制一个进程 P1：创建、调度、等待 I/O、被唤醒、再次调度，直到终止。</p>
+<section class="board">
+<div class="nodes" aria-label="进程状态">
+<div class="node" id="n-none">未创建</div>
+<div class="node" id="n-ready">就绪<span>等 CPU</span></div>
+<div class="node" id="n-running">运行<span>占 CPU</span></div>
+<div class="node" id="n-blocked">阻塞<span>等 I/O</span></div>
+<div class="node" id="n-ended">终止<span>不再执行</span></div>
+</div>
+
+<div class="queues">
+<div class="queue"><small>就绪队列</small><strong id="readyQ">—</strong></div>
+<div class="queue"><small>CPU</small><strong id="cpu">空闲</strong></div>
+<div class="queue"><small>I/O 等待队列</small><strong id="waitQ">—</strong></div>
+</div>
+
+<div class="actions">
+<button id="create" type="button">创建 P1</button>
+<button id="schedule" type="button">调度 P1</button>
+<button id="wait" type="button">运行中请求 I/O</button>
+<button id="complete" type="button">I/O 完成</button>
+<button id="terminate" type="button">终止 P1</button>
+</div>
+
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">尚未创建进程</strong>
+<p id="explain">点击“创建 P1”，看看新进程先去哪儿。</p>
+</div>
+<button id="reset" type="button">重来</button>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+let state,title,explain;
+function reset(){
+state="none";
+title="尚未创建进程";
+explain="点击“创建 P1”，看看新进程先去哪儿。";
+render();
+}
+const rules={
+create:{from:["none"],to:"ready",title:"创建成功：进入就绪队列",text:"P1 有了运行资格，但创建不等于立刻占用 CPU。"},
+schedule:{from:["ready"],to:"running",title:"调度成功：P1 正在运行",text:"调度器把 CPU 交给就绪的 P1。"},
+wait:{from:["running"],to:"blocked",title:"P1 等待 I/O，进入阻塞",text:"P1 暂时不能继续运行，离开 CPU，进入 I/O 等待队列。"},
+complete:{from:["blocked"],to:"ready",title:"I/O 完成：回到就绪队列",text:"等待条件满足，P1 从阻塞转为就绪；还需要调度才能运行。"},
+terminate:{from:["ready","running","blocked"],to:"ended",title:"P1 已终止",text:"P1 退出可调度状态，本次不能再次运行；重来可创建新实例。"}
+};
+function action(id){
+const rule=rules[id];
+if(!rule.from.includes(state))return;
+state=rule.to;title=rule.title;explain=rule.text;
+render();
+}
+function render(){
+for(const s of ["none","ready","running","blocked","ended"]){
+$("n-"+s).classList.toggle("active",state===s);
+}
+$("readyQ").textContent=state==="ready"?"P1":"—";
+$("cpu").textContent=state==="running"?"P1":"空闲";
+$("waitQ").textContent=state==="blocked"?"P1":"—";
+$("title").textContent=title;
+$("explain").textContent=explain;
+for(const id of Object.keys(rules)){
+$(id).disabled=!rules[id].from.includes(state);
+$(id).classList.toggle("primary",!$(id).disabled);
+}
+}
+for(const id of Object.keys(rules)){
+$(id).addEventListener("click",()=>action(id));
+}
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script data-visual-revision="first30-r1">
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"lesson": 10, "watch": ["#readyQ", "#cpu", "#waitQ", "#n-running", "#n-blocked"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

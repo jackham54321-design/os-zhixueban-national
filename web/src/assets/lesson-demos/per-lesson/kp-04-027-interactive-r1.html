@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>第33课｜段地址检查与转换</title>
+<style>
+:root{--b:#2f4ed1;--blue:#2f4ed1;--ink:#243047;--muted:#526078;--line:#cbd3df;--soft:#f1f4ff;--cream:#fffaf1;--green:#087c67;--amber:#b35a13;--purple:#7753a5}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;background:var(--cream)}
+body{color:var(--ink);font:14px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+main{width:100%;max-width:850px;min-width:0;margin:auto;padding:15px 11px 20px;overflow-wrap:anywhere}
+h1{font-size:clamp(21px,4vw,27px);line-height:1.35;margin:0 0 8px}
+h2{font-size:15px;margin:0 0 9px}
+p{margin:0}
+.intro,.note{font-size:13px;color:var(--muted);line-height:1.65}
+.intro{margin-bottom:13px}
+button{min-width:0;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);border-radius:11px;background:white;color:var(--ink);font:inherit;font-weight:750;cursor:pointer;overflow-wrap:anywhere;touch-action:manipulation;transition:background-color 220ms,border-color 220ms,color 220ms,transform 180ms}
+button:focus-visible,input:focus-visible{outline:3px solid #8fa5ff;outline-offset:3px}
+button:disabled{opacity:.52;cursor:default;transform:none!important}
+button:active:not(:disabled){transform:translateY(1px)}
+.board{padding:15px;margin-top:12px;border:1.5px solid var(--line);border-radius:17px;background:white;box-shadow:0 3px 0 rgba(36,48,71,.04)}
+.inputs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.inputs label{display:block;font-weight:800;font-size:13px;margin-bottom:5px}
+.inputs input{display:block;width:100%;min-width:0;height:45px;border:1.5px solid #aebbd0;border-radius:10px;padding:7px 10px;background:white;color:var(--ink);font:inherit;font-size:19px;font-weight:750}
+.choices,.presets,.switches,.controls{display:flex;gap:7px;flex-wrap:wrap}
+.choices{margin-top:10px}
+.choices button{flex:1 1 65px}
+.choices button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:white}
+.preset-title{font-size:12px;font-weight:800;color:var(--muted);margin:12px 0 6px}
+.presets button,.switches button{font-size:12px}
+.presets button{flex:1 1 104px}
+.switches button{flex:1 1 56px}
+.hint{font-size:12px;color:var(--muted);margin-top:7px}
+.gates{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:14px}
+.gate{min-width:0;padding:9px 5px;border:1.5px solid var(--line);border-radius:11px;background:#f8f9fc;text-align:center}
+.gate b{display:block;font-size:12px}
+.gate span{display:block;font-size:11px;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
+.gate.current{border-color:var(--b);background:#edf1ff}
+.gate.pass{border-color:var(--green);background:#e8f7ef}
+.gate.pass span{color:var(--green)}
+.gate.fail{border-color:#b43f38;background:#fff1ef}
+.gate.fail span{color:#a7352f}
+.heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:14px 0 8px}
+#progress{font-size:12px;font-weight:800;color:var(--b);background:#edf1ff;border-radius:20px;padding:4px 10px}
+.table{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.segment{--tone:#2f4ed1;--wash:#edf1ff;min-width:0;padding:10px 8px;border:1.5px solid var(--line);border-radius:12px;background:white}
+.segment:nth-child(2){--tone:#087c67;--wash:#e8f7ef}
+.segment:nth-child(3){--tone:#7753a5;--wash:#f1eafb}
+.segment.active{border-color:var(--tone);background:var(--wash)}
+.segment b{display:block;font-size:15px;color:var(--tone)}
+.segment small{display:block;font-size:12px;color:var(--muted)}
+.segment strong{display:block;margin:6px 0 2px;font-size:13px;font-variant-numeric:tabular-nums}
+.mini{height:19px;position:relative;margin:9px 0 5px;border:1px solid var(--tone);border-radius:6px;background:var(--wash)}
+.pin{position:absolute;top:-5px;width:5px;height:27px;border-radius:4px;background:var(--tone);transform:translateX(-50%)}
+.pin[hidden]{display:none}
+.result{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:13px;padding:12px;border:1px solid #cdd9f1;border-radius:12px;background:#edf1ff}
+.result span{font-size:13px;font-weight:800;color:#43516a}
+#physical{font-size:clamp(23px,4vw,31px);font-weight:850;color:var(--b);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#physical.error{font-size:18px;color:#b43f38}
+.controls{margin-top:11px}
+#next{flex:1 1 120px}
+#reset{background:white;color:var(--ink)}
+#status{margin-top:12px;min-height:79px;padding:11px 13px;border-left:4px solid var(--b);border-radius:0 10px 10px 0;background:var(--soft)}
+#status strong{display:block;font-size:15px}
+#status p{margin-top:3px;font-size:13px;color:#46536b;line-height:1.6}
+.note{margin-top:10px}
+.visual-toolbar{display:flex;justify-content:flex-end;align-items:center;margin:0 0 9px}
+.visual-toolbar[hidden]{display:none}
+#visual-motion{min-height:44px;font-size:12px;background:white}
+#visual-motion[aria-pressed=true]{border-color:var(--b);color:var(--b)}
+.v-change{animation:visual-change 240ms ease-out both}
+@keyframes visual-change{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:380px){
+main{padding:10px 7px 15px}
+.board{padding:10px 8px}
+.gates{grid-template-columns:1fr 1fr}
+.table{grid-template-columns:1fr}
+.segment{padding:8px}
+.segment strong{margin:3px 0}
+.gate{padding:7px 4px}
+.controls{gap:6px}
+}
+@media(max-width:260px){
+.presets,.switches{display:grid;grid-template-columns:1fr 1fr}
+.inputs{gap:5px}
+.choices{gap:5px}
+}
+html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html.no-motion button:active:not(:disabled){transform:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+</style>
+<style data-layout-repair="site-layout-20261021">
+@media(max-width:340px){.switches>button:last-child:nth-child(odd){grid-column:1/-1}}@media(min-width:341px) and (max-width:639px){.presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.presets>button{min-width:0}}
+</style>
+</head>
+<body>
+<main>
+<h1>段号对了，地址就一定能用吗？</h1>
+<p class="intro">逻辑地址由“段号 + 段内偏移”组成。先检查段号、边界和权限，全部通过后才计算物理地址。</p>
+<section class="board">
+<div class="inputs">
+<div><label for="seg">段号</label><input id="seg" type="text" inputmode="numeric" value="2" autocomplete="off"></div>
+<div><label for="offset">段内偏移 d</label><input id="offset" type="text" inputmode="numeric" value="599" autocomplete="off"></div>
+</div>
+<div class="choices" role="group" aria-label="访问操作">
+<button id="read" type="button" aria-pressed="true">读取</button>
+<button id="write" type="button" aria-pressed="false">写入</button>
+</div>
+<div class="preset-title">快速试试边界与权限</div>
+<div class="presets" role="group" aria-label="预设地址">
+<button type="button" data-preset="read599">(2,599) 读</button>
+<button type="button" data-preset="read600">(2,600) 读</button>
+<button type="button" data-preset="write100">(2,100) 写</button>
+<button type="button" data-preset="seg3">段号 3</button>
+</div>
+<div class="preset-title">保持偏移不变，只切换段号</div>
+<div class="switches" role="group" aria-label="切换段号而不改变偏移">
+<button type="button" data-seg="0">段 0</button>
+<button type="button" data-seg="1">段 1</button>
+<button type="button" data-seg="2">段 2</button>
+</div>
+<p class="hint">改变输入或操作后，检查从第一关重新开始；旧物理地址会清除。</p>
+
+<div class="gates" aria-label="四步地址检查">
+<div class="gate current" id="gate1"><b>① 段号</b><span id="g1">待检查</span></div>
+<div class="gate" id="gate2"><b>② 偏移边界</b><span id="g2">待检查</span></div>
+<div class="gate" id="gate3"><b>③ 访问权限</b><span id="g3">待检查</span></div>
+<div class="gate" id="gate4"><b>④ 地址转换</b><span id="g4">待计算</span></div>
+</div>
+
+<div class="heading"><h2>段表与物理布局</h2><span id="progress">第 0 / 4 步</span></div>
+<div class="table" aria-label="三个段的基址、长度与权限">
+<div class="segment" id="segment0">
+<b>段 0 · 代码</b><small>读 / 执行</small>
+<strong>base 1000 · length 400</strong>
+<small>物理 [1000,1400)</small>
+<div class="mini"><span class="pin" id="pin0" hidden></span></div>
+</div>
+<div class="segment" id="segment1">
+<b>段 1 · 数据</b><small>读 / 写</small>
+<strong>base 4000 · length 800</strong>
+<small>物理 [4000,4800)</small>
+<div class="mini"><span class="pin" id="pin1" hidden></span></div>
+</div>
+<div class="segment" id="segment2">
+<b>段 2 · 只读表</b><small>只读</small>
+<strong>base 8000 · length 600</strong>
+<small>物理 [8000,8600)</small>
+<div class="mini"><span class="pin" id="pin2" hidden></span></div>
+</div>
+</div>
+
+<div class="result">
+<span>物理地址</span>
+<output id="physical">—</output>
+</div>
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">检查第 ① 关 →</button>
+</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="statusTitle">准备检查逻辑地址 (2,599)</strong>
+<p id="statusText">段号 2 存在，偏移 599 恰好是这个段的最后一个合法偏移。逐关验证。</p>
+</div>
+<p class="note">每段内部连续，段与段可以分散在不同物理位置。合法偏移为 0 ≤ d &lt; length；段长不是最大合法偏移。</p>
+</section>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const table=[
+{id:0,base:1000,length:400,read:true,write:false},
+{id:1,base:4000,length:800,read:true,write:true},
+{id:2,base:8000,length:600,read:true,write:false}
+];
+const presets={
+read599:{seg:"2",offset:"599",op:"read"},
+read600:{seg:"2",offset:"600",op:"read"},
+write100:{seg:"2",offset:"100",op:"write"},
+seg3:{seg:"3",offset:"100",op:"read"}
+};
+let op="read",step=0,stopped=false,failed=0,physical=null;
+let title="",text="";
+function integer(raw){
+const v=raw.trim();
+if(!/^[+-]?\d+$/.test(v))return null;
+const n=Number(v);
+return Number.isSafeInteger(n)?n:null;
+}
+function begin(){
+step=0;stopped=false;failed=0;physical=null;
+title="等待从段号开始检查";
+text="四关必须依次通过；失败会停在对应检查门，绝不生成物理地址。";
+render();
+}
+function reset(){
+$("seg").value="2";$("offset").value="599";op="read";
+begin();
+title="准备检查逻辑地址 (2,599)";
+text="段 2 的长度为 600，偏移 599 是最后一个合法值。";
+render();
+}
+function check(){
+if(stopped||step===4)return;
+step++;
+const s=integer($("seg").value);
+const d=integer($("offset").value);
+const entry=s!==null?table[s]:undefined;
+if(step===1){
+if(!entry){
+failed=1;stopped=true;
+title="① 段号检查失败";
+text="段号必须为整数 0、1 或 2。段不存在，后面的偏移、权限和物理地址均不检查。";
+}else{
+title="① 段号 "+s+" 存在";
+text="查到 base="+entry.base+"、length="+entry.length+"。下一步检查段内偏移。";
+}
+}else if(step===2){
+if(d===null||d<0||d>=entry.length){
+failed=2;stopped=true;
+title="② 偏移越界";
+text="段 "+s+" 合法范围为 [0,"+entry.length+")，最后合法偏移是 "+(entry.length-1)+
+"。"+(d===null?"当前偏移不是有效整数。":"当前偏移 "+d+" 不在范围内。");
+}else{
+title="② 偏移 "+d+" 合法";
+text="0 ≤ "+d+" < "+entry.length+"，边界检查通过。下一步检查访问权限。";
+}
+}else if(step===3){
+const allowed=entry[op];
+if(!allowed){
+failed=3;stopped=true;
+title="③ 权限保护拒绝"+(op==="write"?"写入":"读取");
+text="段 "+s+" 不允许当前操作。即使偏移合法，也不能生成可用物理地址。";
+}else{
+title="③ "+(op==="read"?"读取":"写入")+"权限通过";
+text="段号、偏移和权限均合法。下一步才能进行 base + d 的转换。";
+}
+}else{
+physical=entry.base+d;
+title="④ 转换成功：物理地址 "+physical;
+text="base "+entry.base+" + 偏移 "+d+" = "+physical+
+"。若保持偏移不变而换段，基址和物理地址也会改变。";
+}
+render();
+}
+function render(){
+$("read").setAttribute("aria-pressed",String(op==="read"));
+$("write").setAttribute("aria-pressed",String(op==="write"));
+$("progress").textContent="第 "+step+" / 4 步";
+for(let i=1;i<=4;i++){
+const gate=$("gate"+i);
+gate.className="gate";
+let label=i===4?"待计算":"待检查";
+if(i===failed){gate.classList.add("fail");label="未通过";}
+else if(i<=step){gate.classList.add("pass");label="已通过";}
+else if(!stopped&&i===step+1)gate.classList.add("current");
+$("g"+i).textContent=label;
+}
+$("physical").textContent=physical===null?(stopped?"禁止转换":"—"):physical;
+$("physical").classList.toggle("error",stopped);
+const s=integer($("seg").value),d=integer($("offset").value);
+for(const entry of table){
+const selected=step>=1&&s===entry.id;
+$("segment"+entry.id).classList.toggle("active",selected);
+const pin=$("pin"+entry.id);
+pin.hidden=!(physical!==null&&s===entry.id);
+if(!pin.hidden){
+pin.style.left=Math.max(2,Math.min(98,d/(entry.length-1)*100))+"%";
+}
+}
+$("next").disabled=stopped||step===4;
+$("next").textContent=stopped?"检查已停止":step===4?"转换完成":"检查第 "+["①","②","③","④"][step]+" 关 →";
+$("statusTitle").textContent=title;
+$("statusText").textContent=text;
+}
+function selectPreset(key){
+const v=presets[key];
+$("seg").value=v.seg;$("offset").value=v.offset;op=v.op;
+begin();
+title="已选择逻辑地址 ("+v.seg+","+v.offset+")";
+text="当前操作："+(op==="read"?"读取":"写入")+"。点击下一步，从段号开始检查。";
+render();
+}
+$("read").addEventListener("click",()=>{op="read";begin()});
+$("write").addEventListener("click",()=>{op="write";begin()});
+$("seg").addEventListener("input",begin);
+$("offset").addEventListener("input",begin);
+document.querySelectorAll("[data-preset]").forEach(b=>b.addEventListener("click",()=>selectPreset(b.dataset.preset)));
+document.querySelectorAll("[data-seg]").forEach(b=>b.addEventListener("click",()=>{
+$("seg").value=b.dataset.seg;begin();
+title="段号切换为 "+b.dataset.seg+"，偏移保持 "+$("offset").value;
+text="重新逐关检查，比较同一偏移在不同段中的物理地址。";
+render();
+}));
+$("next").addEventListener("click",check);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+<script>
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"watch": ["#progress", "#physical", "#g1", "#g2", "#g3", "#g4"], "meters": []};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

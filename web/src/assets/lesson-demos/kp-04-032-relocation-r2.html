@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第30课｜地址重定位与保护</title>
+<style>
+:root{
+  --blue:#2f4ed1;
+  --ink:#20283b;
+  --muted:#596579;
+  --line:#cbd5e5;
+  --soft:#f3f6ff;
+  --green:#16845c;
+  --red:#bb403b;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:#fff;
+  color:var(--ink);
+  font:15px/1.5 system-ui,-apple-system,
+  "PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+main{
+  max-width:720px;
+  margin:auto;
+  padding:15px 12px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  margin:0 0 7px;
+  font-size:clamp(21px,4.5vw,27px);
+  line-height:1.35;
+}
+.intro{
+  margin:0 0 14px;
+  font-size:14px;
+  color:var(--muted);
+}
+.intro strong{color:var(--ink)}
+button,input{font:inherit}
+button{
+  cursor:pointer;
+  min-height:43px;
+  border-radius:10px;
+  font-weight:750;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #97a9ff;
+  outline-offset:3px;
+}
+.base-title{
+  font-size:14px;
+  font-weight:800;
+  margin-bottom:7px;
+}
+.bases{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:9px;
+  margin-bottom:14px;
+}
+.bases button{
+  background:#fff;
+  border:1.5px solid var(--line);
+  color:var(--ink);
+}
+.bases button[aria-pressed="true"]{
+  background:var(--blue);
+  border-color:var(--blue);
+  color:#fff;
+}
+.board{
+  border:1.5px solid var(--line);
+  border-radius:16px;
+  padding:15px;
+}
+.input-row{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:9px;
+  align-items:end;
+}
+.field label{
+  display:block;
+  font-weight:800;
+  font-size:14px;
+  margin-bottom:6px;
+}
+.field input{
+  display:block;
+  width:100%;
+  min-width:0;
+  height:46px;
+  padding:8px 11px;
+  border:1.5px solid #aebbd0;
+  border-radius:10px;
+  background:white;
+  color:var(--ink);
+  font-size:20px;
+  font-weight:750;
+  font-variant-numeric:tabular-nums;
+}
+#check{
+  padding:9px 15px;
+  background:var(--blue);
+  color:#fff;
+  border:1px solid var(--blue);
+}
+.limit{
+  margin:8px 0 0;
+  color:var(--muted);
+  font-size:13px;
+}
+.limit strong{color:var(--blue)}
+.result{
+  margin-top:13px;
+  padding:12px;
+  background:var(--soft);
+  border-left:4px solid var(--blue);
+  border-radius:0 10px 10px 0;
+  min-height:92px;
+}
+.result.error{
+  background:#fff4f3;
+  border-color:var(--red);
+}
+.result.pending{
+  background:#f6f7fa;
+  border-color:#9aa7ba;
+}
+.result strong{
+  display:block;
+  font-size:15px;
+  margin-bottom:3px;
+}
+.result .number{
+  color:var(--blue);
+  font-size:clamp(22px,6vw,31px);
+  line-height:1.3;
+  font-weight:850;
+  font-variant-numeric:tabular-nums;
+}
+.result.error strong,
+.result.error .number{color:var(--red)}
+.result p{
+  margin:4px 0 0;
+  font-size:13px;
+  color:#526078;
+}
+.section-title{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:5px;
+  font-size:14px;
+  font-weight:800;
+  margin:17px 0 9px;
+}
+.section-title span{
+  color:var(--muted);
+  font-size:12px;
+  font-weight:500;
+}
+.memory{
+  position:relative;
+  height:32px;
+  border:1px solid #aebbd0;
+  border-radius:8px;
+  background:repeating-linear-gradient(
+    90deg,#f1f3f8,#f1f3f8 10px,
+    #e9edf5 10px,#e9edf5 20px
+  );
+  overflow:hidden;
+}
+.region{
+  position:absolute;
+  top:0;
+  bottom:0;
+  width:11.1111%;
+  background:var(--blue);
+  border-radius:5px;
+  transition:left .2s;
+}
+.memory-labels{
+  display:flex;
+  justify-content:space-between;
+  gap:8px;
+  color:var(--muted);
+  font-size:12px;
+  margin-top:4px;
+}
+.location{
+  margin:7px 0 0;
+  font-size:13px;
+  font-weight:700;
+  color:var(--blue);
+}
+.zoom{
+  margin-top:13px;
+}
+.zoom-title{
+  display:flex;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:5px;
+  margin-bottom:8px;
+  font-size:13px;
+  font-weight:750;
+}
+#offsetLabel{color:var(--blue)}
+.track{
+  position:relative;
+  height:33px;
+  border:1.5px solid var(--blue);
+  border-radius:9px;
+  background:#e9efff;
+}
+.marker{
+  position:absolute;
+  top:-5px;
+  left:25%;
+  height:41px;
+  width:5px;
+  background:var(--blue);
+  border:1px solid white;
+  border-radius:4px;
+  transform:translateX(-50%);
+  transition:left .2s;
+}
+.marker::before{
+  content:"";
+  position:absolute;
+  left:50%;
+  top:-5px;
+  transform:translateX(-50%);
+  width:12px;
+  height:12px;
+  border-radius:50%;
+  background:var(--blue);
+  border:2px solid white;
+}
+.marker[hidden]{display:none}
+.blocked{
+  display:none;
+  color:var(--red);
+  font-size:13px;
+  font-weight:750;
+  padding:7px 0 0;
+}
+.blocked.show{display:block}
+.compare{
+  margin-top:15px;
+  border-top:1px solid var(--line);
+  padding-top:12px;
+}
+.compare h2{
+  font-size:14px;
+  margin:0 0 8px;
+}
+.comparison{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+}
+.comparison div{
+  min-width:0;
+  text-align:center;
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:9px 5px;
+  background:#fff;
+}
+.comparison div.selected{
+  border-color:var(--blue);
+  background:var(--soft);
+}
+.comparison small{
+  display:block;
+  font-size:12px;
+  color:var(--muted);
+}
+.comparison strong{
+  display:block;
+  font-size:clamp(17px,4vw,23px);
+  color:var(--blue);
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.comparison strong.invalid{
+  font-size:14px;
+  color:var(--red);
+}
+.controls{margin-top:13px}
+#reset{
+  width:100%;
+  background:white;
+  color:var(--ink);
+  border:1.5px solid var(--line);
+}
+.foot{
+  margin-top:12px;
+  font-size:13px;
+  color:var(--muted);
+}
+.foot p{margin:5px 0}
+.foot strong{color:var(--ink)}
+@media(max-width:390px){
+  main{padding:10px 7px 14px}
+  .board{padding:11px 9px}
+  .input-row{grid-template-columns:1fr;gap:8px}
+  #check{width:100%}
+  .result{min-height:95px}
+  .comparison{gap:5px}
+  .comparison div{padding:8px 3px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    transition:none!important;
+    animation:none!important;
+  }
+}
+</style>
+<style data-visual-revision="first30-r1">
+/* file: shared-theme.css */
+:root{
+  --b:#2f4ed1;
+  --blue:#2f4ed1;
+  --ink:#243047;
+  --muted:#526078;
+  --line:#cbd3df;
+  --soft:#f1f4ff;
+  --cream:#fffaf1;
+  --green:#087c67;
+  --amber:#b35a13;
+  --purple:#7753a5;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--cream)}
+body{
+  margin:0;
+  background:var(--cream);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,
+    "PingFang SC","Microsoft YaHei",sans-serif;
+}
+main{
+  width:100%;
+  max-width:850px;
+  min-width:0;
+  margin-inline:auto;
+  padding:15px 11px 20px;
+  overflow-wrap:anywhere;
+}
+h1{
+  font-size:clamp(21px,4vw,27px);
+  line-height:1.35;
+  letter-spacing:-.02em;
+  margin:0 0 8px;
+}
+h2{line-height:1.35}
+.intro,.note,.foot,.footer{
+  color:var(--muted);
+  line-height:1.65;
+}
+button{
+  min-width:0;
+  min-height:44px;
+  padding:8px 10px;
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+  color:var(--ink);
+  font:inherit;
+  font-weight:750;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  touch-action:manipulation;
+  transition:background-color 220ms,border-color 220ms,
+    color 220ms,transform 180ms;
+}
+button:focus-visible,input:focus-visible{
+  outline:3px solid #8fa5ff;
+  outline-offset:3px;
+}
+button:disabled{
+  opacity:.52;
+  cursor:default;
+  transform:none!important;
+}
+button:active:not(:disabled){transform:translateY(1px)}
+:where(.modes,.choices,.mode,.buttons,.order,.scenarios,.selector)
+button[aria-pressed="true"]{
+  background:var(--b);
+  color:#fff;
+  border-color:var(--b);
+}
+#next{
+  background:var(--b);
+  border-color:var(--b);
+  color:white;
+}
+#reset{
+  background:white;
+  color:var(--ink);
+  border-color:var(--line);
+}
+:where(.board,.panel){
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1.5px solid var(--line);
+  border-radius:17px;
+  box-shadow:0 3px 0 rgba(36,48,71,.04);
+}
+:where(.card,.task,.gate,.node,.metric,.info,.zone,.pcb){
+  min-width:0;
+  border-radius:12px;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb){
+  transition:background-color 240ms,border-color 240ms;
+}
+:where(.card,.task,.gate,.node,.zone,.pcb).active{
+  background:#edf1ff;
+  border-color:var(--b);
+}
+:where(.controls,.actions,.modes,.choices,.cards,.metrics,
+  .scene,.zones,.processes,.pcbs,.queues,.stage)>*{
+  min-width:0;
+}
+:where(.message,#status,.action,.reason,.feedback){
+  border-left:4px solid var(--b);
+  background:var(--soft);
+  border-radius:0 10px 10px 0;
+}
+:where(.message,#status,.action,.reason,.feedback) p{
+  color:#46536b;
+  line-height:1.6;
+}
+small{color:var(--muted)}
+:where(.number,.value,.numbers,.stat strong,.metric strong){
+  font-variant-numeric:tabular-nums;
+}
+.visual-toolbar{
+  display:flex;
+  justify-content:flex-end;
+  align-items:center;
+  margin:0 0 9px;
+  gap:8px;
+}
+#visual-motion{
+  min-height:44px;
+  padding:7px 12px;
+  background:white;
+  border-color:#b8c4d7;
+  color:var(--ink);
+  font-size:12px;
+}
+#visual-motion[aria-pressed="true"]{
+  border-color:var(--b);
+  color:var(--b);
+}
+.v-change{
+  animation:visual-change 240ms ease-out both;
+}
+@keyframes visual-change{
+  from{opacity:.55;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:360px){
+  main{padding:10px 7px 15px}
+  :where(.board,.panel){padding:10px 8px}
+  button{padding-inline:6px}
+  :where(.controls,.actions,.modes,.choices){gap:6px}
+}
+html.no-motion *,
+html.no-motion *::before,
+html.no-motion *::after{
+  animation:none!important;
+  transition:none!important;
+  scroll-behavior:auto!important;
+}
+html.no-motion button:active:not(:disabled){
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+.visual-toolbar[hidden]{display:none}
+
+/* file: lesson-30.css */
+.bases button{
+  border:1.5px solid #b6c3d8;
+  border-radius:11px;
+}
+.bases button[aria-pressed=true]{
+  border-color:#2f4ed1;
+  background:#2f4ed1;
+  color:white;
+}
+.field input{
+  border:1.5px solid #aebbd0;
+  border-radius:11px;
+  background:white;
+  color:#243047;
+}
+.field input[aria-invalid=true]{
+  border-color:#b8403a;
+  background:#fff9f8;
+}
+#check{
+  min-height:44px;
+  background:#2f4ed1;
+  border-color:#2f4ed1;
+}
+.limit strong{color:#2f4ed1}
+.result{
+  border-left:4px solid #2f4ed1;
+  background:#edf1ff;
+}
+.result.error{
+  border-color:#b8403a;
+  background:#fff2f0;
+}
+.result.pending{
+  border-color:#8793a6;
+  background:#f2f4f8;
+}
+.result .number{color:#2f4ed1}
+.memory{
+  border:1.5px solid #a7b5cf;
+  border-radius:10px;
+  background:repeating-linear-gradient(
+    90deg,#f0f3fa 0 11px,#e3e9f4 11px 22px
+  );
+}
+.region{
+  background:#2f4ed1;
+  border-radius:5px;
+  transition:left 280ms ease-out;
+}
+.location{color:#2f4ed1}
+.track{
+  border:1.5px solid #087c67;
+  border-radius:10px;
+  background:#e8f7f0;
+}
+.marker{
+  background:#087c67;
+  transition:left 280ms ease-out;
+}
+.marker::before{background:#087c67}
+#offsetLabel{color:#087c67}
+.blocked{color:#b8403a}
+.compare{
+  border-top:1px solid #d6deeb;
+}
+.comparison>div{
+  border:1.5px solid var(--line);
+  border-radius:11px;
+  background:white;
+}
+.comparison>div.selected{
+  border-color:#2f4ed1;
+  background:#edf1ff;
+}
+.comparison strong{color:#2f4ed1}
+.comparison strong.invalid{color:#b8403a}
+.foot{
+  padding:10px 12px;
+  border:1px solid #e4dfd4;
+  border-radius:11px;
+  background:#fffbf3;
+}
+@media(max-width:340px){
+  .input-row{grid-template-columns:1fr}
+  #check{width:100%}
+  .comparison{grid-template-columns:1fr}
+  .comparison>div{padding:8px}
+  .section-title,.zoom-title{gap:4px}
+}
+@media(max-width:270px){
+  .bases{grid-template-columns:1fr}
+  .field input{font-size:18px}
+}
+
+</style>
+</head>
+<body>
+<main>
+
+<h1>同一个地址，搬家后去哪儿了？</h1>
+
+<p class="intro">
+  连续内存的<strong>基址 + 长度模型</strong>：
+  进程长度固定为 1000。
+  逻辑地址不变，改变基址就能改变它在物理内存中的位置。
+</p>
+
+<div class="base-title">模拟系统设置基址</div>
+
+<div class="bases" role="group" aria-label="选择进程基址">
+  <button id="base4000" type="button" aria-pressed="true">
+    基址 4000
+  </button>
+  <button id="base7000" type="button" aria-pressed="false">
+    基址 7000
+  </button>
+</div>
+
+<section class="board" aria-label="地址转换交互演示">
+
+  <div class="input-row">
+    <div class="field">
+      <label for="offset">输入逻辑地址（偏移量）</label>
+      <input
+        id="offset"
+        type="text"
+        inputmode="numeric"
+        value="250"
+        autocomplete="off"
+        spellcheck="false"
+        aria-describedby="rangeHint"
+      >
+    </div>
+    <button id="check" type="button">检查地址</button>
+  </div>
+
+  <p class="limit" id="rangeHint">
+    合法范围：<strong>0 ≤ 逻辑地址 &lt; 1000</strong>
+    （即 0～999）
+  </p>
+
+  <div id="result" class="result"
+       role="status" aria-live="polite" aria-atomic="true">
+    <strong id="resultTitle">地址合法，允许重定位</strong>
+    <div class="number" id="resultValue">4250</div>
+    <p id="resultExplain">物理地址 = 4000 + 250 = 4250</p>
+  </div>
+
+  <div class="section-title">
+    <strong>物理内存位置</strong>
+    <span>进程区域随基址移动</span>
+  </div>
+
+  <div class="memory" aria-label="物理地址位置示意">
+    <div class="region" id="region"></div>
+  </div>
+  <div class="memory-labels">
+    <span>低地址</span>
+    <span>高地址</span>
+  </div>
+  <p class="location" id="location">
+    进程占用：4000～4999
+  </p>
+
+  <div class="zoom">
+    <div class="zoom-title">
+      <span>放大看进程内部</span>
+      <span id="offsetLabel">逻辑偏移 250</span>
+    </div>
+
+    <div class="track" aria-label="进程内的逻辑偏移位置">
+      <div class="marker" id="marker"></div>
+    </div>
+
+    <div class="memory-labels">
+      <span>偏移 0</span>
+      <span>偏移 999</span>
+    </div>
+
+    <div class="blocked" id="blocked">
+      <span id="blockedText">越界：不允许访问</span>
+    </div>
+  </div>
+
+  <div class="compare">
+    <h2>同一个逻辑偏移，换基址会怎样？</h2>
+
+    <div class="comparison">
+      <div id="compare4000" class="selected">
+        <small>基址 4000</small>
+        <strong id="value4000">4250</strong>
+      </div>
+      <div id="compare7000">
+        <small>基址 7000</small>
+        <strong id="value7000">7250</strong>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="reset" type="button">重来</button>
+  </div>
+</section>
+
+<div class="foot">
+  <p>
+    <strong>重定位：</strong>系统搬迁进程并设置新基址；
+    程序使用的逻辑偏移不变，物理地址随之变化。
+  </p>
+  <p>
+    <strong>保护：</strong>范围合法还必须满足访问权限。
+    例如，只读区域即使偏移合法，写操作仍会被拒绝。
+  </p>
+</div>
+
+</main>
+
+<script>
+(function(){
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+const LENGTH = 1000;
+const BASES = [4000,7000];
+
+let base = 4000;
+
+// 输入校验：空值、非整数、越界分别处理。
+function validate(raw){
+  const value = raw.trim();
+
+  if(value===""){
+    return {
+      valid:false,
+      title:"还没有输入地址",
+      message:"请输入一个整数，例如 250、999、1000 或 -1。"
+    };
+  }
+
+  if(!/^[+-]?\d+$/.test(value)){
+    return {
+      valid:false,
+      title:"请用整数格式输入",
+      message:"请直接填写十进制整数，不带小数点或其他字符。"
+    };
+  }
+
+  const n = Number(value);
+
+  if(n<0){
+    return {
+      valid:false,
+      title:"地址越界：小于 0",
+      message:"进程的合法逻辑地址从 0 开始，负数不能访问。"
+    };
+  }
+
+  if(n>=LENGTH){
+    return {
+      valid:false,
+      title:"地址越界：达到或超过 1000",
+      message:"长度是 1000，最大合法偏移为 999；上界 1000 不包含在内。"
+    };
+  }
+
+  return {valid:true,offset:n};
+}
+
+function renderBase(){
+  $("base4000").setAttribute(
+    "aria-pressed",String(base===4000)
+  );
+  $("base7000").setAttribute(
+    "aria-pressed",String(base===7000)
+  );
+
+  // 物理地址比例示意：以 0～9000 为展示区间。
+  $("region").style.left=(base/9000*100)+"%";
+
+  $("location").textContent=
+    "进程占用："+base+"～"+(base+LENGTH-1);
+
+  $("compare4000").classList.toggle(
+    "selected",base===4000
+  );
+  $("compare7000").classList.toggle(
+    "selected",base===7000
+  );
+}
+
+function renderChecked(parsed){
+  const result=$("result");
+  result.className="result";
+
+  if(parsed.valid){
+    const logical=parsed.offset;
+    const physical=base+logical;
+
+    $("offset").setAttribute("aria-invalid","false");
+
+    $("resultTitle").textContent="地址合法，允许重定位";
+    $("resultValue").textContent=physical;
+
+    $("resultExplain").textContent=
+      "物理地址 = "+base+" + "+logical+" = "+physical;
+
+    $("offsetLabel").textContent="逻辑偏移 "+logical;
+
+    // 让标记在合法区间内移动，同时避免贴边被裁切。
+    const percent=logical/(LENGTH-1)*100;
+    const safePercent=Math.max(1.5,Math.min(98.5,percent));
+
+    $("marker").style.left=safePercent+"%";
+    $("marker").hidden=false;
+
+    $("blocked").classList.remove("show");
+
+    for(const b of BASES){
+      const item=$("value"+b);
+      item.textContent=b+logical;
+      item.classList.remove("invalid");
+    }
+
+  }else{
+    $("offset").setAttribute("aria-invalid","true");
+
+    result.classList.add("error");
+    $("resultTitle").textContent=parsed.title;
+    $("resultValue").textContent="禁止访问";
+    $("resultExplain").textContent=parsed.message;
+
+    $("offsetLabel").textContent="没有合法落点";
+    $("marker").hidden=true;
+
+    $("blockedText").textContent=
+      "已拦截：无合法进程内偏移";
+    $("blocked").classList.add("show");
+
+    for(const b of BASES){
+      const item=$("value"+b);
+      item.textContent="不计算";
+      item.classList.add("invalid");
+    }
+  }
+}
+
+function check(){
+  const parsed=validate($("offset").value);
+  renderBase();
+  renderChecked(parsed);
+}
+
+function changeBase(newBase){
+  base=newBase;
+  // 系统改变基址，不改变用户输入的逻辑偏移。
+  check();
+}
+
+function markPending(){
+  // 输入变化后，清除旧转换结果，避免与新输入混淆。
+  const result=$("result");
+  result.className="result pending";
+
+  $("resultTitle").textContent="地址已修改，等待检查";
+  $("resultValue").textContent="—";
+  $("resultExplain").textContent=
+    "点击“检查地址”，先判断范围，再决定能否转换。";
+
+  $("offset").removeAttribute("aria-invalid");
+  $("offsetLabel").textContent="等待检查";
+  $("marker").hidden=true;
+  $("blocked").classList.remove("show");
+
+  for(const b of BASES){
+    const item=$("value"+b);
+    item.textContent="待检查";
+    item.classList.remove("invalid");
+  }
+}
+
+function reset(){
+  base=4000;
+  $("offset").value="250";
+  check();
+}
+
+$("check").addEventListener("click",check);
+
+$("offset").addEventListener("input",markPending);
+
+$("offset").addEventListener("keydown",function(e){
+  if(e.key==="Enter"){
+    check();
+  }
+});
+
+$("base4000").addEventListener("click",function(){
+  changeBase(4000);
+});
+
+$("base7000").addEventListener("click",function(){
+  changeBase(7000);
+});
+
+$("reset").addEventListener("click",reset);
+
+reset();
+
+})();
+</script>
+<script data-visual-revision="first30-r1">
+/* file: visual-runtime.js */
+(function(){
+  "use strict";
+
+  const config={"lesson": 30, "watch": ["#result", "#resultValue", "#value4000", "#value7000", "#location", "#offsetLabel"]};
+  const main=document.querySelector("main");
+  if(!main)return;
+
+  const reduced=window.matchMedia(
+    "(prefers-reduced-motion: reduce)"
+  );
+
+  let localMotion=null;
+  let parentMotion=null;
+  let parentControlled=false;
+
+  const running=new Set();
+  const watched=new Map();
+  const dirty=new Set();
+  let flushQueued=false;
+
+  function enabled(){
+    if(reduced.matches)return false;
+    if(parentControlled)return parentMotion;
+    return localMotion===null?true:localMotion;
+  }
+
+  const toolbar=document.createElement("div");
+  toolbar.className="visual-toolbar";
+
+  const button=document.createElement("button");
+  button.id="visual-motion";
+  button.type="button";
+
+  toolbar.appendChild(button);
+  main.prepend(toolbar);
+
+  function cancelAnimations(){
+    for(const animation of [...running]){
+      animation.cancel();
+    }
+    running.clear();
+  }
+
+  function updateMotion(){
+    const on=enabled();
+
+    document.documentElement.classList.toggle(
+      "no-motion",!on
+    );
+
+    button.textContent=on?"动效：开":"动效：关";
+    button.setAttribute("aria-pressed",String(on));
+
+    toolbar.hidden=parentControlled;
+
+    if(!on)cancelAnimations();
+  }
+
+  button.addEventListener("click",function(){
+    if(parentControlled)return;
+    localMotion=!enabled();
+    updateMotion();
+  });
+
+  function systemChanged(){
+    updateMotion();
+  }
+
+  if(typeof reduced.addEventListener==="function"){
+    reduced.addEventListener("change",systemChanged);
+  }else if(typeof reduced.addListener==="function"){
+    reduced.addListener(systemChanged);
+  }
+
+  window.addEventListener("message",function(event){
+    if(window.parent===window)return;
+    if(event.source!==window.parent)return;
+
+    const data=event.data;
+
+    if(!data||typeof data!=="object")return;
+    if(data.type!=="os-course-motion")return;
+    if(typeof data.enabled!=="boolean")return;
+
+    parentControlled=true;
+    parentMotion=data.enabled;
+    updateMotion();
+  });
+
+  function animateChange(element){
+    if(!enabled())return;
+    if(!element.isConnected)return;
+    if(typeof element.animate!=="function")return;
+
+    const animation=element.animate([
+      {opacity:.52,transform:"translateY(5px)"},
+      {opacity:1,transform:"translateY(0)"}
+    ],{
+      duration:220,
+      easing:"ease-out"
+    });
+
+    running.add(animation);
+
+    function cleanup(){
+      running.delete(animation);
+    }
+
+    animation.addEventListener("finish",cleanup,{once:true});
+    animation.addEventListener("cancel",cleanup,{once:true});
+  }
+
+  function signature(element){
+    return {
+      text:element.textContent,
+      className:element.getAttribute("class")||""
+    };
+  }
+
+  function flush(){
+    flushQueued=false;
+
+    for(const element of dirty){
+      const previous=watched.get(element);
+      if(!previous)continue;
+
+      const current=signature(element);
+
+      if(previous.text!==current.text||
+         previous.className!==current.className){
+        watched.set(element,current);
+        animateChange(element);
+      }
+    }
+
+    dirty.clear();
+  }
+
+  const observer=new MutationObserver(function(records){
+    for(const record of records){
+      let node=record.target;
+
+      if(node.nodeType!==1){
+        node=node.parentElement;
+      }
+
+      while(node&&!watched.has(node)){
+        node=node.parentElement;
+      }
+
+      if(node)dirty.add(node);
+    }
+
+    if(dirty.size&&!flushQueued){
+      flushQueued=true;
+      queueMicrotask(flush);
+    }
+  });
+
+  const selectors=Array.isArray(config.watch)
+    ?config.watch:[];
+
+  for(const selector of selectors){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      if(watched.has(element))continue;
+
+      watched.set(element,signature(element));
+
+      observer.observe(element,{
+        attributes:true,
+        attributeFilter:["class"],
+        characterData:true,
+        childList:true,
+        subtree:true
+      });
+    }
+  }
+
+  // 宽度由原推演脚本更新；这里只允许 CSS 做填充过渡。
+  const meters=Array.isArray(config.meters)
+    ?config.meters:[];
+
+  for(const selector of meters){
+    if(typeof selector!=="string")continue;
+
+    for(const element of document.querySelectorAll(selector)){
+      element.style.transitionProperty="width";
+      element.style.transitionDuration="280ms";
+      element.style.transitionTimingFunction="ease-out";
+    }
+  }
+
+  // 高度消息只传布局尺寸，不传课程数据或用户信息。
+  let lastHeight=-1;
+
+  function sendHeight(){
+    if(window.parent===window)return;
+
+    const height=Math.ceil(Math.max(
+      main.getBoundingClientRect().height,
+      document.body.getBoundingClientRect().height
+    ));
+
+    if(!Number.isFinite(height)||height<=0)return;
+    if(height===lastHeight)return;
+
+    lastHeight=height;
+
+    window.parent.postMessage({
+      type:"os-course-height",
+      height:height
+    },"*");
+  }
+
+  if(typeof ResizeObserver==="function"){
+    const resizeObserver=new ResizeObserver(sendHeight);
+    resizeObserver.observe(main,{box:"border-box"});
+  }
+
+  window.addEventListener("resize",sendHeight);
+
+  updateMotion();
+  sendHeight();
+})();
+
+</script>
+</body>
+</html>

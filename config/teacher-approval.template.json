@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "content_version": "",
+  "workbook_sha256": "",
+  "assets_sha256": "",
+  "approval_status": "pending",
+  "approved_by": {
+    "name": "",
+    "role": "操作系统课程教师",
+    "organization": "",
+    "approved_at": ""
+  },
+  "decisions": {
+    "mastery_rules": {
+      "MR-01": {"decision": "pending", "comment": ""},
+      "MR-02": {"decision": "pending", "comment": ""},
+      "MR-03": {"decision": "pending", "comment": ""},
+      "MR-04": {"decision": "pending", "comment": ""},
+      "MR-05": {"decision": "pending", "comment": ""},
+      "MR-06": {"decision": "pending", "comment": ""},
+      "MR-07": {"decision": "pending", "comment": ""},
+      "MR-08": {"decision": "pending", "comment": ""},
+      "MR-09": {"decision": "pending", "comment": ""},
+      "MR-10": {"decision": "pending", "comment": ""}
+    },
+    "stage_blueprints": {
+      "scope": "学习阶段!A2:O22 与 阶段测试蓝图!A2:M22",
+      "decision": "pending",
+      "exceptions": []
+    },
+    "remediation_routes": {
+      "scope": "补弱路线!A2:N328",
+      "decision": "pending",
+      "sampled_route_ids": [],
+      "sampling_method": ""
+    }
+  },
+  "notes": "未来候选版本模板：保持 pending，填写固定内容版本和工作簿哈希；只有真实获授权教师可以作出决定。"
+}

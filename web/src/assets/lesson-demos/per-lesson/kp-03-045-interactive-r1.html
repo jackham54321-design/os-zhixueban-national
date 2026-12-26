@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第25课｜死锁形成</title>
+<style>
+:root{--b:#2f4ed1;--ink:#20283b;--line:#cbd5e4;--soft:#f2f5ff;--red:#b83c37}
+*{box-sizing:border-box}
+body{margin:0;background:white;color:var(--ink);font:14px/1.5 system-ui,"PingFang SC",sans-serif}
+main{max-width:800px;margin:auto;padding:12px 9px;overflow-wrap:anywhere}
+h1{font-size:clamp(20px,4vw,25px);line-height:1.3;margin:0 0 6px}
+p{margin:0}.intro{font-size:13px;color:#596579;margin-bottom:11px}
+button{font:inherit;font-weight:750;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);padding:8px 5px}
+button:focus-visible{outline:3px solid #91a5ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.modes,.cards,.resources{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modes button[aria-pressed=true],#next{background:var(--b);border-color:var(--b);color:#fff}
+.board{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:11px}
+.cards{margin-bottom:10px}
+.card{border:1.5px solid var(--line);border-radius:11px;padding:9px;min-width:0}
+.card.active{border-color:var(--b);background:var(--soft)}
+.card b{font-size:18px;color:var(--b)}
+.card small{display:block;color:#596579;font-size:12px}
+.card strong{display:block;font-size:13px;margin-top:6px}
+.resource{border:1.5px solid var(--b);border-radius:10px;background:#f6f8ff;text-align:center;padding:10px 5px}
+.resource b{display:block;font-size:15px}
+.resource strong{display:block;font-size:16px;color:var(--b);margin-top:4px}
+.resource small{display:block;color:#596579;font-size:12px}
+.graph{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:11px}
+.graph b{display:block;font-size:13px;margin-bottom:6px}
+.edge{padding:5px 7px;background:#f1f4f9;border-radius:7px;font-size:13px;margin:5px 0}
+.ring{display:none;margin-top:8px;padding:9px;border:1.5px solid var(--red);border-radius:9px;background:#fff2f1;color:var(--red);font-weight:800;text-align:center;font-size:13px}
+.ring.show{display:block}
+.progress{font-size:12px;color:var(--b);font-weight:800;margin-top:10px}
+#status{background:var(--soft);border-left:4px solid var(--b);border-radius:0 9px 9px 0;padding:10px;margin-top:9px;min-height:86px}
+#status strong{display:block}
+#status p{font-size:13px;color:#46536b;margin-top:3px}
+.controls{display:flex;gap:8px;margin-top:11px}
+#next{flex:1}
+#reset{padding:8px 14px}
+@media(max-width:290px){
+main{padding:8px 5px}.board{padding:9px 6px}
+.card{padding:8px 5px}.card b{font-size:16px}
+.resource{padding:8px 3px}
+.modes button{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>一人拿一件，怎么谁都走不了？</h1>
+<p class="intro">两个进程 P、Q；一台打印机、一台扫描仪，每种资源只有一个实例。改变申请顺序，逐步观察持有与等待。</p>
+
+<div class="modes" role="group" aria-label="选择申请顺序">
+<button id="same" aria-pressed="false">相同顺序申请</button>
+<button id="opposite" aria-pressed="true">相反顺序申请</button>
+</div>
+
+<section class="board">
+<div class="cards">
+<div class="card" id="cardP">
+<b>进程 P</b>
+<small id="orderP">打印机 → 扫描仪</small>
+<strong id="stateP">尚未申请</strong>
+<small id="heldP">持有：无</small>
+</div>
+<div class="card" id="cardQ">
+<b>进程 Q</b>
+<small id="orderQ">扫描仪 → 打印机</small>
+<strong id="stateQ">尚未申请</strong>
+<small id="heldQ">持有：无</small>
+</div>
+</div>
+
+<div class="resources">
+<div class="resource">
+<b>▤ 打印机</b>
+<small>独占资源</small>
+<strong id="printer">空闲</strong>
+</div>
+<div class="resource">
+<b>▣ 扫描仪</b>
+<small>独占资源</small>
+<strong id="scanner">空闲</strong>
+</div>
+</div>
+
+<div class="graph">
+<b>资源关系 · 谁持有，谁在等待？</b>
+<div class="edge" id="edgeP">P：尚无请求</div>
+<div class="edge" id="edgeQ">Q：尚无请求</div>
+<div class="ring" id="ring">
+P → 扫描仪 → Q → 打印机 → P
+</div>
+</div>
+
+<div class="progress" id="progress">第 0 步</div>
+<div id="status" aria-live="polite" aria-atomic="true">
+<strong id="title">资源都空闲</strong>
+<p id="explain">先看看 P、Q 分别取得第一件资源后，会不会互相等待。</p>
+</div>
+
+<div class="controls">
+<button id="reset" type="button">重来</button>
+<button id="next" type="button">下一步 →</button>
+</div>
+</section>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const names={printer:"打印机",scanner:"扫描仪"};
+
+const plans={
+opposite:[
+["P","ask","printer"],
+["Q","ask","scanner"],
+["P","ask","scanner"],
+["Q","ask","printer"]
+],
+same:[
+["P","ask","printer"],
+["Q","ask","printer"],
+["P","ask","scanner"],
+["P","finish"],
+["Q","ask","printer"],
+["Q","ask","scanner"],
+["Q","finish"]
+]
+};
+
+let mode="opposite",step,owner,proc,last,title,explain;
+
+function reset(){
+step=0;owner={printer:null,scanner:null};
+proc={
+P:{held:[],waiting:null,ready:false,done:false},
+Q:{held:[],waiting:null,ready:false,done:false}
+};
+last="";
+title="资源都空闲";
+explain="申请顺序不同不一定形成死锁；要实际出现互相等待，才能判断。";
+render();
+}
+function deadlocked(){
+return !!(proc.P.waiting&&proc.Q.waiting&&
+owner[proc.P.waiting]==="Q"&&
+owner[proc.Q.waiting]==="P");
+}
+function execute(){
+const plan=plans[mode];
+if(step>=plan.length||deadlocked())return;
+
+const [id,action,resource]=plan[step];
+const p=proc[id];
+last=id;
+
+if(action==="ask"){
+if(owner[resource]===null){
+owner[resource]=id;
+p.held.push(resource);
+p.waiting=null;p.ready=false;
+title=id+" 取得"+names[resource];
+explain=id+" 现在持有"+names[resource]+
+"。只有申请到的资源才算真正持有。";
+}else{
+p.waiting=resource;
+p.ready=false;
+title=id+" 申请"+names[resource]+"，只能等待";
+explain=names[resource]+"正由 "+owner[resource]+
+" 持有。"+id+" 没有取得它，仍保留自己已持有的资源。";
+}
+}else{
+for(const resource of p.held)owner[resource]=null;
+p.held=[];p.done=true;
+title=id+" 完成任务，释放全部资源";
+explain=id+" 完成后释放所持资源。";
+for(const other of ["P","Q"]){
+const waiting=proc[other];
+if(waiting.waiting&&owner[waiting.waiting]===null){
+waiting.waiting=null;
+waiting.ready=true;
+explain+=other+" 的等待条件解除，可以重新申请；尚未自动取得资源。";
+}
+}
+}
+step++;
+
+if(deadlocked()){
+title="形成死锁：P、Q 互相等待";
+explain="P 持有打印机等扫描仪，Q 持有扫描仪等打印机。双方都无法继续取得所需资源。";
+}else if(step===plan.length){
+title="两项任务均完成，没有形成死锁";
+explain="双方按相同顺序申请，P 释放资源后，Q 得以继续并完成。";
+}
+render();
+}
+function render(){
+$("same").setAttribute("aria-pressed",String(mode==="same"));
+$("opposite").setAttribute("aria-pressed",String(mode==="opposite"));
+$("orderP").textContent="打印机 → 扫描仪";
+$("orderQ").textContent=mode==="same"?"打印机 → 扫描仪":"扫描仪 → 打印机";
+
+for(const id of ["P","Q"]){
+const p=proc[id];
+$("held"+id).textContent="持有："+(p.held.map(x=>names[x]).join("、")||"无");
+$("state"+id).textContent=p.done?"已完成":
+p.waiting?"等待 "+names[p.waiting]:
+p.ready?"等待解除 · 可重新申请":
+p.held.length?"已取得 "+p.held.length+" 件":"尚未取得资源";
+$("card"+id).classList.toggle("active",last===id);
+const relation=p.waiting
+?id+" → "+names[p.waiting]+"（"+owner[p.waiting]+" 持有）"
+:id+"："+(p.held.length?"持有 "+p.held.map(x=>names[x]).join("、"):"无持有或等待");
+$("edge"+id).textContent=relation;
+}
+for(const res of ["printer","scanner"]){
+$(res).textContent=owner[res]?"由 "+owner[res]+" 持有":"空闲";
+}
+$("ring").classList.toggle("show",deadlocked());
+$("progress").textContent="第 "+step+" / "+plans[mode].length+" 步";
+$("title").textContent=title;
+$("explain").textContent=explain;
+const done=step===plans[mode].length||deadlocked();
+$("next").disabled=done;
+if(done){
+$("next").textContent=deadlocked()?"互等，无法推进":"执行完成";
+}else{
+const [id,action,res]=plans[mode][step];
+$("next").textContent="下一步："+id+" "+(action==="finish"?"完成释放":"申请"+names[res]);
+}
+}
+$("same").addEventListener("click",()=>{mode="same";reset()});
+$("opposite").addEventListener("click",()=>{mode="opposite";reset()});
+$("next").addEventListener("click",execute);
+$("reset").addEventListener("click",reset);
+reset();
+})();
+</script>
+</body>
+</html>
