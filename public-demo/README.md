@@ -10,7 +10,7 @@
 
 ## 先试一个反例
 
-解压后双击 [docs/index.html](docs/index.html)。页面在浏览器内计算，无需安装、登录或联网。保留示例并点「逐步核对」。
+在线免安装试算见[在线体验](https://jackham54321-design.github.io/os-zhixueban-national/)。本机解压后直接打开 `docs/index.html`；页面在浏览器内计算，无需安装、登录或联网。保留示例并点「逐步核对」。
 
 | 试什么 | 看什么 |
 | --- | --- |
@@ -46,7 +46,7 @@ Windows 如用其他支持版本，可将 `py -3.14` 换成对应的 `python`。
 
 ## 配置和验证
 
-[变量模板](.env.example)列出本机演示设置，启动器自动配置，无需复制或填写密钥。依赖由 [Python 清单](backend/pyproject.toml)、[uv.lock](backend/uv.lock)、[前端清单](web/package.json) 和 [pnpm-lock.yaml](web/pnpm-lock.yaml) 锁定。首次启动执行锁定安装、类型检查和构建。`--check` 另验证登录、三课、核算、阶段测验及访问限制，验证后退出。
+[变量示例](.env.example)列出本机演示设置，启动器自动配置，无需复制或填写密钥。依赖由 [Python 清单](backend/pyproject.toml)、[uv.lock](backend/uv.lock)、[前端清单](web/package.json) 和 [pnpm-lock.yaml](web/pnpm-lock.yaml) 锁定。首次启动执行锁定安装、类型检查和构建。`--check` 另验证登录、三课、核算、阶段测验及访问限制，验证后退出。
 
 在根目录运行以下检查。请先完成一次完整自检。
 
