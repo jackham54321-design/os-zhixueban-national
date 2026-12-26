@@ -12,6 +12,11 @@ export function publicLearningMetadata() {
     name: "original-learning-public-metadata",
     apply: "build",
     configResolved(config) { root = config.root; output = resolve(root, config.build.outDir); },
+    async buildStart() {
+      // Production disables publicDir. Include only the reviewed landing-page sample.
+      const fileName = "samples/agent-paging-sample.png";
+      this.emitFile({ type: "asset", fileName, source: await readFile(resolve(root, "public", fileName)) });
+    },
     async closeBundle() {
       const builtHtml = await readFile(resolve(output, "index.html"), "utf8");
       const version = createHash("sha256").update(builtHtml).digest("hex").slice(0, 16);

@@ -151,7 +151,7 @@ onBeforeUnmount(()=>{
   <section class="story" :class="{ still: mode==='focus', immersive:mode==='immersive' }">
     <div class="story-intro">
       <div class="story-tag"><i></i>操作系统实验室</div>
-      <h1 id="public-title">打开一张照片，<br>电脑在<em>忙什么</em>？</h1>
+      <h2>打开一张照片，<br>电脑在<em>忙什么</em>？</h2>
     </div>
     <div class="bench">
       <div class="model" :class="{ transmitting:playing }">
@@ -223,7 +223,7 @@ onBeforeUnmount(()=>{
 .story-tag,.parts,.actions,.bench-tools,.story button,.actions a {display:flex;align-items:center}
 .story-tag {gap:10px;color:#354ed4;font-size:16px;font-weight:650}
 .story-tag i {width:17px;height:17px;background:#d9f45c;border:2px solid #25263a;border-radius:5px;box-shadow:3px 3px #232337;transform:rotate(-10deg)}
-.story h1 {font-size:clamp(38px,4.55vw,67px);font-weight:850;letter-spacing:-.057em;line-height:1.26;margin:23px 0 29px;white-space:nowrap}
+.story h2 {font-size:clamp(38px,4.55vw,67px);font-weight:850;letter-spacing:-.057em;line-height:1.26;margin:23px 0 29px;white-space:nowrap}
 .story em {position:relative;font-style:normal;color:#334fda;isolation:isolate}
 .story em:after {content:"";position:absolute;bottom:3%;height:23%;left:0;right:0;background:#d9f45c;z-index:-1;transform:rotate(-2deg);border-radius:50% 8% 48% 8%}
 .story button,.story a {font:inherit;font-weight:620;color:inherit;min-height:42px;padding:0 14px;background:white;border-radius:13px;border:1px solid #dedfd9;box-shadow:none;cursor:pointer;text-decoration:none;justify-content:center;gap:8px}
@@ -285,12 +285,12 @@ onBeforeUnmount(()=>{
  .story-detail{padding-right:12px}
  .story-detail p{font-size:16px;min-height:5.55em}
  .parts{gap:6px}.parts button{padding:0 10px}
- .story h1{font-size:4.95vw}
+ .story h2{font-size:4.95vw}
 }
 @media(max-width:780px){
  .story{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:28px 0 36px}
  .story-intro{align-self:stretch}
- .story-tag{font-size:14px}.story h1{font-size:clamp(32px,9.4vw,48px);margin:14px 0 0}
+ .story-tag{font-size:14px}.story h2{font-size:clamp(32px,9.4vw,48px);margin:14px 0 0}
  .model{aspect-ratio:1.38;max-height:370px}
  .bench-tools{gap:12px;font-size:12px}.bench-tools button{padding:0 10px;min-height:38px}
  .story-detail{max-width:none;padding:0;margin-top:10px}

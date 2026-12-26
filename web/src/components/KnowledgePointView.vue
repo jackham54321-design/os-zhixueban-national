@@ -2,7 +2,7 @@
 import { topicLabel } from "../learningLabels";
 import { isCpuLesson } from "../scheduleLens";
 import { useFreshLayout } from "../uiPreferences";
-import { launchLessonHelp, useCourseAgentContext } from "../courseAgentContext";
+import { launchAgentMode, launchLessonHelp, useCourseAgentContext } from "../courseAgentContext";
 import { computed, inject, nextTick, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import {
@@ -142,6 +142,8 @@ const checkpointContext = computed<CheckpointContext | undefined>(() => {
 const showOriginalProse = ref(false);
 const collapsedA2 = computed(() => isUnifiedLesson.value && !showOriginalProse.value);
 const openLessonHelp = inject(launchLessonHelp, null);
+const openAgentMode = inject(launchAgentMode, null);
+const launchFailed = ref(false);
 const helpBusy = ref(false);
 const helpNotice = ref("");
 const revealExplanationKey = ref(0);
@@ -164,6 +166,32 @@ function revealBeforeJump(event: MouseEvent) {
   if (!collapsedA2.value) return;
   const link = event.target instanceof Element && event.target.closest("a");
   if (link) revealOriginalTarget(link.hash);
+}
+async function launchForLesson(mode: "chat" | "picture" | "tools") {
+  const context = checkpointContext.value;
+  if (!context || !point.value || !pointVisible.value || teacherReviewOnline.value || helpBusy.value) return;
+  const generation = loadGeneration;
+  helpBusy.value = true;
+  launchFailed.value = false;
+  let opened = false;
+  try {
+    if (mode === "chat" && openLessonHelp) {
+      opened = await openLessonHelp(context,
+        `关于「${topicLabel(point.value.name)}」这节课，请先用一个简短例子帮我理清最核心的概念和最容易混淆的条件，先不要直接给题目答案。`);
+    }
+    if (!opened && openAgentMode && generation === loadGeneration && context === checkpointContext.value) {
+      opened = mode === "picture"
+        ? await openAgentMode(context.course_id, mode, { scan: true })
+        : await openAgentMode(context.course_id, mode);
+    }
+  } catch {
+    opened = false;
+  } finally {
+    if (generation === loadGeneration) {
+      launchFailed.value = !opened;
+      helpBusy.value = false;
+    }
+  }
 }
 async function handleA2Help(payload: HelpRequestPayload) {
   const context = checkpointContext.value;
@@ -355,6 +383,7 @@ async function retryPosition(): Promise<void> {
 async function loadPoint(preserveQaState = false): Promise<void> {
   positionNeedsRefresh.value = false;
   const generation = ++loadGeneration;
+  launchFailed.value = false;
   helpBusy.value = false;
   helpNotice.value = "";
   const requestedFullPath = route.fullPath;
@@ -663,6 +692,14 @@ watch([() => route.hash, activeUnifiedLesson], async ([hash, lesson], [oldHash])
         <RouterLink :to="lessonReturnUrl" class="learning-link">回到原题 →</RouterLink>
       </section>
 
+      <aside v-if="pointVisible && !teacherReviewOnline && checkpointContext && (openLessonHelp || openAgentMode)"
+        class="lesson-agent-bar" data-lesson-agent-bar aria-label="本课 AI 助教快捷入口">
+        <strong>本课 AI 助教</strong>
+        <button type="button" :disabled="helpBusy" @click="launchForLesson('chat')">就本课问助教</button>
+        <button type="button" :disabled="helpBusy" @click="launchForLesson('picture')">拍照批改作业</button>
+        <button type="button" :disabled="helpBusy" @click="launchForLesson('tools')">一起推演验算</button>
+        <span v-if="launchFailed" role="status">暂时无法打开助教，请稍后再试或点击右上角「问助教」。</span>
+      </aside>
       <ProcessUnitLesson v-if="isUnifiedLesson" :key="point.source_id" :lesson-id="point.source_id"
         :lesson-data="activeUnifiedLesson" :path-lens="activePathType"
         :can-request-help="Boolean(checkpointContext)" :help-busy="helpBusy" :help-notice="helpNotice"
@@ -939,6 +976,36 @@ watch([() => route.hash, activeUnifiedLesson], async ([hash, lesson], [oldHash])
 </template>
 
 <style scoped>
+.lesson-agent-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  margin-block: 16px;
+  border-radius: 12px;
+  background: #f3f5ff;
+  color: var(--ink);
+  font-size: 14px;
+}
+.lesson-agent-bar strong { margin-inline: 4px auto; }
+.lesson-agent-bar button {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: var(--panel);
+  border: 1px solid #c7cfeb;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lesson-agent-bar button:hover:enabled { border-color: var(--accent); }
+.lesson-agent-bar [role=status] { flex-basis: 100%; }
+@media (max-width: 620px) {
+  .lesson-agent-bar strong { flex-basis: 100%; }
+  .lesson-agent-bar button { flex: 1 0 auto; padding-inline: 8px; }
+}
 #formal-checkpoints:not(.a2-hide-exposition) { display:contents }
 #formal-checkpoints.a2-hide-exposition :deep(.lesson-reading-tabs),
 #formal-checkpoints.a2-hide-exposition :deep([data-block-kind="exposition"]:not([data-dispatch-lab])),

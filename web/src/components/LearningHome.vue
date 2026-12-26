@@ -4,11 +4,12 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { learningDemos } from "../learningDemos";
 import LearningAccessNotice from "./LearningAccessNotice.vue";
+import AgentHomeHub from "./AgentHomeHub.vue";
 import CourseCharacter from "./CourseCharacter.vue";
 import { studioEnabled, useMotionMode } from "../motionStudio";
 import { defineAsyncComponent } from "vue";
 const mode = useMotionMode();
-const ChipPal = defineAsyncComponent(() => import("./ChipPal.vue"));
+import ChipPal from "./ChipPal.vue";
 import CourseAtlas, { atlasChapters } from "./CourseAtlas.vue";
 import DailyCoach from "./DailyCoach.vue";
 const libraryEnabled=import.meta.env.VITE_COURSE_LIBRARY==="true";
@@ -53,11 +54,20 @@ const primaryAction = computed(() => {
 });
 const primaryCourse = computed(() => primaryAction.value
   ? overview.value.find(c => c.next_action === primaryAction.value) : undefined);
-useCourseAgentContext(() => {
-  if (route.name !== "learning-home") return null;
+const agentCourse = computed(() => {
+  if (route.name !== "learning-home") return;
   const course = overview.value.find(c => c.course_id === route.query.courseId)
-    ?? primaryCourse.value ?? overview.value.find(c => learningWritesAllowed(c));
-  if (!course || !course.available_paths.includes("beginner")) return null;
+    ?? primaryCourse.value ?? overview.value.find(learningWritesAllowed);
+  return course?.available_paths.includes("beginner") ? course : undefined;
+});
+const hubCourse = computed(() => {
+  const course = agentCourse.value;
+  if (course && learningWritesAllowed(course) && learningAccessMode(course) !== "content_under_review"
+    && learningAccessMode(course) !== "teacher_review_online") return course;
+});
+useCourseAgentContext(() => {
+  const course = agentCourse.value;
+  if (!course) return null;
   return {label: course.course_title, page: {
     course_id: course.course_id, path_type: "beginner", content_version_id: course.content_version_id
   }};
@@ -235,6 +245,7 @@ onBeforeUnmount(() => { refreshGeneration += 1; });
     <p v-if="missingReminders.length && overview.length" class="learning-state" role="status">
       {{ missingReminders.join("和") }}暂时无法读取。可以继续学习，稍后点“刷新路线”再次查看。
     </p>
+    <AgentHomeHub v-if="hubCourse" :key="hubCourse.course_id" :course-id="hubCourse.course_id" />
     <section v-if="primaryAction" class="continue-panel" data-learning-next-action>
       <div class="continue-copy">
         <p v-if="activeChapter" class="route-kicker">初学路线 · 第 {{ activeChapter.chapter_order }} 章 {{ activeChapter.chapter }}</p>

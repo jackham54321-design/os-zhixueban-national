@@ -2,6 +2,12 @@ import { inject, onBeforeUnmount, watchEffect, type InjectionKey, type ShallowRe
 
 import type {CheckpointContext, CheckpointResult} from "./api";
 
+export type AgentLaunchMode = "chat" | "picture" | "tools" | "coach" | "work" | "memory";
+export interface AgentLaunchOptions { scan?: boolean; prompt?: string; }
+export const launchAgentMode: InjectionKey<
+  (courseId: string, mode: AgentLaunchMode, options?: AgentLaunchOptions) => Promise<boolean>
+> = Symbol("launch-agent-mode");
+
 export type DailyAgenda=NonNullable<import("./courseAgentApi").AgentPolicy["daily_plan"]>;
 export const lessonAgenda:InjectionKey<(course:string,version:string)=>DailyAgenda|null>=Symbol("lesson-agenda");
 export type LessonIntervention = {label: string; prompt: string};

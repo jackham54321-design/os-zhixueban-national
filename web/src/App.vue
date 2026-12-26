@@ -44,7 +44,8 @@ import GlobalCourseAgent from "./components/GlobalCourseAgent.vue";
 import { isCpuLesson } from "./scheduleLens";
 import { useFreshLayout } from "./uiPreferences";
 import { studioEnabled } from "./motionStudio";
-import { lessonAgenda, courseAgentContextKey, launchLessonHelp, type AgentPageSlot } from "./courseAgentContext";
+import { lessonAgenda, courseAgentContextKey, launchLessonHelp, launchAgentMode,
+  type AgentLaunchMode, type AgentLaunchOptions, type AgentPageSlot } from "./courseAgentContext";
 import { launchCoach, type Problem } from "./coach";
 
 interface SystemState {
@@ -67,7 +68,14 @@ const sessionUserId = ref("anonymous");
 const sessionValidated = ref(false);
 const sessionExpired = ref(false);
 const agentEnabled = import.meta.env.VITE_GLOBAL_COURSE_AGENT === "true";
-const assistant = ref<{ readAgenda?:(course:string,version:string)=>import("./courseAgentContext").DailyAgenda|null; openLessonHelp:(context:import("./api").CheckpointContext,prompt:string)=>Promise<boolean>; openCoach: (course:string,seed?:Problem)=>Promise<boolean> }>();
+const assistant = ref<{
+  readAgenda?: (course: string, version: string) => import("./courseAgentContext").DailyAgenda | null;
+  openLessonHelp: (context: import("./api").CheckpointContext, prompt: string) => Promise<boolean>;
+  openCoach: (course: string, seed?: Problem) => Promise<boolean>;
+  openAgentMode: (course: string, mode: AgentLaunchMode, options?: AgentLaunchOptions) => Promise<boolean>;
+}>();
+if (agentEnabled) provide(launchAgentMode, async (course, mode, options) =>
+  await assistant.value?.openAgentMode(course, mode, options) ?? false);
 if (agentEnabled) provide(lessonAgenda,(course,version)=>assistant.value?.readAgenda?.(course,version)??null);
 if (agentEnabled) provide(launchLessonHelp, async (context,prompt)=>await assistant.value?.openLessonHelp(context,prompt) ?? false);
 if (agentEnabled) provide(launchCoach, async (course,seed) => await assistant.value?.openCoach(course,seed) ?? false);

@@ -23,6 +23,18 @@ const reply: api.AgentReply = { conversation_id: 'conversation-a', turn_id: 'tur
   paragraphs: [{ kind: 'course', text: '合成回答：进程有独立的地址空间。', evidence_ids: ['E001'] }],
   citations: [{ id: 'E001', label: '进程概念', source: '合成教材', url: '/learn/points/KP-01', version: 'test' }],
   resources: [], suggestions: [], path_type: 'beginner', content_version_id: 'version-a', binding_id: 'binding-a', memory_status: 'updated' };
+const input = { kind: "paging" as const, address: 4099, page_size: 1, page_unit: "KB" as const,
+  page_table: [{ page: 4, frame: 9 }] };
+const evidenceReply: api.AgentReply = { ...reply,
+  citations: [{ ...reply.citations[0], excerpt: "第一条" }, { ...reply.citations[0], id: "E002" }],
+  conditional_steps: ["取商", "查表"], worksheet: { kind: "paging", fields: {} },
+  contrast: { contrast: "改页大小", condition: "2 KB", left: "4", right: "2", test: "偏移呢？" },
+  lesson_check: { id: "check", concept: "分页", claim: "页内偏移不变" }, problem_suggestion: input,
+  tool_result: { version: "os-study-tools-1", kind: "paging", input_fingerprint: "a".repeat(64), input,
+    status: "computed", outcome: "translated", summary: "9219 B", facts: {}, assumptions: [],
+    steps: [{ title: "页号", detail: "4" }] }
+};
+const modeNotice = "当前课程暂未开放该模式，已为你打开课程对话。";
 let wrappers: VueWrapper[] = [];
 function deferred<T>() { let resolve!: (value: T) => void;
   const promise = new Promise<T>(r => { resolve = r; }); return { promise, resolve }; }
@@ -61,6 +73,151 @@ beforeEach(() => {
 afterEach(() => { wrappers.forEach(w => w.unmount()); wrappers = []; document.body.innerHTML = ''; vi.useRealTimers(); });
 
 describe('global companion agent', () => {
+  it("launches existing modes without auto-sending or replacing a draft", async () => {
+    vi.mocked(api.agentPolicy).mockResolvedValue({ ...policy, tools_available: true, vision_available: true, coach_available: true });
+    const { wrapper } = await setup();
+    const launch = wrapper.vm.openAgentMode;
+    expect(await launch("other", "chat")).toBe(false);
+    expect(wrapper.find("dialog").exists()).toBe(false);
+    expect(await launch(page.course_id, "picture")).toBe(true);
+    await vi.dynamicImportSettled();
+    expect(wrapper.find(".vision .try").exists()).toBe(true);
+    await launch(page.course_id, "work");
+    await vi.dynamicImportSettled();
+    expect(wrapper.find(".desk").exists()).toBe(true);
+    await launch(page.course_id, "picture", { scan: false });
+    await vi.dynamicImportSettled();
+    expect(wrapper.find(".vision").exists()).toBe(true);
+    expect(wrapper.find(".vision .try").exists()).toBe(false);
+    await launch(page.course_id, "tools");
+    expect(wrapper.find(".study-tools").exists()).toBe(true);
+    await launch(page.course_id, "coach");
+    await vi.dynamicImportSettled();
+    if (studioEnabled) expect(wrapper.find(".coach").exists()).toBe(true);
+    else expect(wrapper.find(".agent-composer").exists()).toBe(true);
+    await launch(page.course_id, "memory");
+    expect(api.agentMemories).toHaveBeenCalledOnce();
+    expect(wrapper.find(".agent-memory").exists()).toBe(true);
+    await launch(page.course_id, "chat", { prompt: "保留草稿" });
+    await launch(page.course_id, "chat", { prompt: "新建议" });
+    expect(wrapper.get("#global-agent-question").element).toHaveProperty("value", "保留草稿");
+    expect(api.agentAsk).not.toHaveBeenCalled();
+    expect(api.askPicture).not.toHaveBeenCalled();
+    await wrapper.setProps({ suspended: true });
+    expect(await launch(page.course_id, "tools")).toBe(false);
+  });
+  it("keeps unsaved inputs and the original scan setting when reopening the active mode", async () => {
+    vi.mocked(api.agentPolicy).mockResolvedValue({ ...policy, tools_available: true, vision_available: true, coach_available: true });
+    const { wrapper } = await setup();
+    const launch = wrapper.vm.openAgentMode;
+    for (const [mode, selector, value] of [
+      ["picture", ".vision textarea", "图片问题草稿"],
+      ["work", ".desk textarea[data-work]", "核对步骤草稿"],
+      ["coach", ".coach .edit input", "3 4 3 5"]
+    ] as const) {
+      if (mode === "coach" && !studioEnabled) continue;
+      await launch(page.course_id, mode, { scan: false });
+      await vi.dynamicImportSettled();
+      const field = wrapper.get(selector);
+      await field.setValue(value);
+      expect(await launch(page.course_id, mode, { scan: true })).toBe(true);
+      await flushPromises();
+      expect(wrapper.get(selector).element).toBe(field.element);
+      expect(wrapper.get(selector).element).toHaveProperty("value", value);
+      if (mode === "picture") expect(wrapper.getComponent({ name: "PictureQuestion" }).props("initialScan")).toBe(false);
+    }
+  });
+  it.each(["consent", "formal", "policy"])("keeps all launches in chat during %s restrictions", async restriction => {
+    vi.mocked(api.agentPolicy).mockResolvedValue({ ...policy, consented: restriction !== "consent",
+      vision_available: restriction !== "policy", tools_available: restriction !== "policy", coach_available: true });
+    const { wrapper } = await setup({ context: { ...context, page: { ...page, formal_assessment: restriction === "formal" } } });
+    for (const mode of ["picture", "tools", "work", "coach", "memory", "chat"] as const) {
+      expect(await wrapper.vm.openAgentMode(page.course_id, mode, { prompt: "受限" })).toBe(true);
+      expect(wrapper.get(".agent-tabs [aria-current]").text()).toBe("对话");
+      expect(wrapper.text()).not.toContain(modeNotice);
+      expect(wrapper.find(restriction === "consent" ? ".agent-consent" : ".assessment-note").exists()).toBe(true);
+    }
+    expect(wrapper.get(".agent-tabs").text()).not.toContain("陪练");
+    if (restriction !== "consent") expect(wrapper.get("#global-agent-question").element).toHaveProperty("value", "");
+    expect(api.agentMemories).not.toHaveBeenCalled();
+    expect(api.agentConsent).not.toHaveBeenCalled();
+    expect(api.agentAsk).not.toHaveBeenCalled();
+  });
+  it("rechecks availability after opening and refuses a concurrent launch", async () => {
+    const { wrapper } = await setup();
+    const pending = deferred<api.AgentPolicy>();
+    vi.mocked(api.agentPolicy).mockReturnValueOnce(pending.promise);
+    const first = wrapper.vm.openAgentMode(page.course_id, "tools");
+    expect(await wrapper.vm.openAgentMode(page.course_id, "memory")).toBe(false);
+    pending.resolve({ ...policy, enabled: false });
+    expect(await first).toBe(false);
+    expect(api.agentMemories).not.toHaveBeenCalled();
+  });
+  it("falls back to chat when individual capabilities are unavailable", async () => {
+    vi.mocked(api.agentPolicy).mockResolvedValue({ ...policy, tools_available: false, vision_available: true, coach_available: false });
+    const { wrapper } = await setup();
+    for (const mode of ["picture", "work", "coach", "tools"] as const) {
+      await wrapper.vm.openAgentMode(page.course_id, "memory");
+      await wrapper.vm.openAgentMode(page.course_id, mode);
+      expect(wrapper.find(".agent-composer").exists()).toBe(true);
+      expect(wrapper.get(".agent-notice[role=alert] p").text()).toBe(modeNotice);
+      await wrapper.vm.openAgentMode(page.course_id, "chat");
+      expect(wrapper.text()).not.toContain(modeNotice);
+    }
+  });
+  it("renders only supplied evidence and expands the first excerpt on arrival", async () => {
+    vi.mocked(api.agentPolicy).mockResolvedValue({ ...policy, tools_available: true, vision_available: true });
+    vi.mocked(api.agentAsk).mockResolvedValue(evidenceReply);
+    const { wrapper } = await setup();
+    await wrapper.vm.openAgentMode(page.course_id, "chat");
+    await send(wrapper);
+    expect(wrapper.findAll("[data-agent-evidence-bar] .ev-chip").map(c => c.text())).toEqual([
+      "引用课程原文 2 条", "程序逐步验算", "已整理可编辑题设", "作业步骤核对", "反例变式对照", "条件推演 2 步", "随堂迁移检验"
+    ]);
+    expect(wrapper.findAll(".agent-sources details").map(d => (d.element as HTMLDetailsElement).open)).toEqual([true, false]);
+  });
+  it.each(["tools disabled", "formal assessment"])("only advertises citations and the rendered trace during %s", async restriction => {
+    vi.mocked(api.agentPolicy).mockResolvedValue({ ...policy, tools_available: restriction !== "tools disabled", vision_available: true });
+    vi.mocked(api.agentAsk).mockResolvedValue(evidenceReply);
+    const { wrapper } = await setup({ context: { ...context, page: { ...page, formal_assessment: restriction === "formal assessment" } } });
+    await wrapper.vm.openAgentMode(page.course_id, "chat");
+    await send(wrapper);
+    await vi.dynamicImportSettled();
+    expect(wrapper.findAll("[data-agent-evidence-bar] .ev-chip").map(c => c.text()))
+      .toEqual(["引用课程原文 2 条", "程序逐步验算"]);
+    expect(wrapper.find(".study-trace").exists()).toBe(true);
+    expect(wrapper.find(".tutor-steps, .work-review, .case-pair, .lesson-probe").exists()).toBe(false);
+  });
+  it("omits only the worksheet chip when vision is disabled", async () => {
+    vi.mocked(api.agentPolicy).mockResolvedValue({ ...policy, tools_available: true, vision_available: false });
+    vi.mocked(api.agentAsk).mockResolvedValue(evidenceReply);
+    const { wrapper } = await setup();
+    await wrapper.vm.openAgentMode(page.course_id, "chat");
+    await send(wrapper);
+    expect(wrapper.findAll("[data-agent-evidence-bar] .ev-chip").map(c => c.text())).toEqual([
+      "引用课程原文 2 条", "程序逐步验算", "已整理可编辑题设", "反例变式对照", "条件推演 2 步", "随堂迁移检验"
+    ]);
+  });
+  it.each(["binding_id", "content_version_id"] as const)("omits version-bound evidence for a different %s", async key => {
+    vi.mocked(api.agentPolicy).mockResolvedValue({ ...policy, tools_available: true, vision_available: true });
+    vi.mocked(api.agentAsk).mockResolvedValue({ ...evidenceReply, [key]: "previous" });
+    const { wrapper } = await setup();
+    await wrapper.vm.openAgentMode(page.course_id, "chat");
+    await send(wrapper);
+    expect(wrapper.findAll("[data-agent-evidence-bar] .ev-chip").map(c => c.text()))
+      .toEqual(["引用课程原文 2 条", "程序逐步验算", "已整理可编辑题设", "反例变式对照"]);
+  });
+  it("identifies uncited concept hints without implying any other evidence", async () => {
+    vi.mocked(api.agentPolicy).mockResolvedValue({ ...policy, tools_available: false, vision_available: false });
+    vi.mocked(api.agentAsk).mockResolvedValue({ ...reply, citations: [], conditional_steps: [] });
+    const { wrapper } = await setup();
+    await wrapper.vm.openAgentMode(page.course_id, "chat");
+    await send(wrapper);
+    expect(wrapper.findAll("[data-agent-evidence-bar] .ev-chip").map(c => c.text()))
+      .toEqual(["本次未引用课程原文"]);
+    expect(wrapper.find(".assessment-note").exists()).toBe(true);
+    expect(wrapper.find(".agent-sources").exists()).toBe(false);
+  });
   it("does not save or send explicit no-storage messages",async()=>{
     const {wrapper}=await setup();
     await wrapper.get(".agent-trigger").trigger("click");await flushPromises();

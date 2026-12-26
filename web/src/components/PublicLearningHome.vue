@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 import { learningDemos, schedulingCases } from "../learningDemos";
 import CpuExperiment from "./cpu/CpuExperiment.vue";
+import AgentPublicHero from "./AgentPublicHero.vue";
 import LessonIllustration from "./LessonIllustration.vue";
 import SystemIllustration from "./SystemIllustration.vue";
 import { studioEnabled } from "../motionStudio";
@@ -16,14 +17,15 @@ onMounted(() => { document.title = "OS 智学伴 · 操作系统交互实验"; }
 
 <template>
   <main class="cpu-home cpu-palette" aria-labelledby="public-title">
+    <AgentPublicHero />
     <ComputerStory v-if="studioEnabled" />
     <section id="scheduling" class="cpu-lead">
       <div class="lead-text">
         <p class="chapter-line"><span class="cpu-glyph" aria-hidden="true"><i></i><i></i><i></i></span> 操作系统 <span>/</span> CPU 调度</p>
-        <component :is="studioEnabled ? 'h2' : 'h1'" :id="studioEnabled ? 'scheduling-title' : 'public-title'">短任务来了，<br />要让出 <em>CPU<svg viewBox="0 0 145 16" fill="none" aria-hidden="true">
+        <h2 id="scheduling-title">短任务来了，<br />要让出 <em>CPU<svg viewBox="0 0 145 16" fill="none" aria-hidden="true">
           <path d="M3 12Q57 0 142 6" stroke="#2f4ed1" stroke-width="4" stroke-linecap="round"/>
           <path d="M17 15Q76 7 130 10" stroke="#2f4ed1" stroke-width="1.4" stroke-linecap="round"/>
-        </svg></em> 吗？</component>
+        </svg></em> 吗？</h2>
         <p class="opening">A 已经跑了 2 个时间单位，还剩 5。<br class="wide-only" />这时 B 来了，需要 {{ trial ?? 4 }}。<strong>谁先跑？</strong></p>
         <div class="lead-actions">
           <RouterLink to="/try/cpu-scheduling" class="cpu-primary">自己预测一次

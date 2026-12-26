@@ -10,13 +10,18 @@ details{margin:1em 0;border-block:1px solid #cadbd6;padding:.5em 0}summary{curso
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px;line-height:1.5}td,th{padding:.55em .3em;text-align:right}th:first-child{text-align:left;overflow-wrap:anywhere;width:43%}tbody th{font-weight:500}tbody tr:nth-child(odd){background:#f3f8f6}tbody tr:first-child{background:#dff4eb}
 @media(max-width:480px){table{font-size:13px}td,th{padding:.55em .2em}th:first-child{width:35%}}
 body{background:#faf9f3;color:#232538;max-width:1050px;padding-top:42px}header{padding:14px 0}header>small,.over{font-size:14px;letter-spacing:.055em;color:#535773;font-weight:600}header>p:first-of-type{color:#636479;font-size:15px}h1{margin:20px 0 6px}h2{font-size:clamp(22px,3.1vw,28px);margin-top:1.85em}a,strong,small{color:#2847bb}nav{align-items:center;gap:16px 26px}nav a:first-child{background:#2f4ed1;border-radius:12px;color:#fff;padding:11px 21px}a{overflow-wrap:anywhere}p,li{line-height:1.88}summary{color:#2f4bbc;padding:8px 0}details{border-color:#d8d8df}.trial{background:#fff;border:1px solid #e0dfd6;border-radius:20px;padding:clamp(18px,4vw,38px);box-shadow:0 9px 24px #22233806}.trial h2{margin-top:15px}.sequence{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding:0;list-style:none;margin:26px 0 4px}li{font-size:16px}li b{display:block;padding:4px 0 6px;border-top:5px solid #d6f260}li:nth-child(2) b{border-color:#bdb4f3}li:nth-child(3) b{border-color:#ffb49f}.results b{background:white;color:#21243d;border-color:#a99bea;border-radius:4px 12px 12px 4px}.results small{color:#54566d}footer{margin-top:42px;border-top:1px solid #deddd5;padding-top:20px}th{overflow-wrap:anywhere}code{overflow-wrap:anywhere}img{max-width:100%}@media(max-width:720px){.sequence{grid-template-columns:1fr;gap:14px}.results{grid-template-columns:1fr}.results b{font-size:24px}body{font-size:16px;padding-top:20px}.trial{padding:19px}nav{gap:12px 16px}td{overflow-wrap:anywhere}}
-</style>
+small,code,a{overflow-wrap:anywhere}nav{flex-wrap:wrap}.trial p{max-width:48em}</style>
 <header><small>第九届传智杯 · AI WEB 网页开发挑战赛 · 国赛 B 组</small>
 <h1>OS 智学伴</h1>
 <p>上海海洋大学　智学内核</p>
-<p>一道题，学生往往只知道自己错了，却找不到从哪一步开始想错。OS 智学伴把学生的预测与程序的执行过程放在一起，让私人 AI 教师从第一处分歧接手。学生可以追问、回到实验验证，再关掉提示，独立解一道新题。</p>
-<nav><a href="https://os.uplinkwolf.cn/learn/points/KP-02-043?courseId=8983cfa6-07d5-438c-8eba-b3f2b91a4398&amp;stageId=STG-02-2&amp;pathType=beginner">登录体验 AI 教师 ↗</a><a href="https://os.uplinkwolf.cn/welcome/">免登录试算 ↗</a><a href="https://github.com/jackham54321-design/os-zhixueban-national">项目源码 ↗</a></nav>
+<p>学生把页框 9 抄成了 8。最后的加法没错，答案却错了。把手写过程交给 OS 智学伴，学生能看到从哪一步开始偏离，回到课文核对依据，再换个条件自己算一次。</p>
+<nav><a href="https://os.uplinkwolf.cn/welcome">看手写样例 ↗</a><a href="https://os.uplinkwolf.cn/learn">打开 AI 助教工作台 ↗</a><a href="https://github.com/jackham54321-design/os-zhixueban-national">项目源码 ↗</a></nav>
 <p><small>登录课程并同意使用助教后可以追问、拍题。免登录入口只在浏览器里执行确定性推演。</small></p></header>
+<section class="trial"><div class="over">从一个问题开始　/　约 90 秒</div>
+<h2>为什么页号要换，页内偏移却不用换？</h2>
+<p>登录后，工作台提供拍照批改、一起推演、预测陪练、课程溯源答疑和学习记忆与规划。试试打开<a href="https://os.uplinkwolf.cn/learn/points/KP-04-021?courseId=8983cfa6-07d5-438c-8eba-b3f2b91a4398&amp;stageId=STG-04-2&amp;pathType=beginner">分页地址转换</a>，点“就本课问助教”，再把这个问题补入草稿并发送。</p>
+<p>回答上方列出本轮实际使用的依据。若引用课文，第一条原文会自动展开，学生可以逐句核对。没有引用时，界面也会明确标出。想检查计算过程，可以回到工作台，选“拍照批改手写作业”，上传<a href="samples/paging.png">合成作业</a>，核对识别结果后交给程序逐步验算。</p>
+<p><small>12 月 26 日，正式站分页课的一次实测答复引用了 5 条课程材料，站内预留 ¥0.109254，未单独核销账单。这一例只验证操作流程，不计入下方 12 月 23 日对照数据。</small></p></section>
 <section class="paths"><h2>任选一章，带着一个判断开始</h2>
 <p>初学路线的八章共 64 个知识点。408 路线有 42 个入口，其中 39 个复用初学内容，另有 3 节专属课。期末的 25 个重点也沿用同一套自测。三条路线合计 67 节不同的结构化课。</p>
 <div class="results"><b><a href="https://os.uplinkwolf.cn/learn/beginner?courseId=8983cfa6-07d5-438c-8eba-b3f2b91a4398">初学 64/64 ↗</a><small>从八章中选一章，先猜再验证</small></b><b><a href="https://os.uplinkwolf.cn/learn/408?courseId=8983cfa6-07d5-438c-8eba-b3f2b91a4398">408 考研 42/42 ↗</a><small>快表命中后，还要取数据吗？</small></b><b><a href="https://os.uplinkwolf.cn/learn/final?courseId=8983cfa6-07d5-438c-8eba-b3f2b91a4398">期末复习 25/25 ↗</a><small>打开重点，在课内练一次因果判断</small></b></div>
@@ -66,7 +71,7 @@ body{background:#faf9f3;color:#232538;max-width:1050px;padding-top:42px}header{p
 <h2>工程实现与复现</h2>
 <p>Vue 3、TypeScript 与 Three.js 负责课文和交互，FastAPI 与 PostgreSQL 管理课程权限、学习记录和核算。12 月 25 日，未授权请求的审计写入改用独立工作线程，并为数据库等待设置上限。部署候选的接口与 PostgreSQL 专项测试通过 68/68。</p>
 <p>六个页面在 320、390、1440 像素下共检查 18 次，常规导航无控制台错误、权限异常和横向溢出。另测禁用 WebGL，平面操作仍可用。同一账号两端能读取历史，未发送的草稿只留在原浏览器。</p>
-<p>源码包的 <code>docs/index.html</code> 可直接离线试算。生产构建复核使用单独保管的授权课程输入，前端 137 个测试文件、1,332 项测试通过，重建的 773 个文件与冻结构建逐字节一致。课程原题及个人记录不随公开源码分发。</p>
+<p>源码包的 <code>docs/index.html</code> 可直接离线试算。生产构建复核使用单独保管的授权课程输入，前端 138 个测试文件、1,357 项测试通过，重建的 776 个文件与冻结构建逐字节一致。课程原题及个人记录不随公开源码分发。</p>
 <h2>作品沿革和获奖情况</h2>
 <p>本作品参加第九届传智杯 AI WEB 网页开发挑战赛 B 组省赛，获三等奖。截至 2026 年 12 月 18 日，除本项目的参赛、公开展示及源码发布外，暂无其他发表或获奖经历。国赛在同一团队的省赛作品上继续开发，加入逐步核对、错因对照、独立变式练习与复练设计。已公开互动示例及经过资料范围筛选的源代码，原始教学资料和学生数据不随演示分发。</p>
-<footer><small>前端 65a13d54d319c1cc　·　课程 0193929　·　样课 3d78380　·　后端修复 24759bf<br>线上后端 1e75307fe75ab9e9，基于 0a6e35662d11c5db。<a href="https://os.uplinkwolf.cn/">进入正式站</a></small></footer></html>
+<footer><small>正式站 b1863f05a24ad161　·　开发提交 3cc6420　·　源码投影 9056f773f904<br>全课版 65a13d54d319c1cc　·　课程 0193929　·　样课 3d78380　·　后端修复 24759bf<br>线上后端 1e75307fe75ab9e9，基于 0a6e35662d11c5db。<a href="https://os.uplinkwolf.cn/">进入正式站</a></small></footer></html>

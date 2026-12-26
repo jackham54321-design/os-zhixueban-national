@@ -19,7 +19,7 @@ import {mergeReviews,workAccount} from "../workAccount";
 import {changeWorkPlan,type Worksheet} from "../courseAgentApi";
 import type {TraceSheet} from "../workTraces";
 import {isProblem, type Problem} from "../coach";
-import type { AgentPage, AgentPageContribution } from "../courseAgentContext";
+import type { AgentLaunchMode, AgentLaunchOptions, AgentPage, AgentPageContribution } from "../courseAgentContext";
 import { readAgentDraft, writeAgentDraft, type AgentDraft } from "../courseAgentDraft";
 import QaAnswerText from "./QaAnswerText.vue";
 import CourseCharacter from "./CourseCharacter.vue";
@@ -140,6 +140,9 @@ function citationTarget(turnId: string, citationId: string): string {
 function revealCitation(turnId: string, citationId: string): void {
   const target = document.getElementById(citationTarget(turnId, citationId));
   if (!(target instanceof HTMLDetailsElement)) return;
+  threadBody.value?.querySelectorAll<HTMLDetailsElement>(".agent-sources details[open]").forEach(source => {
+    if (source !== target) source.open = false;
+  });
   target.open = true;
   target.querySelector('summary')?.focus();
   target.scrollIntoView({ block: "nearest" });
@@ -567,7 +570,7 @@ function isAssessmentPolicy(current: AgentPolicy | null): boolean {
   return Boolean(current?.enabled && current.consented && current.visibility_revision &&
     current.tools_available === false && current.vision_available === false);
 }
-const assessmentLimited = computed(() => isAssessmentPolicy(policy.value) &&
+const assessmentLimited = computed(() => (page.value?.formal_assessment || isAssessmentPolicy(policy.value)) &&
   !loading.value && !props.suspended && !assessmentRequestPending.value);
 const pictureReady=computed(()=>open.value && policy.value?.vision_available===true && policy.value.tools_available===true
   && policy.value.consented && page.value && !page.value.formal_assessment && !props.suspended && !assessmentRequestPending.value
@@ -583,6 +586,21 @@ watch([open,view,signature,()=>props.accessToken,conversationId,pictureReady],()
 const workReady=computed(()=>!!(policy.value?.enabled&&policy.value.consented&&policy.value.tools_available&&
   page.value&&!page.value.formal_assessment&&
   !props.suspended&&!assessmentRequestPending.value&&!loading.value));
+const turnToolsAllowed = computed(() => !page.value?.formal_assessment && !assessmentRequestPending.value && !props.suspended);
+const canShowContrast = computed(() => view.value === "chat" && policy.value?.tools_available && turnToolsAllowed.value);
+function matchesCurrentVersion(response: AgentReply) {
+  return policy.value && response.binding_id === policy.value.binding_id &&
+    response.content_version_id === policy.value.content_version_id;
+}
+function canShowSteps(response: AgentReply) {
+  return policy.value?.tools_available && turnToolsAllowed.value && matchesCurrentVersion(response);
+}
+function canShowLessonCheck(response: AgentReply) {
+  return view.value === "chat" && page.value && policy.value?.tools_available && turnToolsAllowed.value && matchesCurrentVersion(response);
+}
+function canShowWorksheet(response: AgentReply) {
+  return workReady.value && policy.value?.vision_available && view.value === "chat" && matchesCurrentVersion(response);
+}
 const reviewTime=ref(Date.now());
 const askFromWork=computed(()=>workReady.value&&!busy.value&&!draft.value&&!pending.value&&!receipt.value&&!toolProblem.value&&!useMyAnswer.value);
 function prepareLesson(text:string){
@@ -865,7 +883,8 @@ function askWithTool(problem: StudyProblem, question: string): void {
   draft.value = question; view.value = "chat";
   void nextTick(() => input.value?.focus());
 }
-const coachReady = computed(()=>studioEnabled && policy.value?.enabled && policy.value.coach_available === true &&
+const coachReady = computed(()=>studioEnabled && policy.value?.enabled && policy.value.consented &&
+  !isAssessmentPolicy(policy.value) && policy.value.coach_available === true &&
   !page.value?.formal_assessment && !props.suspended && !assessmentRequestPending.value && !loading.value);
 const coachSeed=ref<Problem>();
 function startCoaching(problem?:StudyProblem){
@@ -905,7 +924,54 @@ function readAgenda(course:string,version:string){
     return url?[{...t,url}]:[];
   })};
 }
-defineExpose({openCoach,openLessonHelp,readAgenda});
+async function openAgentMode(course: string, mode: AgentLaunchMode, options?: AgentLaunchOptions): Promise<boolean> {
+  const blocked = () => course !== courseId.value || busy.value || props.suspended ||
+    assessmentRequestPending.value || loading.value;
+  if (blocked()) return false;
+  if (!open.value) await openPanel();
+  if (blocked() || !open.value || !policy.value?.enabled) return false;
+
+  if (!policy.value.consented || page.value?.formal_assessment || isAssessmentPolicy(policy.value)) {
+    view.value = "chat";
+    return true;
+  }
+  if ((mode === "picture" && !pictureReady.value) || (mode === "work" && !workReady.value) ||
+      (mode === "tools" && policy.value.tools_available === false) || (mode === "coach" && !coachReady.value)) {
+    view.value = "chat";
+    error.value = "当前课程暂未开放该模式，已为你打开课程对话。";
+    return true;
+  }
+  error.value = "";
+  if (view.value === mode && mode !== "chat") return true;
+  switch (mode) {
+    case "picture":
+      scanOnEntry.value = options?.scan !== false;
+      view.value = "picture";
+      break;
+    case "work":
+      view.value = "work";
+      break;
+    case "tools":
+      openTools();
+      break;
+    case "coach":
+      startCoaching();
+      break;
+    case "memory":
+      await showView("memory");
+      break;
+    case "chat":
+      view.value = "chat";
+      if (options?.prompt && !draft.value && !pending.value && !receipt.value && !toolProblem.value && !useMyAnswer.value) {
+        suggest(options.prompt);
+      } else {
+        await nextTick();
+        input.value?.focus();
+      }
+  }
+  return true;
+}
+defineExpose({ openCoach, openLessonHelp, openAgentMode, readAgenda });
 watch(coachReady, ready=>{ if (!ready && view.value==="coach") view.value="chat"; });
 function openTools(): void { view.value = 'tools'; error.value = ''; }
 async function checkSuggestedProblem(problem: StudyProblem): Promise<void> {
@@ -1015,7 +1081,17 @@ onBeforeUnmount(() => {
           <article v-for="turn in turns" :key="turn.id" class="agent-turn" :class="{ 'reply-arrived': latestReply && turn.id===latestReply }">
             <p class="agent-question">{{ turn.question }}</p>
             <template v-if="turn.response">
-              <details v-if="turn.response.conditional_steps?.length && policy.tools_available && !page?.formal_assessment && !assessmentRequestPending && !suspended && turn.response.binding_id===policy.binding_id && turn.response.content_version_id===policy.content_version_id" class="tutor-steps">
+              <div class="agent-evidence-bar" data-agent-evidence-bar role="group" aria-label="本次回答核验摘要">
+                <span v-if="turn.response.citations.length" class="ev-chip ev-cited">引用课程原文 {{ turn.response.citations.length }} 条</span>
+                <span v-else class="ev-chip ev-uncited">本次未引用课程原文</span>
+                <span v-if="turn.response.tool_result" class="ev-chip ev-tool">程序逐步验算</span>
+                <span v-if="turn.response.problem_suggestion && policy.tools_available !== false && turnToolsAllowed" class="ev-chip ev-tool">已整理可编辑题设</span>
+                <span v-if="turn.response.worksheet && canShowWorksheet(turn.response)" class="ev-chip ev-work">作业步骤核对</span>
+                <span v-if="turn.response.contrast && canShowContrast" class="ev-chip ev-contrast">反例变式对照</span>
+                <span v-if="turn.response.conditional_steps?.length && canShowSteps(turn.response)" class="ev-chip ev-tool">条件推演 {{ turn.response.conditional_steps.length }} 步</span>
+                <span v-if="turn.response.lesson_check && canShowLessonCheck(turn.response)" class="ev-chip ev-check">随堂迁移检验</span>
+              </div>
+              <details v-if="turn.response.conditional_steps?.length && canShowSteps(turn.response)" class="tutor-steps">
                 <summary>按题设推演 · {{turn.response.conditional_steps.length}} 步</summary>
                 <ol><li v-for="step in turn.response.conditional_steps" :key="step">{{step}}</li></ol>
                 <small>按同一情境下的课程简化规则推导。</small>
@@ -1030,7 +1106,7 @@ onBeforeUnmount(() => {
                     :aria-controls="citationTarget(turn.id, citation.id)" @click="revealCitation(turn.id, citation.id)">[{{ citation.number }}]</button>
                 </div>
               </div>
-              <details v-if="turn.response.contrast && view==='chat' && policy.tools_available && !page?.formal_assessment && !assessmentRequestPending && !suspended" class="case-pair">
+              <details v-if="turn.response.contrast && canShowContrast" class="case-pair">
                 <summary>换个条件看 · {{turn.response.contrast.contrast}}</summary>
                 <strong>{{turn.response.contrast.condition}}</strong>
                 <p>{{turn.response.contrast.left}}</p>
@@ -1039,7 +1115,7 @@ onBeforeUnmount(() => {
                 <button type="button" :disabled="!!draft || !!pending || !!receipt || busy || !!toolProblem"
                   @click="suggest(turn.response.contrast.test+' 我的判断是')">{{turn.response.contrast.test}} →</button>
               </details>
-              <template v-if="workReady && (turn.response.worksheet || photo?.id===turn.id) && policy.vision_available && view==='chat' && page && !page.formal_assessment && !suspended && !assessmentRequestPending && turn.response.binding_id===policy.binding_id && turn.response.content_version_id===policy.content_version_id">
+              <template v-if="(turn.response.worksheet || photo?.id===turn.id) && canShowWorksheet(turn.response)">
               <button v-if="turn.response.worksheet && photo?.id===turn.id" type="button" class="agent-reclassify"
                 :aria-expanded="!!photo.reselect" @click="photo.reselect=!photo.reselect">
                 {{photo.reselect?'返回识别表，放弃手填内容':'题型不对？对照原图改填'}}
@@ -1060,7 +1136,7 @@ onBeforeUnmount(() => {
               <div v-if="turn.response.citations.length" class="agent-sources">
                 <p>参考课程资料 · {{ turn.response.citations.length }} 条</p>
                 <p>可对照原文核查讲解；引用关联不代表逐句正确性已验证。</p>
-                <details v-for="(citation,index) in turn.response.citations" :id="citationTarget(turn.id, citation.id)" :key="citation.id">
+                <details v-for="(citation,index) in turn.response.citations" :id="citationTarget(turn.id, citation.id)" :key="citation.id" :open="index === 0">
                   <summary>[{{ index + 1 }}] {{ citation.label }}</summary>
                   <blockquote v-if="citation.excerpt" class="agent-source-excerpt" data-math-literal>{{ citation.excerpt }}</blockquote>
                   <p v-else>这条回答当前不提供原文摘录，可打开对应课程核对。</p>
@@ -1069,7 +1145,7 @@ onBeforeUnmount(() => {
                 </details>
               </div>
               <div class="agent-links"><template v-for="resource in turn.response.resources" :key="resource.id"><RouterLink v-if="safeHref(resource.url)" :to="safeHref(resource.url)!" @click="followResource">{{ resource.kind === "interactive" ? "图解 · " : resource.kind === "image" ? "图片 · " : "" }}{{ resource.title }} ↗</RouterLink></template></div>
-              <LessonCheck v-if="turn.response.lesson_check && view==='chat' && policy.tools_available && page && !page.formal_assessment && !assessmentRequestPending && !suspended && turn.response.binding_id===policy.binding_id && turn.response.content_version_id===policy.content_version_id"
+              <LessonCheck v-if="turn.response.lesson_check && canShowLessonCheck(turn.response)"
                 :check="turn.response.lesson_check" :turn="turn.id" :token="accessToken" :page="effectivePage()"
                 :disabled="busy || !!draft || !!pending || !!receipt || !!toolProblem" @ask="suggest" />
               <div class="agent-suggestions"><button v-for="text in turn.response.suggestions" :key="text" type="button" @click="suggest(text)">{{ text }}</button></div>
@@ -1091,7 +1167,7 @@ onBeforeUnmount(() => {
           <aside v-if="assessmentLimited" class="assessment-note" aria-label="测评期间的助教功能">
             <div role="status">
               <strong>{{ page?.formal_assessment ? '测评中' : '本课程有未交卷的测评' }}</strong>
-              <span>可问概念。交卷并离开测评后，拍照、核对作业和推演会恢复。</span>
+              <span>当前仅开放概念提示。交卷并离开测评后，可重新查看可用工具。</span>
             </div>
             <button v-if="page?.formal_assessment" type="button" @click="closePanel">返回作答</button>
             <RouterLink v-else-if="courseId && !busy" :to="{
@@ -1196,6 +1272,11 @@ onBeforeUnmount(() => {
 .cpu-agent button.cpu-example-action > span { float: right; }
 .agent-question { margin: 6px 0 20px 24px; padding: 13px 16px; border: 1px solid var(--ink); border-radius: 14px 14px 3px 14px; background: var(--accent); color: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-turn + .agent-turn { margin-top: 30px; }
+.agent-evidence-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.ev-chip { padding: 4px 9px; border-radius: 7px; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--accent); background: #f3f5ff; }
+.ev-cited { background: var(--lime-soft); color: var(--success-ink); }
+.ev-uncited { background: var(--paper); color: var(--muted); }
+.ev-contrast, .ev-check { background: var(--lavender-soft); color: #543ba4; }
 @media(prefers-reduced-motion:no-preference){
   .reply-arrived .agent-paragraph:first-of-type {animation:reply-in .34s ease-out}
   .agent-thread .reply-wait { position:relative; overflow:hidden; background:#f1efff; }
